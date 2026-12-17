@@ -544,10 +544,14 @@ function draw(now){
     g.fillText(String(Math.ceil(-t)), laneX + laneAreaW / 2, judgeY * 0.46);
     g.shadowBlur = 0;
   }
-  if ((state === "playing" || state === "paused") && duration > 0)
-    $("progress").style.width = Math.max(0, Math.min(100, t / duration * 100)) + "%";
+  if ((state === "playing" || state === "paused") && duration > 0){
+    /* touch the DOM only when the bar visibly changes (was every frame) */
+    const pct = Math.round(Math.max(0, Math.min(100, t / duration * 100)) * 10) / 10;
+    if (pct !== lastProgressPct){ lastProgressPct = pct; $("progress").style.width = pct + "%"; }
+  }
   drawRecOverlay(now);
 }
+let lastProgressPct = -1;
 let toastTimer = null;
 function showToast(msg){
   const el = $("toastHud");

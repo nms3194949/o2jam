@@ -309,9 +309,30 @@ function finishGame(failed){
    the notes by exactly the output delay (Bluetooth can be 100+ ms).
    musicOffsetMs > 0 = music earlier: notes reach the line later
    relative to the heard beat. offsetMs (judgement) stays separate. */
-const songTime = () => actx
+const rawSongTime = () => actx
   ? actx.currentTime - audioLatency - startAt - settings.musicOffsetMs / 1000
   : -99;
+/* Smooth play clock. AudioContext.currentTime advances in audio-callback
+   steps (often 5–20 ms on Windows), so reading it every frame made notes
+   move in uneven jumps even at high FPS. While playing, the clock runs on
+   performance.now() and is pulled toward the audio clock with a ~0.25 s
+   time constant: motion is even, and it can never drift from the music.
+   Large jumps (resume, a long stall) snap straight to the audio clock. */
+const playClock = { t: null, at: 0 };
+function songTime(){
+  const raw = rawSongTime();
+  if (!actx || state !== "playing"){ playClock.t = null; return raw; }
+  const p = performance.now();
+  if (playClock.t == null){ playClock.t = raw; playClock.at = p; return raw; }
+  const dt = Math.max(0, (p - playClock.at) / 1000);
+  let v = playClock.t + dt;
+  const err = raw - v;
+  if (Math.abs(err) > 0.045) v = raw;
+  else v += err * (1 - Math.exp(-dt / 0.25));
+  if (v < playClock.t) v = playClock.t;              /* never run backwards */
+  playClock.t = v; playClock.at = p;
+  return v;
+}
 const judgeTime = () => songTime() + settings.offsetMs / 1000;
 
 /* ---------------- judgement ----------------
