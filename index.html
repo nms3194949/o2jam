@@ -711,6 +711,19 @@
       </div>
     </div>
 
+    <div class="overlay" id="calibOverlay" hidden>
+      <div class="card">
+        <button class="overlay-close" type="button" data-close-overlay="calibOverlay" aria-label="關閉校正" title="關閉（Esc）">✕</button>
+        <div class="kicker">LATENCY CHECK</div>
+        <h1>音樂偏移校正</h1>
+        <p class="sub" id="calibText">用你平常玩的喇叭或耳機。按開始後會先響 4 下預備，接著 16 下：<b>每聽到一聲「嗶」就按一下空白鍵</b>（或點這張卡片），跟著聲音按，不要看畫面。</p>
+        <div id="calibDots" style="display:flex;gap:6px;justify-content:center;margin:12px 0;flex-wrap:wrap"></div>
+        <button class="big-btn" id="calibStartBtn" type="button">▶ 開始校正</button>
+        <button class="big-btn" id="calibApplyBtn" type="button" hidden>✓ 套用</button>
+        <button class="ghost-btn" id="calibRetryBtn" type="button" hidden>↻ 重新測一次</button>
+      </div>
+    </div>
+
     <div class="overlay" id="resultOverlay" hidden>
       <div class="card">
         <button class="overlay-close" type="button" data-close-overlay="resultOverlay" aria-label="關閉結算畫面" title="關閉（Esc）">✕</button>
@@ -949,8 +962,11 @@
     </div>
     <div class="slider-row">
       <div class="lab"><span>音樂偏移（正值 = 音樂提前，遊玩中 , / . 微調）</span><b id="musicOffsetVal">0 ms</b></div>
-      <input type="range" id="musicOffsetRange" min="-200" max="200" step="5" value="0" aria-label="音樂偏移毫秒，正值音樂提前">
-      <p class="hint">音樂聽起來比音符慢、拍點晚到就往正調；音樂太早往負調。與上方判定偏移分開，互不影響。<span id="latencyInfo"></span></p>
+      <input type="range" id="musicOffsetRange" min="-500" max="500" step="5" value="0" aria-label="音樂偏移毫秒，正值音樂提前">
+      <p class="hint">音樂聽起來比音符慢、拍點晚到就往正調；音樂太早往負調。與上方判定偏移分開，互不影響。藍牙喇叭／耳機通常要 +100～+250 ms，建議用下方自動校正。<span id="latencyInfo"></span></p>
+      <div class="btn-row" style="justify-content:flex-start;margin-top:6px">
+        <button class="regen-btn" id="calibBtn" type="button" style="width:auto;margin:0;padding:9px 16px">🎧 自動校正音樂偏移</button>
+      </div>
     </div>
     <div class="slider-row">
       <div class="lab"><span>主音量</span><b id="volVal">80%</b></div>
@@ -7988,7 +8004,7 @@ $("offsetRange").addEventListener("input", e => {
   $("offsetVal").textContent = (settings.offsetMs > 0 ? "+" : "") + settings.offsetMs + " ms";
 });
 function setMusicOffset(ms, announce){
-  settings.musicOffsetMs = Math.max(-200, Math.min(200, Math.round(ms)));
+  settings.musicOffsetMs = Math.max(-500, Math.min(500, Math.round(ms)));
   $("musicOffsetRange").value = settings.musicOffsetMs;
   $("musicOffsetVal").textContent =
     (settings.musicOffsetMs > 0 ? "+" : "") + settings.musicOffsetMs + " ms";
@@ -8083,7 +8099,7 @@ function applySettingsObject(s){
     if (DIFFS[s.diff]) settings.diff = s.diff;
     if (typeof s.speed === "number") settings.speed = Math.max(SPEED_MIN, Math.min(SPEED_MAX, Math.round(s.speed * 2) / 2));
     if (typeof s.offsetMs === "number") settings.offsetMs = Math.max(-200, Math.min(200, s.offsetMs));
-    if (typeof s.musicOffsetMs === "number") settings.musicOffsetMs = Math.max(-200, Math.min(200, s.musicOffsetMs));
+    if (typeof s.musicOffsetMs === "number") settings.musicOffsetMs = Math.max(-500, Math.min(500, s.musicOffsetMs));
     if (typeof s.volume === "number") settings.volume = Math.max(0, Math.min(1, s.volume));
     if (typeof s.keyVol === "number") settings.keyVol = Math.max(0, Math.min(1, s.keyVol));
     if (typeof s.bgmVol === "number") settings.bgmVol = Math.max(0, Math.min(1, s.bgmVol));
@@ -8185,6 +8201,99 @@ window.addEventListener("drop", async e => {
   }
   if (items.length) handleFiles(items, job);
   else endJob(job);
+});
+
+/* ---------------- audio latency calibration ----------------
+   Clicks are scheduled on the AudioContext clock; the player taps on what
+   they HEAR. tap − scheduled = the real output delay (Bluetooth included,
+   which outputLatency often misses) + their own habit. The game already
+   subtracts audioLatency, so the music offset to apply is the rest. */
+const CALIB = { prep: 4, count: 16, interval: 0.6 };
+let calib = null;
+function calibDotsHtml(done, total){
+  let h = "";
+  for (let i = 0; i < total; i++)
+    h += '<span style="width:12px;height:12px;border-radius:50%;background:' +
+      (i < done ? "#ffd95e" : "rgba(255,255,255,.22)") + '"></span>';
+  return h;
+}
+function openCalibration(){
+  if (state === "playing") pauseGame();
+  for (const id of ["menuOverlay", "pauseOverlay", "resultOverlay"]) setOverlayHidden(id, true);
+  calib = null;
+  $("calibText").innerHTML = "用你平常玩的喇叭或耳機。按開始後會先響 4 下預備，接著 16 下：<b>每聽到一聲「嗶」就按一下空白鍵</b>（或點這張卡片），跟著聲音按，不要看畫面。";
+  $("calibDots").innerHTML = calibDotsHtml(0, CALIB.count);
+  $("calibStartBtn").hidden = false;
+  $("calibApplyBtn").hidden = true; $("calibRetryBtn").hidden = true;
+  setOverlayHidden("calibOverlay", false);
+}
+async function startCalibration(){
+  ensureAudio();
+  if (actx.state === "suspended") await actx.resume();
+  measureAudioLatency();
+  const t0 = actx.currentTime + 0.8;
+  const clicks = [];
+  for (let i = 0; i < CALIB.prep + CALIB.count; i++){
+    const at = t0 + i * CALIB.interval;
+    voice(i < CALIB.prep ? 1046 : 1568, at, 0.06, "sine", i < CALIB.prep ? 0.12 : 0.2);
+    if (i >= CALIB.prep) clicks.push(at);
+  }
+  calib = { clicks, deltas: new Map(), endAt: clicks[clicks.length - 1] + 0.9 };
+  $("calibStartBtn").hidden = true;
+  $("calibText").innerHTML = "預備…聽到高音的「嗶」開始按空白鍵。";
+  const wait = () => {
+    if (!calib) return;
+    if (actx.currentTime < calib.endAt){ requestAnimationFrame(wait); return; }
+    finishCalibration();
+  };
+  requestAnimationFrame(wait);
+}
+function calibTap(timeStamp){
+  if (!calib || !actx) return;
+  const tapAt = actx.currentTime - Math.max(0, performance.now() - timeStamp) / 1000;
+  let best = -1, bestAbs = 1e9;
+  calib.clicks.forEach((c, i) => { const d = Math.abs(tapAt - c - 0.12); if (d < bestAbs){ bestAbs = d; best = i; } });
+  if (best < 0 || bestAbs > CALIB.interval * 0.5 || calib.deltas.has(best)) return;
+  calib.deltas.set(best, tapAt - calib.clicks[best]);
+  $("calibDots").innerHTML = calibDotsHtml(calib.deltas.size, CALIB.count);
+  $("calibText").textContent = "跟著聲音繼續按…（" + calib.deltas.size + " / " + CALIB.count + "）";
+}
+function finishCalibration(){
+  const d = [...calib.deltas.values()].sort((a, b) => a - b);
+  $("calibRetryBtn").hidden = false;
+  if (d.length < 8){
+    $("calibText").textContent = "只收到 " + d.length + " 次有效按鍵（至少要 8 次），請再測一次。";
+    calib = null; return;
+  }
+  const med = d[Math.floor(d.length / 2)];
+  const spread = d[Math.floor(d.length * 0.8)] - d[Math.floor(d.length * 0.2)];
+  const totalMs = Math.round(med * 1000), reportedMs = Math.round(audioLatency * 1000);
+  const suggest = Math.max(-500, Math.min(500, Math.round((totalMs - reportedMs) / 5) * 5));
+  calib.suggest = suggest;
+  $("calibText").innerHTML = "量到你聽到聲音比排程晚 <b>" + totalMs + " ms</b>（瀏覽器回報的輸出延遲 " + reportedMs +
+    " ms，遊戲已自動補償）。<br>建議音樂偏移：<b>" + (suggest > 0 ? "+" : "") + suggest + " ms</b>（目前 " +
+    (settings.musicOffsetMs > 0 ? "+" : "") + settings.musicOffsetMs + " ms）" +
+    (spread > 0.08 ? "<br>這次按的時間有點分散（±" + Math.round(spread * 500) + " ms），建議再測一次確認。" : "");
+  $("calibApplyBtn").hidden = false;
+}
+$("calibBtn").addEventListener("click", e => { openCalibration(); e.currentTarget.blur(); });
+$("calibStartBtn").addEventListener("click", e => { e.currentTarget.blur(); startCalibration(); });
+$("calibRetryBtn").addEventListener("click", e => { e.currentTarget.blur(); openCalibration(); });
+$("calibApplyBtn").addEventListener("click", e => {
+  e.currentTarget.blur();
+  if (calib && calib.suggest != null){ setMusicOffset(calib.suggest, true); saveStoredState(); }
+  calib = null;
+  setOverlayHidden("calibOverlay", true);
+  if (state === "idle" || state === "finished") setOverlayHidden("menuOverlay", false);
+  else if (state === "paused") setOverlayHidden("pauseOverlay", false);
+});
+window.addEventListener("keydown", e => {
+  if (calib && !$("calibOverlay").hidden && e.code === "Space" && !e.repeat){
+    e.preventDefault(); e.stopImmediatePropagation(); calibTap(e.timeStamp);
+  }
+}, true);
+$("calibOverlay").addEventListener("pointerdown", e => {
+  if (calib && !e.target.closest("button")) calibTap(e.timeStamp);
 });
 
 /* ---------------- auto-save (settings + favorites) ---------------- */
