@@ -328,6 +328,7 @@ async function startGame(){
   }
   stats = freshStats();
   laneMissedAt.fill(-1e9); outFx = null; laneVoice.fill(null);
+  judgeFx = { kind: null, at: -1e9, dt: null };   /* no MISS left over from the previous run */
   endFade = false;
   lastNoteEnd = chart.reduce((m, n) => Math.max(m, n.time + (n.dur || 0)), 0);
   if (typeof applyVolumes === "function") applyVolumes();   /* undo a previous end fade */
