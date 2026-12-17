@@ -126,9 +126,6 @@
     background:rgba(4,24,40,.38);
   }
   .overlay[hidden]{ display:none; }
-  @media (min-width:1000px){
-    #menuOverlay{ place-items:center end; padding-right:5vw; }
-  }
   .help-card{ width:min(560px, 94vw); text-align:left; }
   .help-card h1{ text-align:center; }
   .help-table{ width:100%; border-collapse:collapse; font-size:13.5px; margin-top:10px; }

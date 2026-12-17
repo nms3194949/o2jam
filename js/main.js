@@ -522,6 +522,8 @@ function calibDotsHtml(done, total){
 }
 function openCalibration(){
   if (state === "playing") pauseGame();
+  closeMenus();
+  closePanelMobile(); /* the settings panel would cover the card */
   for (const id of ["menuOverlay", "pauseOverlay", "resultOverlay"]) setOverlayHidden(id, true);
   calib = null;
   $("calibText").innerHTML = "用你平常玩的喇叭或耳機。按開始後會先響 4 下預備，接著 16 下：<b>每聽到一聲「嗶」就按一下空白鍵</b>（或點這張卡片），跟著聲音按，不要看畫面。";
