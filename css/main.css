@@ -537,7 +537,7 @@
   }
   .mini-lane{ position:relative; height:100%; border-right:1px solid rgba(120,160,190,.28); }
   .mini-lane:last-child{ border-right:none; }
-  .mini-beam{
+  /* .mini-beam base rule lives in skin-sprites.css (sprite data URI) */
   .mini-beam.on{ opacity:var(--beam-alpha,1); filter:brightness(var(--beam-bright,1)); }
   .mini-note{
     position:absolute; left:6%; width:88%; height:3px; border-radius:1px; display:block;
