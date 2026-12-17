@@ -57,16 +57,34 @@ function draw(now){
   const tBg = (state === "playing" || state === "paused" || state === "finished")
     ? songTime() : -1;
   if (state === "playing") syncBga(tBg);
-  if (!drawBgaBackground(W, H, tBg))
-  drawCover(skin.bgs[style], 0, 0, W, H);
-  if (style === 0 && imgReady(skin.bg1ani) &&
-      !(songBgMode() !== "original" &&
-        (entryBga(selEntry()) || entryCoverImg(selEntry())))){
+  let skinRect = null;
+  const drewBga = drawBgaBackground(W, H, tBg);
+  if (!drewBga){
+    /* original 600×560 skin art, minus the frame baked into it (left pipe
+       strip, bottom dashboard arc): same fit as BGA — whole picture in the
+       visible area over a blurred extension (contain), or fill-crop (cover) */
+    const src = skinBgSource(style);
+    if (src){
+      if (settings.bgaFit === "cover"){
+        const s = Math.max(W / src.width, H / src.height);
+        skinRect = { x: (W - src.width * s) / 2, y: (H - src.height * s) / 2,
+                     w: src.width * s, h: src.height * s };
+        g.drawImage(src, skinRect.x, skinRect.y, skinRect.w, skinRect.h);
+      } else if (drawBgaSrc(src, src.width, src.height, W, H) && lastBgRect)
+        skinRect = lastBgRect;
+    } else drawCover(skin.bgs[style], 0, 0, W, H);
+  }
+  if (style === 0 && skinRect && imgReady(skin.bg1ani)){
+    /* Christmas sparkle layer: each 256² frame covers bg-image px
+       (82,0)–(594,512); measured by matching it against Playing_BG1 */
     const frame = Math.floor(now / 280) % 4;
-    const s = Math.min(W, H) * 0.92;
-    g.globalAlpha = 0.9;
-    g.drawImage(skin.bg1ani, frame * 256, 0, 256, 256, W - s * 0.94, -s * 0.06, s, s);
-    g.globalAlpha = 1;
+    const k = skinRect.w / SKIN_BG_CROP.w;
+    g.save();
+    g.beginPath(); g.rect(skinRect.x, skinRect.y, skinRect.w, skinRect.h); g.clip();
+    g.drawImage(skin.bg1ani, frame * 256, 0, 256, 256,
+                skinRect.x + (82 - SKIN_BG_CROP.x) * k, skinRect.y + (0 - SKIN_BG_CROP.y) * k,
+                512 * k, 512 * k);
+    g.restore();
   }
 
   const t = (state === "playing" || state === "paused") ? songTime() : -1;
@@ -639,4 +657,22 @@ function drawJamBar(x, y, w, h, frac, active, now){
     g.restore();
   }
   g.restore();
+}
+
+/* The 600×560 Playing_BG art has the skin frame painted into it: a pipe strip
+   down the left edge and the dashboard arc along the bottom. The game draws
+   its own frame, so the backgrounds are shown cropped to the scene itself. */
+const SKIN_BG_CROP = { x: 24, y: 0, w: 576, h: 500 };
+const skinBgCache = [];
+function skinBgSource(style){
+  const img = skin.bgs[style];
+  if (!imgReady(img)) return null;
+  if (skinBgCache[style] && skinBgCache[style].img === img) return skinBgCache[style].cvs;
+  const c = document.createElement("canvas");
+  const sx = img.naturalWidth / 600, sy = img.naturalHeight / 560; /* tolerate resized assets */
+  c.width = Math.round(SKIN_BG_CROP.w * sx); c.height = Math.round(SKIN_BG_CROP.h * sy);
+  c.getContext("2d").drawImage(img, SKIN_BG_CROP.x * sx, SKIN_BG_CROP.y * sy, c.width, c.height,
+                               0, 0, c.width, c.height);
+  skinBgCache[style] = { img, cvs: c };
+  return c;
 }

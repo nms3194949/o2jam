@@ -672,6 +672,7 @@ function drawBgaExtension(src, sw, sh, W, H){
   g.imageSmoothingEnabled = true;
   g.drawImage(bgaExt.cvs, 0, 0, W, H);
 }
+let lastBgRect = null; /* where the last contained background landed */
 function drawBgaSrc(src, sw, sh, W, H, alpha, extension){
   if (!sw || !sh) return false;
   g.save();
@@ -688,7 +689,8 @@ function drawBgaSrc(src, sw, sh, W, H, alpha, extension){
     const scale = Math.max(0.5, Math.min(1.5, settings.bgaScale ?? 1));
     const k = Math.min(r.w / sw, r.h / sh) * scale;
     const dw = sw * k, dh = sh * k;
-    g.drawImage(src, r.x + (r.w - dw) / 2, r.y + (r.h - dh) / 2, dw, dh);
+    lastBgRect = { x: r.x + (r.w - dw) / 2, y: r.y + (r.h - dh) / 2, w: dw, h: dh };
+    g.drawImage(src, lastBgRect.x, lastBgRect.y, dw, dh);
   }
   g.restore();
   return true;
