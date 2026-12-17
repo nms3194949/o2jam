@@ -692,3 +692,28 @@ resize();
 refreshMenu();
 if (restoredSettings){ applyTitleEncoding(); refreshDiffCharts(); }
 requestAnimationFrame(loop);
+/* ---- settings panel tabs (remembered between visits) ---- */
+const PTAB_KEY = "o2jam-remake:ptab";
+function showPanelTab(name){
+  const btns = document.querySelectorAll(".ptabs button[data-ptab]");
+  if (![...btns].some(b => b.dataset.ptab === name)) name = "songs";
+  btns.forEach(b => {
+    const on = b.dataset.ptab === name;
+    b.classList.toggle("selected", on); b.setAttribute("aria-selected", on ? "true" : "false");
+  });
+  document.querySelectorAll(".ptab-page").forEach(s => { s.hidden = s.dataset.ptab !== name; });
+  try { localStorage.setItem(PTAB_KEY, name); } catch (e) {}
+  $("panel").scrollTop = 0;
+  /* the song table is virtualised: re-measure once it is visible again */
+  if (name === "songs"){
+    requestAnimationFrame(() => {
+      window.dispatchEvent(new Event("resize"));
+      if (typeof renderLibrary === "function") renderLibrary();
+    });
+  }
+}
+document.querySelector(".ptabs").addEventListener("click", e => {
+  const b = e.target.closest("button[data-ptab]"); if (b){ showPanelTab(b.dataset.ptab); b.blur(); }
+});
+/* restore the last tab */
+try { showPanelTab(localStorage.getItem(PTAB_KEY) || "songs"); } catch (e) { showPanelTab("songs"); }

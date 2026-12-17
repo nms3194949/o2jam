@@ -9,8 +9,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/main.css?v=20261217-12">
-<link rel="stylesheet" href="css/skin-sprites.css?v=20261217-12">
+<link rel="stylesheet" href="css/main.css?v=20261217-13">
+<link rel="stylesheet" href="css/skin-sprites.css?v=20261217-13">
 </head>
 </head>
 <body>
@@ -154,57 +154,15 @@
       <button class="icon-btn" id="closePanel" aria-label="關閉設定">✕</button>
     </div>
 
-    <h2>載入譜面與音樂</h2>
-    <div class="loader-box">
-      <p>支援 <b>OJN + OJM</b>（原譜、EX／NX／HX、keysound）、<b>BMS／BME</b>（一首歌一個資料夾：譜面＋wav／ogg／mp3 音效＋封面 JPG／BGA 圖片或 avi／mp4 動畫）、<b>DJMAX .pt + .pak</b>（多張 .pt 可共用一個 .pak）、<b>.zip 壓縮包</b>、<b>.o2pack 統一曲包</b>與整個資料夾（可拖放資料夾／zip），以及一般音樂檔自動生譜。檔案只在你的瀏覽器裡解析、不會上傳。</p>
-      <div class="btn-row">
-        <label class="upload-btn" for="fileInput">📂 選擇檔案</label>
-        <label class="upload-btn alt" for="folderInput">🗂 選擇資料夾</label>
-      </div>
-      <input type="file" id="fileInput" multiple hidden
-        accept=".ojn,.ojm,.bms,.bme,.bml,.pt,.pak,.zip,.o2pack,audio/*,.mp3,.wav,.ogg,.m4a,.flac,.jpg,.jpeg,.png,.bmp,.gif,.webp,.avi,.mp4,.mpg,.mpeg,.webm,.mov">
-      <input type="file" id="folderInput" webkitdirectory hidden>
-      <div id="loadProgressWrap"><div id="loadProgress"></div></div>
-      <div id="loaderInfo"></div>
-      <div class="cancel-row" id="loadCancelRow">
-        <button class="cancel-btn" id="loadCancelBtn" type="button">✕ 取消載入</button>
-      </div>
-      <div id="issueSummary" hidden>
-        <span id="issueSummaryText"></span>
-        <button id="issueToggle" type="button">查看明細</button>
-      </div>
-      <div id="customControls" hidden>
-        <div class="field-row">
-          <div class="field">
-            <label for="bpmInput">自動生譜 BPM</label>
-            <input type="number" id="bpmInput" min="40" max="260" step="0.1" placeholder="自動">
-          </div>
-          <div class="field">
-            <label for="offsetInput">第一拍偏移（秒）</label>
-            <input type="number" id="offsetInput" min="0" max="30" step="0.01" value="0">
-          </div>
-        </div>
-        <button class="regen-btn" id="regenBtn">依 BPM / 偏移重新產生譜面</button>
-      </div>
-    </div>
-
-    <h2>曲庫整理 / 統一匯出</h2>
-    <div class="loader-box">
-      <p>把載入的 OJN／OJM、BMS、DJMAX 整理成統一格式曲包：每首歌一個資料夾（來源／歌名），內含 <b>manifest.json</b>、<b>chart.json</b>（統一譜面）、<b>audio/</b> 統一命名音效、封面與 BGA 原檔，整批匯出成一個 <b>.o2pack</b>（zip），每個資料夾自給自足、單獨取出也能載入。之後把 .o2pack 拖進來就能快速載入。匯出不會修改你的原始檔案。</p>
-      <div class="btn-row">
-        <button class="upload-btn alt" id="packPreviewBtn" type="button">預覽匯出清單</button>
-        <button class="upload-btn" id="packExportBtn" type="button">匯出統一曲包</button>
-      </div>
-      <div id="packProgressWrap"><div id="packProgress"></div></div>
-      <div id="packInfo"></div>
-      <div class="cancel-row" id="packCancelRow">
-        <button class="cancel-btn" id="packCancelBtn" type="button">✕ 取消整理</button>
-      </div>
-      <div id="exportPreview" hidden></div>
-    </div>
-
-    <div id="issueDetail" hidden aria-label="未配對與讀不到的檔案明細"></div>
-
+    <nav class="ptabs" role="tablist" aria-label="面板分頁">
+      <button type="button" role="tab" data-ptab="songs" class="selected" aria-selected="true">🎵 歌曲</button>
+      <button type="button" role="tab" data-ptab="load">📂 匯入</button>
+      <button type="button" role="tab" data-ptab="play">🎮 遊玩</button>
+      <button type="button" role="tab" data-ptab="sync">🎧 同步・音效</button>
+      <button type="button" role="tab" data-ptab="look">🎨 外觀</button>
+      <button type="button" role="tab" data-ptab="misc">⚙ 鍵位・其他</button>
+    </nav>
+    <section class="ptab-page" data-ptab="songs">
     <h2>歌單</h2>
     <div class="scope-row" role="group" aria-label="歌單範圍">
       <button type="button" data-scope="all" class="selected"><span class="dot"></span>所有檔案</button>
@@ -265,7 +223,146 @@
       <button data-diff="hard">困難</button>
     </div>
     <p class="hint">OJN 每首歌在表格中有簡單（EX）／普通（NX）／困難（HX）三列；BMS 每個檔案是一張譜面。點欄位標題可排序，雙擊列或按 Enter 開始，上下鍵移動選取。</p>
+    </section>
+    <section class="ptab-page" data-ptab="load" hidden>
+    <h2>載入譜面與音樂</h2>
+    <div class="loader-box">
+      <p>支援 <b>OJN + OJM</b>（原譜、EX／NX／HX、keysound）、<b>BMS／BME</b>（一首歌一個資料夾：譜面＋wav／ogg／mp3 音效＋封面 JPG／BGA 圖片或 avi／mp4 動畫）、<b>DJMAX .pt + .pak</b>（多張 .pt 可共用一個 .pak）、<b>.zip 壓縮包</b>、<b>.o2pack 統一曲包</b>與整個資料夾（可拖放資料夾／zip），以及一般音樂檔自動生譜。檔案只在你的瀏覽器裡解析、不會上傳。</p>
+      <div class="btn-row">
+        <label class="upload-btn" for="fileInput">📂 選擇檔案</label>
+        <label class="upload-btn alt" for="folderInput">🗂 選擇資料夾</label>
+      </div>
+      <input type="file" id="fileInput" multiple hidden
+        accept=".ojn,.ojm,.bms,.bme,.bml,.pt,.pak,.zip,.o2pack,audio/*,.mp3,.wav,.ogg,.m4a,.flac,.jpg,.jpeg,.png,.bmp,.gif,.webp,.avi,.mp4,.mpg,.mpeg,.webm,.mov">
+      <input type="file" id="folderInput" webkitdirectory hidden>
+      <div id="loadProgressWrap"><div id="loadProgress"></div></div>
+      <div id="loaderInfo"></div>
+      <div class="cancel-row" id="loadCancelRow">
+        <button class="cancel-btn" id="loadCancelBtn" type="button">✕ 取消載入</button>
+      </div>
+      <div id="issueSummary" hidden>
+        <span id="issueSummaryText"></span>
+        <button id="issueToggle" type="button">查看明細</button>
+      </div>
+      <div id="customControls" hidden>
+        <div class="field-row">
+          <div class="field">
+            <label for="bpmInput">自動生譜 BPM</label>
+            <input type="number" id="bpmInput" min="40" max="260" step="0.1" placeholder="自動">
+          </div>
+          <div class="field">
+            <label for="offsetInput">第一拍偏移（秒）</label>
+            <input type="number" id="offsetInput" min="0" max="30" step="0.01" value="0">
+          </div>
+        </div>
+        <button class="regen-btn" id="regenBtn">依 BPM / 偏移重新產生譜面</button>
+      </div>
+    </div>
 
+    <h2>曲庫整理 / 統一匯出</h2>
+    <div class="loader-box">
+      <p>把載入的 OJN／OJM、BMS、DJMAX 整理成統一格式曲包：每首歌一個資料夾（來源／歌名），內含 <b>manifest.json</b>、<b>chart.json</b>（統一譜面）、<b>audio/</b> 統一命名音效、封面與 BGA 原檔，整批匯出成一個 <b>.o2pack</b>（zip），每個資料夾自給自足、單獨取出也能載入。之後把 .o2pack 拖進來就能快速載入。匯出不會修改你的原始檔案。</p>
+      <div class="btn-row">
+        <button class="upload-btn alt" id="packPreviewBtn" type="button">預覽匯出清單</button>
+        <button class="upload-btn" id="packExportBtn" type="button">匯出統一曲包</button>
+      </div>
+      <div id="packProgressWrap"><div id="packProgress"></div></div>
+      <div id="packInfo"></div>
+      <div class="cancel-row" id="packCancelRow">
+        <button class="cancel-btn" id="packCancelBtn" type="button">✕ 取消整理</button>
+      </div>
+      <div id="exportPreview" hidden></div>
+    </div>
+
+    <div id="issueDetail" hidden aria-label="未配對與讀不到的檔案明細"></div>
+    </section>
+    <section class="ptab-page" data-ptab="play" hidden>
+    <h2>遊玩</h2>
+    <div class="slider-row">
+      <div class="lab"><span>下落速度（F1／[ 慢、F2／] 快，每次 ±0.5）</span><b id="speedVal">×1.0</b></div>
+      <input type="range" id="speedRange" min="0.5" max="8" step="0.5" value="1" aria-label="下落速度倍率，0.5 到 8 倍">
+      <div class="speed-ticks"><span>×0.5</span><span>×2.0</span><span>×4.0</span><span>×6.0</span><span>×8.0</span></div>
+      <p class="hint">速度只改變音符下落快慢，不影響判定時間窗。</p>
+    </div>
+    <label style="margin-top:12px">判定範圍</label>
+    <div class="seg two" id="judgeModeSeg" role="group" aria-label="判定範圍">
+      <button data-jm="bpm" class="selected">依 BPM（原版）</button>
+      <button data-jm="fixed">固定毫秒</button>
+    </div>
+    <p class="hint">依 BPM：跟原版一樣用拍子長度算判定範圍，慢歌較寬、快歌較嚴（以 150 BPM 為基準，最多增減 35%）。固定毫秒：一律 COOL 50／GOOD 105／BAD 160 ms。</p>
+    <label style="margin-top:12px">戒指效果</label>
+    <div class="seg" id="ringLaneSeg" role="group" aria-label="軌道戒指">
+      <button data-ring="none" class="selected">無</button>
+      <button data-ring="mirror">Mirror 鏡像</button>
+      <button data-ring="random">Random 打亂</button>
+    </div>
+    <div class="seg four" id="ringVisSeg" role="group" aria-label="顯示戒指" style="margin-top:6px">
+      <button data-vis="none" class="selected">正常</button>
+      <button data-vis="hidden">Hidden</button>
+      <button data-vis="sudden">Sudden</button>
+      <button data-vis="dark">Dark</button>
+    </div>
+    <p class="hint">Mirror：軌道左右鏡像。Random：每次開局隨機打亂軌道。Hidden：音符接近判定線前消失。Sudden：音符落到一半才出現。Dark：音符一路很暗，到判定線附近才亮起。戒指不影響判定和分數。</p>
+    <div class="field" style="margin-top:14px">
+      <label>死亡判定（血量歸零是否中斷）</label>
+      <div class="seg two" id="deathSeg" role="group" aria-label="死亡判定開關">
+        <button data-death="0" class="selected">關閉（預設）</button>
+        <button data-death="1">開啟</button>
+      </div>
+      <p class="hint">關閉時血量歸零不中斷，繼續演奏到結尾，結算會標示血量曾歸零。</p>
+    </div>
+    <div class="field" style="margin-top:10px">
+      <label>自動演奏（F5）</label>
+      <div class="seg two" id="autoSeg" role="group" aria-label="自動演奏開關">
+        <button data-auto="0" class="selected">關閉</button>
+        <button data-auto="1">開啟</button>
+      </div>
+    </div>
+    </section>
+    <section class="ptab-page" data-ptab="sync" hidden>
+    <h2>偏移校正</h2>
+    <div class="slider-row">
+      <div class="lab"><span>音樂偏移（正值 = 音樂提前，遊玩中 , / . 微調）</span><b id="musicOffsetVal">0 ms</b></div>
+      <input type="range" id="musicOffsetRange" min="-500" max="500" step="5" value="0" aria-label="音樂偏移毫秒，正值音樂提前">
+      <p class="hint">音樂聽起來比音符慢、拍點晚到就往正調；音樂太早往負調。與下方判定偏移分開，互不影響。藍牙喇叭／耳機通常要 +100～+250 ms，建議用下方自動校正。<span id="latencyInfo"></span></p>
+      <div class="btn-row" style="justify-content:flex-start;margin-top:6px">
+        <button class="regen-btn" id="calibBtn" type="button" style="width:auto;margin:0;padding:9px 16px">🎧 自動校正音樂偏移</button>
+      </div>
+    </div>
+    <div class="slider-row">
+      <div class="lab"><span>判定偏移校正（只影響判定，不改音樂）</span><b id="offsetVal">0 ms</b></div>
+      <input type="range" id="offsetRange" min="-200" max="200" step="5" value="0" aria-label="判定偏移毫秒">
+      <p class="hint">覺得判定總是偏早（明明按準卻像提早）就往正的方向調；偏晚往負的方向調。</p>
+    </div>
+    <h2>按鍵音與早晚提示</h2>
+    <label style="margin-top:0">按鍵音時機</label>
+    <div class="seg two" id="keyTimingSeg" role="group" aria-label="按鍵音時機">
+      <button data-kt="press" class="selected">按下時（原版）</button>
+      <button data-kt="chart">對齊譜面</button>
+    </div>
+    <p class="hint">對齊譜面：按鍵音跟音樂一起排程，不管你早按晚按都準確落在拍點上，藍牙喇叭／耳機特別推薦。MISS 的音符會把聲音切掉，空按不會出聲。</p>
+    <label style="margin-top:12px">早／晚提示（FAST／SLOW）</label>
+    <div class="seg" id="timingDispSeg" role="group" aria-label="早晚提示">
+      <button data-td="off">關閉</button>
+      <button data-td="gb" class="selected">GOOD／BAD</button>
+      <button data-td="all">全部</button>
+    </div>
+    <label class="diff-check" style="margin-top:8px;display:flex"><input type="checkbox" id="errorBarOn" checked>顯示誤差條（判定線上方，結算時顯示整首分布）</label>
+    <h2>音量</h2>
+    <div class="slider-row">
+      <div class="lab"><span>主音量</span><b id="volVal">80%</b></div>
+      <input type="range" id="volRange" min="0" max="100" step="1" value="80" aria-label="主音量">
+    </div>
+    <div class="slider-row">
+      <div class="lab"><span>Keysound 音量（4 / Shift+4）</span><b id="keyVolVal">100%</b></div>
+      <input type="range" id="keyVolRange" min="0" max="100" step="5" value="100" aria-label="Keysound 音量">
+    </div>
+    <div class="slider-row">
+      <div class="lab"><span>背景音樂音量（5 / Shift+5）</span><b id="bgmVolVal">100%</b></div>
+      <input type="range" id="bgmVolRange" min="0" max="100" step="5" value="100" aria-label="背景音樂音量">
+    </div>
+    </section>
+    <section class="ptab-page" data-ptab="look" hidden>
     <h2>外觀（原版 Skin）</h2>
     <div class="field">
       <label id="bgStyleLabel">背景風格（12 種，點圖選擇）</label>
@@ -323,70 +420,7 @@
     </div>
     <p class="hint">按鍵光柱、判定字、Combo 數字與命中特效都是原版 Skin 素材，風格可在上方「特效風格」獨立切換。</p>
 
-    <h2>遊戲設定</h2>
-    <div class="slider-row">
-      <div class="lab"><span>下落速度（F1／[ 慢、F2／] 快，每次 ±0.5）</span><b id="speedVal">×1.0</b></div>
-      <input type="range" id="speedRange" min="0.5" max="8" step="0.5" value="1" aria-label="下落速度倍率，0.5 到 8 倍">
-      <div class="speed-ticks"><span>×0.5</span><span>×2.0</span><span>×4.0</span><span>×6.0</span><span>×8.0</span></div>
-      <p class="hint">速度只改變音符下落快慢，不影響判定時間窗。</p>
-    </div>
-    <div class="slider-row">
-      <div class="lab"><span>判定偏移校正（只影響判定，不改音樂）</span><b id="offsetVal">0 ms</b></div>
-      <input type="range" id="offsetRange" min="-200" max="200" step="5" value="0" aria-label="判定偏移毫秒">
-      <p class="hint">覺得判定總是偏早（明明按準卻像提早）就往正的方向調；偏晚往負的方向調。</p>
-    </div>
-    <label style="margin-top:12px">按鍵音時機</label>
-    <div class="seg two" id="keyTimingSeg" role="group" aria-label="按鍵音時機">
-      <button data-kt="press" class="selected">按下時（原版）</button>
-      <button data-kt="chart">對齊譜面</button>
-    </div>
-    <p class="hint">對齊譜面：按鍵音跟音樂一起排程，不管你早按晚按都準確落在拍點上，藍牙喇叭／耳機特別推薦。MISS 的音符會把聲音切掉，空按不會出聲。</p>
-    <label style="margin-top:12px">早／晚提示（FAST／SLOW）</label>
-    <div class="seg" id="timingDispSeg" role="group" aria-label="早晚提示">
-      <button data-td="off">關閉</button>
-      <button data-td="gb" class="selected">GOOD／BAD</button>
-      <button data-td="all">全部</button>
-    </div>
-    <label class="diff-check" style="margin-top:8px;display:flex"><input type="checkbox" id="errorBarOn" checked>顯示誤差條（判定線上方，結算時顯示整首分布）</label>
-    <label style="margin-top:12px">判定範圍</label>
-    <div class="seg two" id="judgeModeSeg" role="group" aria-label="判定範圍">
-      <button data-jm="bpm" class="selected">依 BPM（原版）</button>
-      <button data-jm="fixed">固定毫秒</button>
-    </div>
-    <p class="hint">依 BPM：跟原版一樣用拍子長度算判定範圍，慢歌較寬、快歌較嚴（以 150 BPM 為基準，最多增減 35%）。固定毫秒：一律 COOL 50／GOOD 105／BAD 160 ms。</p>
-    <label style="margin-top:12px">戒指效果</label>
-    <div class="seg" id="ringLaneSeg" role="group" aria-label="軌道戒指">
-      <button data-ring="none" class="selected">無</button>
-      <button data-ring="mirror">Mirror 鏡像</button>
-      <button data-ring="random">Random 打亂</button>
-    </div>
-    <div class="seg four" id="ringVisSeg" role="group" aria-label="顯示戒指" style="margin-top:6px">
-      <button data-vis="none" class="selected">正常</button>
-      <button data-vis="hidden">Hidden</button>
-      <button data-vis="sudden">Sudden</button>
-      <button data-vis="dark">Dark</button>
-    </div>
-    <p class="hint">Mirror：軌道左右鏡像。Random：每次開局隨機打亂軌道。Hidden：音符接近判定線前消失。Sudden：音符落到一半才出現。Dark：音符一路很暗，到判定線附近才亮起。戒指不影響判定和分數。</p>
-    <div class="slider-row">
-      <div class="lab"><span>音樂偏移（正值 = 音樂提前，遊玩中 , / . 微調）</span><b id="musicOffsetVal">0 ms</b></div>
-      <input type="range" id="musicOffsetRange" min="-500" max="500" step="5" value="0" aria-label="音樂偏移毫秒，正值音樂提前">
-      <p class="hint">音樂聽起來比音符慢、拍點晚到就往正調；音樂太早往負調。與上方判定偏移分開，互不影響。藍牙喇叭／耳機通常要 +100～+250 ms，建議用下方自動校正。<span id="latencyInfo"></span></p>
-      <div class="btn-row" style="justify-content:flex-start;margin-top:6px">
-        <button class="regen-btn" id="calibBtn" type="button" style="width:auto;margin:0;padding:9px 16px">🎧 自動校正音樂偏移</button>
-      </div>
-    </div>
-    <div class="slider-row">
-      <div class="lab"><span>主音量</span><b id="volVal">80%</b></div>
-      <input type="range" id="volRange" min="0" max="100" step="1" value="80" aria-label="主音量">
-    </div>
-    <div class="slider-row">
-      <div class="lab"><span>Keysound 音量（4 / Shift+4）</span><b id="keyVolVal">100%</b></div>
-      <input type="range" id="keyVolRange" min="0" max="100" step="5" value="100" aria-label="Keysound 音量">
-    </div>
-    <div class="slider-row">
-      <div class="lab"><span>背景音樂音量（5 / Shift+5）</span><b id="bgmVolVal">100%</b></div>
-      <input type="range" id="bgmVolRange" min="0" max="100" step="5" value="100" aria-label="背景音樂音量">
-    </div>
+    <h2>判定字與特效</h2>
     <div class="slider-row">
       <div class="lab"><span>判定字 / Combo 大小（100% = 原版比例）</span><b id="judgeSizeVal">100%</b></div>
       <input type="range" id="judgeSizeRange" min="60" max="140" step="5" value="100" aria-label="判定字與 Combo 大小百分比">
@@ -410,31 +444,12 @@
       <div class="lab"><span>特效大小（命中特效 / 長條光）</span><b id="fxSizeVal">100%</b></div>
       <input type="range" id="fxSizeRange" min="50" max="150" step="10" value="100" aria-label="特效大小百分比">
     </div>
-    <div class="field" style="margin-top:14px">
-      <label>死亡判定（血量歸零是否中斷）</label>
-      <div class="seg two" id="deathSeg" role="group" aria-label="死亡判定開關">
-        <button data-death="0" class="selected">關閉（預設）</button>
-        <button data-death="1">開啟</button>
-      </div>
-      <p class="hint">關閉時血量歸零不中斷，繼續演奏到結尾，結算會標示血量曾歸零。</p>
-    </div>
-    <div class="field" style="margin-top:10px">
-      <label>自動演奏（F5）</label>
-      <div class="seg two" id="autoSeg" role="group" aria-label="自動演奏開關">
-        <button data-auto="0" class="selected">關閉</button>
-        <button data-auto="1">開啟</button>
-      </div>
-    </div>
-    <div class="field" style="margin-top:10px">
-      <label for="titleEncodingSelect">標題編碼（歌名亂碼時切換）</label>
-      <select id="titleEncodingSelect">
-        <option value="auto">自動偵測（建議）</option>
-        <option value="big5">Big5（繁體中文）</option>
-        <option value="gbk">GBK（簡體中文）</option>
-        <option value="euc-kr">EUC-KR（韓文）</option>
-        <option value="shift_jis">Shift_JIS（日文）</option>
-      </select>
-      <p class="hint">自動會依常用字判斷 Big5／GBK／EUC-KR／Shift_JIS；切換後已載入的 OJN 與 BMS 歌單會立即以原始位元組重新解碼。</p>
+    </section>
+    <section class="ptab-page" data-ptab="misc" hidden>
+    <h2>鍵位（點一下再按新鍵）</h2>
+    <div class="key-grid" id="keyGrid"></div>
+    <div class="btn-row" style="margin-top:10px;justify-content:flex-start">
+      <button class="regen-btn" id="resetKeysBtn" style="width:auto;margin:0;padding:9px 16px">還原 S D F 空白 J K L</button>
     </div>
 
     <h2>錄影（存影片分析節奏）</h2>
@@ -464,10 +479,17 @@
       <p class="hint">自動錄影時標記落在開局倒數，不影響演奏；手動錄影中途開始也會閃一下。</p>
     </div>
 
-    <h2>鍵位（點一下再按新鍵）</h2>
-    <div class="key-grid" id="keyGrid"></div>
-    <div class="btn-row" style="margin-top:10px;justify-content:flex-start">
-      <button class="regen-btn" id="resetKeysBtn" style="width:auto;margin:0;padding:9px 16px">還原 S D F 空白 J K L</button>
+    <h2>標題編碼</h2>
+    <div class="field" style="margin-top:0">
+      <label for="titleEncodingSelect">標題編碼（歌名亂碼時切換）</label>
+      <select id="titleEncodingSelect">
+        <option value="auto">自動偵測（建議）</option>
+        <option value="big5">Big5（繁體中文）</option>
+        <option value="gbk">GBK（簡體中文）</option>
+        <option value="euc-kr">EUC-KR（韓文）</option>
+        <option value="shift_jis">Shift_JIS（日文）</option>
+      </select>
+      <p class="hint">自動會依常用字判斷 Big5／GBK／EUC-KR／Shift_JIS；切換後已載入的 OJN 與 BMS 歌單會立即以原始位元組重新解碼。</p>
     </div>
 
     <h2>保存設定</h2>
@@ -483,32 +505,33 @@
     <ul class="howto">
       <li>鍵盤七鍵對應七軌（預設 <b>S D F 空白 J K L</b>），手機直接<b>點按軌道</b>。</li>
       <li><b>長條音符</b>按下後要持續按住到尾巴，提早放開會斷 Combo。</li>
-      <li>判定分 <b>COOL / GOOD / BAD / MISS</b>，MISS 會扣血；<b>死亡判定預設關閉</b>，血量歸零也會繼續演奏到結尾（可在上方開啟）。</li>
+      <li>判定分 <b>COOL / GOOD / BAD / MISS</b>，MISS 會扣血；<b>死亡判定預設關閉</b>，血量歸零也會繼續演奏到結尾（可在「遊玩」分頁開啟）。</li>
       <li><b>JAM 槽</b>集滿進入 JAM TIME，8 秒內分數加倍。</li>
       <li>原版快捷鍵：<b>F1／F2</b> 調速（×0.5–×8.0，瀏覽器攔截 F1 時改按 <b>[／]</b> 或 <b>-／=</b>）、<b>F5</b> 自動演奏、<b>F6</b> 開始／重開、<b>F8</b> 錄影（停止後自動下載，可在設定開「開局自動錄影」）、<b>F9</b> 切換背景、<b>F11</b> 全螢幕、<b>Esc</b> 暫停／離開、<b>4／Shift+4</b> Keysound 音量、<b>5／Shift+5</b> BGM 音量。選歌時<b>上下鍵</b>移動、<b>Enter</b> 開始；切換視窗會自動暫停。完整一覽在上方「幫助(H)」。</li>
     </ul>
-  </aside>
+    </section>
+</aside>
 </div>
 
-<script src="js/assets-bg.js?v=20261217-12"></script>
-<script src="js/core.js?v=20261217-12"></script>
-<script src="js/assets-skin.js?v=20261217-12"></script>
-<script src="js/state.js?v=20261217-12"></script> <script src="js/records.js?v=20261217-12"></script>
-<script src="js/audio.js?v=20261217-12"></script>
-<script src="js/encoding.js?v=20261217-12"></script>
-<script src="js/parsers/ojn.js?v=20261217-12"></script>
-<script src="js/parsers/bms.js?v=20261217-12"></script>
-<script src="js/gameplay.js?v=20261217-12"></script>
-<script src="js/render.js?v=20261217-12"></script>
-<script src="js/record.js?v=20261217-12"></script>
-<script src="js/loaders.js?v=20261217-12"></script>
-<script src="js/video.js?v=20261217-12"></script>
-<script src="js/parsers/pt.js?v=20261217-12"></script>
-<script src="js/songlist.js?v=20261217-12"></script> <script src="js/preview.js?v=20261217-12"></script>
-<script src="js/format-loaders.js?v=20261217-12"></script>
-<script src="js/organize.js?v=20261217-12"></script>
-<script src="js/settings-ui.js?v=20261217-12"></script>
-<script src="js/input.js?v=20261217-12"></script>
-<script src="js/main.js?v=20261217-12"></script>
+<script src="js/assets-bg.js?v=20261217-13"></script>
+<script src="js/core.js?v=20261217-13"></script>
+<script src="js/assets-skin.js?v=20261217-13"></script>
+<script src="js/state.js?v=20261217-13"></script> <script src="js/records.js?v=20261217-13"></script>
+<script src="js/audio.js?v=20261217-13"></script>
+<script src="js/encoding.js?v=20261217-13"></script>
+<script src="js/parsers/ojn.js?v=20261217-13"></script>
+<script src="js/parsers/bms.js?v=20261217-13"></script>
+<script src="js/gameplay.js?v=20261217-13"></script>
+<script src="js/render.js?v=20261217-13"></script>
+<script src="js/record.js?v=20261217-13"></script>
+<script src="js/loaders.js?v=20261217-13"></script>
+<script src="js/video.js?v=20261217-13"></script>
+<script src="js/parsers/pt.js?v=20261217-13"></script>
+<script src="js/songlist.js?v=20261217-13"></script> <script src="js/preview.js?v=20261217-13"></script>
+<script src="js/format-loaders.js?v=20261217-13"></script>
+<script src="js/organize.js?v=20261217-13"></script>
+<script src="js/settings-ui.js?v=20261217-13"></script>
+<script src="js/input.js?v=20261217-13"></script>
+<script src="js/main.js?v=20261217-13"></script>
 </body>
 </html>

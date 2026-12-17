@@ -55,11 +55,22 @@ function beginJob(kind){
                 promptResolve: null, lastPaint: 0 };
   activeJob = job;
   syncJobUI();
+  /* show the progress bar: jump to the 匯入 tab while loading (e.g. after a
+     drag-and-drop on the 歌曲 tab) and come back when it finishes */
+  if (typeof showPanelTab === "function"){
+    const cur = document.querySelector(".ptabs button.selected");
+    job.returnTab = cur && cur.dataset.ptab !== "load" ? cur.dataset.ptab : null;
+    if (job.returnTab) showPanelTab("load");
+  }
   return job;
 }
 function endJob(job){
   if (activeJob === job) activeJob = null;
   syncJobUI();
+  if (job && job.returnTab && typeof showPanelTab === "function"){
+    const cur = document.querySelector(".ptabs button.selected");
+    if (cur && cur.dataset.ptab === "load") showPanelTab(job.returnTab);
+  }
 }
 function cancelActiveJob(){
   const job = activeJob;
