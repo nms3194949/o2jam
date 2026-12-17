@@ -284,19 +284,7 @@ function draw(now){
     const eqBottom = segTop + segH * (336 / 345);
     const eqH = eqBottom - eqTop;
     const frac = Math.max(0, Math.min(1, life / 100));
-    const frame = Math.floor(now / 110) % 10;
-    const shown = eqH * frac;
-    if (shown > 2){
-      g.save();
-      g.beginPath(); g.rect(eqX, eqTop, eqW, eqH); g.clip();
-      g.drawImage(skin.main, 77 + 12 * frame, 301 - 301 * frac, 11, 301 * frac,
-                  eqX, eqBottom - shown, eqW, shown);
-      g.restore();
-    }
-    if (life < 30 && Math.floor(now / 300) % 2 === 0){
-      g.fillStyle = "rgba(255,60,60,.28)";
-      g.fillRect(eqX, eqTop, eqW, eqH);
-    }
+    drawLifeMeter(eqX, eqTop, eqW, eqH, frac, now, life < 30);
   }
 
   /* keyboard panel (original art) + JAM + score */
@@ -314,10 +302,9 @@ function draw(now){
           ? (stats.jamUntil - songTime()) / 8
           : stats.jam / 100)
       : 0));
-    if (jamFrac > 0.005)
-      g.drawImage(skin.main, 1, 391, 191 * jamFrac, 12,
-                  laneX + 6 / 204 * laneAreaW, judgeY + 56 / 120 * kbH,
-                  191 / 204 * laneAreaW * jamFrac, 12 / 120 * kbH);
+    drawJamBar(laneX + 6 / 204 * laneAreaW, judgeY + 56 / 120 * kbH,
+               191 / 204 * laneAreaW, 12 / 120 * kbH, jamFrac,
+               !!stats && songTime() < stats.jamUntil, now);
     /* Traditional label (baked-in simplified text removed from the sprite).
        On phones the full-width dashboard strip covers this score row, so
        skip it there instead of letting it ghost through the panel. */
@@ -557,3 +544,99 @@ function loop(now){
   requestAnimationFrame(loop);
 }
 
+/* ---- vector LIFE / JAM meters ----------------------------------------
+   Drawn as shapes instead of stretching the 11-px-wide skin strip, so they
+   stay sharp at any window size / DPI. Edges snap to device pixels. */
+function devSnap(v){
+  const k = canvas.width / Math.max(1, layout.wCss);
+  return Math.round(v * k) / k;
+}
+function roundRectPath(x, y, w, h, r){
+  r = Math.max(0, Math.min(r, w / 2, h / 2));
+  g.beginPath();
+  g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r);
+  g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r);
+  g.arcTo(x, y, x + w, y, r); g.closePath();
+}
+function drawLifeMeter(x, y, w, h, frac, now, danger){
+  x = devSnap(x); y = devSnap(y); w = devSnap(w); h = devSnap(h);
+  const k = canvas.width / Math.max(1, layout.wCss);
+  g.save();
+  roundRectPath(x, y, w, h, Math.min(4, w * 0.3));
+  g.fillStyle = "rgba(4,14,24,.88)"; g.fill();
+  const n = Math.max(20, Math.min(56, Math.round(h / 9)));
+  const pitch = h / n, gap = Math.max(1 / k, pitch * 0.24);
+  const segW = w - 2 * Math.max(1 / k, w * 0.12), segX = x + (w - segW) / 2;
+  const lit = frac * n;
+  const wave = ((now / 1100) % 1.35) - 0.15;            /* shimmer rising through the lit part */
+  const pulse = danger ? 0.5 + 0.5 * Math.sin(now / 140) : 0;
+  for (let i = 0; i < n; i++){
+    const p = i / (n - 1);
+    const hue = 2 + p * 186;                              /* red → orange → yellow → green → cyan */
+    const sy = devSnap(y + h - (i + 1) * pitch + gap / 2), sh = Math.max(1 / k, devSnap(pitch - gap));
+    const on = Math.max(0, Math.min(1, lit - i));
+    if (on <= 0){
+      g.fillStyle = "hsla(" + hue + ",45%,24%,.55)";
+      g.fillRect(segX, sy, segW, sh);
+      continue;
+    }
+    const shine = Math.max(0, 1 - Math.abs(i / n - wave) * 7);
+    const light = 52 + 14 * shine + (danger ? 8 * pulse : 0);
+    g.globalAlpha = 0.35 + 0.65 * on;
+    g.fillStyle = danger ? "hsl(" + (hue * (1 - pulse * 0.85)) + ",100%," + light + "%)"
+                         : "hsl(" + hue + ",100%," + light + "%)";
+    g.fillRect(segX, sy, segW, sh);
+    g.fillStyle = "rgba(255,255,255," + (0.28 + 0.3 * shine) + ")";   /* glossy top edge */
+    g.fillRect(segX, sy, segW, Math.max(1 / k, sh * 0.38));
+    g.globalAlpha = 1;
+  }
+  if (lit > 0.3){                                        /* soft glow at the fill level */
+    const topY = y + h - Math.min(n, lit) * pitch;
+    const hue = 2 + Math.min(1, frac) * 186;
+    const gr = g.createRadialGradient(x + w / 2, topY, 0, x + w / 2, topY, w * 1.3);
+    gr.addColorStop(0, "hsla(" + hue + ",100%,70%,.55)"); gr.addColorStop(1, "hsla(" + hue + ",100%,60%,0)");
+    g.globalCompositeOperation = "lighter";
+    g.fillStyle = gr; g.fillRect(x - w, topY - w * 1.3, w * 3, w * 2.6);
+    g.globalCompositeOperation = "source-over";
+  }
+  g.restore();
+}
+function drawJamBar(x, y, w, h, frac, active, now){
+  x = devSnap(x); y = devSnap(y); w = devSnap(w); h = devSnap(h);
+  const r = h / 2;
+  g.save();
+  roundRectPath(x, y, w, h, r);
+  g.fillStyle = "rgba(2,18,28,.82)"; g.fill();
+  g.strokeStyle = "rgba(150,230,255,.35)"; g.lineWidth = 1; g.stroke();
+  const fw = Math.max(0, Math.min(1, frac)) * w;
+  if (fw > 1){
+    g.save();
+    roundRectPath(x, y, w, h, r); g.clip();
+    const grd = g.createLinearGradient(x, 0, x + w, 0);
+    if (active){ grd.addColorStop(0, "#ffb02e"); grd.addColorStop(0.5, "#ffe066"); grd.addColorStop(1, "#fff6b0"); }
+    else { grd.addColorStop(0, "#14e6a0"); grd.addColorStop(0.55, "#5cff6a"); grd.addColorStop(1, "#d6ff3a"); }
+    g.fillStyle = grd;
+    roundRectPath(x, y, fw, h, r); g.fill();
+    if (active){                                         /* moving stripes while JAM ×2 runs */
+      g.save(); roundRectPath(x, y, fw, h, r); g.clip();
+      g.fillStyle = "rgba(255,255,255,.28)";
+      const step = h * 1.6, off = (now / 18) % step;
+      for (let sx = x - h * 2 + off; sx < x + fw + h; sx += step){
+        g.beginPath(); g.moveTo(sx, y + h); g.lineTo(sx + h * 0.8, y + h);
+        g.lineTo(sx + h * 1.6, y); g.lineTo(sx + h * 0.8, y); g.closePath(); g.fill();
+      }
+      g.restore();
+    }
+    const gloss = g.createLinearGradient(0, y, 0, y + h);  /* glassy highlight */
+    gloss.addColorStop(0, "rgba(255,255,255,.65)"); gloss.addColorStop(0.45, "rgba(255,255,255,.12)");
+    gloss.addColorStop(0.55, "rgba(255,255,255,0)"); gloss.addColorStop(1, "rgba(0,40,30,.18)");
+    g.fillStyle = gloss; roundRectPath(x, y, fw, h, r); g.fill();
+    const tip = g.createRadialGradient(x + fw, y + h / 2, 0, x + fw, y + h / 2, h * 1.4);
+    tip.addColorStop(0, active ? "rgba(255,250,210,.95)" : "rgba(230,255,200,.9)");
+    tip.addColorStop(1, "rgba(255,255,255,0)");
+    g.globalCompositeOperation = "lighter";
+    g.fillStyle = tip; g.fillRect(x + fw - h * 1.4, y - h, h * 2.8, h * 3);
+    g.restore();
+  }
+  g.restore();
+}

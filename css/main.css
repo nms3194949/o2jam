@@ -134,11 +134,27 @@
   .help-note{ font-size:12.5px; color:#d3ecfa; line-height:1.75; margin:12px 0 0; }
   .card{
     position:relative;
-    width:min(470px, 94vw); max-height:94%; overflow-y:auto; text-align:center;
+    width:min(540px, 94vw); max-height:96%; overflow-y:auto; text-align:center;
+    scrollbar-width:none; -ms-overflow-style:none;
     background:linear-gradient(180deg, rgba(18,110,160,.96), rgba(7,52,86,.97) 55%, rgba(5,38,66,.98));
     border:3px solid var(--silver); border-radius:26px; padding:22px 24px 18px;
     box-shadow:0 24px 60px rgba(0,10,25,.6), inset 0 2px 0 rgba(255,255,255,.55), inset 0 -14px 28px rgba(0,20,45,.45);
   }
+  .card::-webkit-scrollbar{ display:none; }
+  /* shorter windows: tighten the card so it fits without scrolling */
+  @media (max-height:900px){
+    .card{ padding:16px 22px 14px; border-radius:22px; }
+    .card h1{ font-size:clamp(22px, 4.2vh, 32px); margin:4px 0 0; }
+    .card .sub{ font-size:13px; margin:3px 0 8px; line-height:1.5; }
+    .keys-guide{ margin:8px 0 2px; }
+    .keycap{ padding:5px 7px; }
+    .big-btn{ margin-top:10px; padding:11px 16px; font-size:17px; }
+    .ghost-btn{ margin-top:7px; padding:8px 16px; }
+    #menuCover{ width:min(112px,13vh); height:min(112px,13vh); margin-top:6px; }
+    .card .tips{ font-size:12px; }
+  }
+  .card .tips{ font-size:12.5px; line-height:1.6; color:#b9dcf0; margin:8px 0 0; }
+  .card .tips b{ color:#ffe27a; font-weight:800; }
   .card .kicker{ font-size:11px; letter-spacing:.34em; color:#bdeaff; font-weight:900; }
   .overlay-close{
     position:absolute; top:10px; right:10px; z-index:3; width:38px; height:38px; min-height:38px;
