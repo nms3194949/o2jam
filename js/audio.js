@@ -11,6 +11,9 @@ function measureAudioLatency(){
 }
 let liveSources = new Set();
 let schedTimer = null, schedEvents = [], schedIdx = 0, customSource = null;
+/* Play session: bumped on every start / quit / finish, so an async decode
+   that completes after the song changed can never sound in the new one */
+let playSession = 0;
 
 function ensureAudio(){
   if (actx) return;
@@ -69,8 +72,10 @@ function playSample(sampleId, when, vol, pan, isKey){
   if (!sample) return false;
   if (!sample.buffer){
     if (!sample._failed && typeof decodeSample === "function"){
+      const sess = playSession;
       decodeSample(sample).then(() => {
-        if (state === "playing" && actx.currentTime - when < 0.35)
+        if (sess === playSession && activeEntry() === entry &&
+            state === "playing" && actx.currentTime - when < 0.35)
           playSample(sampleId, Math.max(when, actx.currentTime), vol, pan, isKey);
       }).catch(() => {});
     }
@@ -94,13 +99,27 @@ function playSample(sampleId, when, vol, pan, isKey){
    samples (vocal phrases, pads) stacked on top of each other on every
    press and the song sounded like it had an echo/surround effect. Copies
    started within 30 ms of each other (chords) are left alone. */
-const keyVoices = new Map();
+const keyVoices = new Map();          /* sample key -> live handles */
+const voiceKey = id => typeof id === "number" && id >= 1000 ? id - 1000 : id; /* OJM ogg/plain fallback */
 function chokeKeysound(h){
-  const prev = keyVoices.get(h.sampleId);
-  if (prev && h.when - prev.when > 0.03) fadeKeysound(prev, h.when);
-  keyVoices.set(h.sampleId, h);
-  h.src.addEventListener("ended", () => { if (keyVoices.get(h.sampleId) === h) keyVoices.delete(h.sampleId); });
+  const k = voiceKey(h.sampleId);
+  h.session = playSession;
+  let list = keyVoices.get(k);
+  if (!list){ list = []; keyVoices.set(k, list); }
+  /* cut every copy that started earlier (chord copies within 30 ms stay);
+     a copy scheduled later than this one is left alone */
+  for (let i = list.length - 1; i >= 0; i--){
+    const p = list[i];
+    if (h.when - p.when > 0.03){ fadeKeysound(p, h.when); list.splice(i, 1); }
+  }
+  list.push(h);
+  h.src.addEventListener("ended", () => {
+    const l = keyVoices.get(k); if (!l) return;
+    const i = l.indexOf(h); if (i >= 0) l.splice(i, 1);
+    if (!l.length) keyVoices.delete(k);
+  });
 }
+function clearKeyVoices(){ keyVoices.clear(); }
 function fadeKeysound(h, at){
   if (!h || !actx) return;
   const t = Math.max(at == null ? 0 : at, actx.currentTime);

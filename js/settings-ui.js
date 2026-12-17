@@ -408,6 +408,8 @@ function setBgmVol(v){
 }
 function toggleAutoPlay(){
   settings.autoPlay = !settings.autoPlay;
+  /* a run that ever used autoplay never counts as a record */
+  if (settings.autoPlay && stats && (state === "playing" || state === "paused")) stats.usedAuto = true;
   applySettingsToUI();
   showToast("自動演奏 " + (settings.autoPlay ? "開啟" : "關閉"));
 }

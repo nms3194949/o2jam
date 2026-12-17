@@ -82,10 +82,12 @@ function setBgSource(mode){
   showToast("背景來源：" + { auto:"自動（BGA 優先）", cover:"只用封面",
                              original:"原版背景" }[settings.bgSource]);
 }
+let runKeyTiming = "press";
 function freshStats(){
   return { score:0, combo:0, maxCombo:0, cool:0, good:0, bad:0, miss:0,
            judged:0, weight:0, life:80, jam:0, jamCount:0, maxJam:0, jamAt:-1e9,
            pills:0, coolRun:0, pillAt:-1e9, pillUsedAt:-1e9, pillsUsed:0, errs:[],
+           usedAuto:false,
            failed:false, lifeZero:false };
 }
 function refreshMenu(){
@@ -167,6 +169,9 @@ async function startGame(){
   $("latencyInfo").textContent = "目前偵測輸出延遲約 " +
     Math.round(audioLatency * 1000) + " ms，已自動補償。";
   stopAllSources();
+  playSession++; clearKeyVoices();
+  /* run settings are fixed for the whole run */
+  runKeyTiming = settings.keyTiming === "chart" ? "chart" : "press";
   chartData = ch;
   playEntry = entry; playMissDmg = DIFFS[settings.diff].missDmg;
   chart = ch.notes.map(n => ({ ...n, state:"pending" }));
@@ -175,6 +180,12 @@ async function startGame(){
   duration = ch.duration; songTitle = entry.title;
   JW = judgeWindowsFor(entry, ch);
   stats = freshStats();
+  stats.usedAuto = !!settings.autoPlay;
+  stats.run = { keyTiming: runKeyTiming, judgeMode: settings.judgeMode || "bpm",
+                ringLane: settings.ringLane || "none", ringVis: settings.ringVis || "none",
+                death: !!settings.death, speed: settings.speed,
+                musicOffsetMs: settings.musicOffsetMs, offsetMs: settings.offsetMs,
+                keys: chartKeyMode(entry, ch), rulesVersion: 2 };
   laneDown.fill(false); particles = []; flares = [];
   judgeFx = { kind:"", at:0 };
   startAt = actx.currentTime + 1.5;
@@ -245,6 +256,7 @@ function resumeGame(){
   resumeBga();
 }
 function quitToMenu(){
+  playSession++;
   if (settings.autoRecord && recState) stopRecording();
   stopBga();
   stopAllSources();
@@ -260,6 +272,7 @@ function quitToMenu(){
 function finishGame(failed){
   if (state === "finished") return;
   state = "finished";
+  playSession++;
   stats.failed = !!failed;
   pauseBga();
   stopAllSources();
@@ -279,19 +292,20 @@ function finishGame(failed){
   /* personal best (autoplay never counts) */
   const recEl = $("resultRecord");
   recEl.textContent = ""; recEl.className = "result-record";
-  if (playEntry && chartData && !settings.autoPlay){
+  if (playEntry && chartData && !settings.autoPlay && !stats.usedAuto){
     const idx = playEntry.charts.indexOf(chartData);
     if (idx >= 0){
       const fc = !failed && stats.miss === 0 && stats.bad === 0;
       const { isNew, prev } = saveRecord(playEntry, idx, {
         score: stats.score, grade, acc, maxCombo: stats.maxCombo, maxJam: stats.maxJam,
-        fc, clear: !failed });
+        fc, clear: !failed, cool: stats.cool, good: stats.good, bad: stats.bad, miss: stats.miss,
+        pillsUsed: stats.pillsUsed, run: stats.run });
       recEl.textContent = (isNew ? "★ NEW RECORD" + (prev ? "（+" + (stats.score - prev.score).toLocaleString() + "）" : "") :
                           "最佳 " + prev.score.toLocaleString()) + (fc ? " · FULL COMBO" : "");
       if (isNew) recEl.classList.add("new");
       renderLibrary();
     }
-  } else if (settings.autoPlay) recEl.textContent = "自動演奏不列入紀錄";
+  } else if (settings.autoPlay || stats.usedAuto) recEl.textContent = "使用過自動演奏，不列入紀錄";
   renderErrorSummary(stats.errs || []);
   $("rAcc").textContent = acc.toFixed(1) + "%";
   $("rCombo").textContent = stats.maxCombo;
@@ -429,14 +443,21 @@ function pressLane(lane, ts){
   }
   if (!best || bestAbs > JW.BAD){
     /* O2Jam behaviour: an empty press still sounds the lane's next keysound (no judgement) */
-    if (settings.keyTiming !== "chart" &&
+    if (runKeyTiming !== "chart" &&
         nextInLane && nextInLane.sampleId != null && hasKeysounds(activeEntry()))
       playSample(nextInLane.sampleId, actx.currentTime, nextInLane.vol, nextInLane.pan, true);
     return;
   }
   const kind = bestAbs <= JW.COOL ? "COOL" : bestAbs <= JW.GOOD ? "GOOD" : "BAD";
-  if ((hasKeysounds(activeEntry())) && best.sampleId != null && !best.keyScheduled)
-    playSample(best.sampleId, actx.currentTime, best.vol, best.pan, true);
+  if ((hasKeysounds(activeEntry())) && best.sampleId != null && !best.keyScheduled){
+    if (runKeyTiming === "chart"){
+      /* pressed before the scheduler reached this note (large offsets):
+         still sound it on the chart time, never at the press */
+      best.keyScheduled = true;
+      best.keyHandle = playSample(best.sampleId, Math.max(startAt + best.time, actx.currentTime),
+                                  best.vol, best.pan, true) || null;
+    } else playSample(best.sampleId, actx.currentTime, best.vol, best.pan, true);
+  }
   best.state = best.dur > 0 ? "holding" : "done";
   const dtSigned = t - best.time;                /* + = pressed late */
   stats.errs.push({ dt: dtSigned, k: kind });
@@ -464,7 +485,7 @@ function updateNotes(){
        like BGM events, so they are heard in sync with the music despite
        output latency; triggering them at judgement time would make them
        one latency late. (Manual presses can't be pre-scheduled.) */
-    if ((settings.autoPlay || settings.keyTiming === "chart") && n.state === "pending" && !n.keyScheduled &&
+    if ((settings.autoPlay || runKeyTiming === "chart") && n.state === "pending" && !n.keyScheduled &&
         rawT >= n.time - 0.25 &&
         (hasKeysounds(activeEntry())) && n.sampleId != null){
       n.keyScheduled = true;

@@ -4,6 +4,10 @@
    already uses (entry.id + ":" + chart index), so records survive
    reloading the same folder. Autoplay runs never count. */
 const RECORDS_KEY = "o2jam-remake:records:v1";
+/* v2 record shape (same storage key, old entries upgraded on save):
+     score/grade/acc/maxCombo/maxJam/fc/clear/at — ONE best-score run, never mixed
+     best: { acc, maxCombo, maxJam, fc, clear } — lifetime bests across runs
+     plays, history: last 20 runs (score, grade, acc, at, mods) */
 let records = {};
 try{ records = JSON.parse(localStorage.getItem(RECORDS_KEY) || "{}") || {}; }catch(e){ records = {}; }
 const GRADE_RANK = { F:0, D:1, C:2, B:3, A:4, S:5 };
@@ -16,30 +20,47 @@ function saveRecord(entry, chartIdx, r){
   const key = recordKey(entry, chartIdx);
   const prev = records[key] || null;
   const isNew = !prev || r.score > prev.score;
+  const now = Date.now();
+  const pb = prev && prev.best ? prev.best
+           : prev ? { acc: prev.acc, maxCombo: prev.maxCombo, maxJam: prev.maxJam || 0,
+                      fc: !!prev.fc, clear: !!prev.clear } : null;
+  const runRec = { score: r.score, grade: r.grade, acc: r.acc, maxCombo: r.maxCombo,
+                   maxJam: r.maxJam || 0, fc: !!r.fc, clear: !!r.clear, at: now,
+                   cool: r.cool, good: r.good, bad: r.bad, miss: r.miss,
+                   pillsUsed: r.pillsUsed || 0, run: r.run || null };
+  const base = isNew ? runRec : prev;
   const next = {
-    score: Math.max(r.score, prev ? prev.score : 0),
-    grade: !prev || GRADE_RANK[r.grade] > GRADE_RANK[prev.grade] ? r.grade : prev.grade,
-    acc: Math.max(r.acc, prev ? prev.acc : 0),
-    maxCombo: Math.max(r.maxCombo, prev ? prev.maxCombo : 0),
-    maxJam: Math.max(r.maxJam || 0, prev ? prev.maxJam || 0 : 0),
-    fc: !!(r.fc || (prev && prev.fc)),
-    clear: !!(r.clear || (prev && prev.clear)),
+    score: base.score, grade: base.grade, acc: base.acc, maxCombo: base.maxCombo,
+    maxJam: base.maxJam || 0, fc: !!base.fc, clear: !!base.clear, at: base.at,
+    cool: base.cool, good: base.good, bad: base.bad, miss: base.miss,
+    pillsUsed: base.pillsUsed, run: base.run || null,
+    best: {
+      acc: Math.max(r.acc, pb ? pb.acc : 0),
+      maxCombo: Math.max(r.maxCombo, pb ? pb.maxCombo : 0),
+      maxJam: Math.max(r.maxJam || 0, pb ? pb.maxJam || 0 : 0),
+      fc: !!(r.fc || (pb && pb.fc)), clear: !!(r.clear || (pb && pb.clear))
+    },
     plays: (prev ? prev.plays || 0 : 0) + 1,
-    at: isNew ? Date.now() : prev.at
+    history: ((prev && prev.history) || []).concat([{ score: r.score, grade: r.grade,
+      acc: +r.acc.toFixed(2), fc: !!r.fc, clear: !!r.clear, at: now,
+      mods: r.run ? [r.run.ringLane, r.run.ringVis, r.run.judgeMode, r.run.keyTiming].join("/") : "" }]).slice(-20),
+    v: 2
   };
   records[key] = next;
   try{ localStorage.setItem(RECORDS_KEY, JSON.stringify(records)); }catch(e){}
   return { isNew, prev };
 }
 
+/* FC ever achieved on this chart (lifetime), even if the best-score run was not FC */
+const recFc = r => !!(r.fc || (r.best && r.best.fc));
 function recordTagHtml(entry, chartIdx){
   const r = getRecord(entry, chartIdx);
   if (!r) return "";
   return '<span class="rec-tag grade-' + r.grade + '" title="最佳 ' + r.score.toLocaleString() +
     " · " + r.grade + " · 準確率 " + r.acc.toFixed(1) + "% · 最大連擊 " + r.maxCombo +
-    (r.fc ? " · Full Combo" : "") + '">' + r.grade + (r.fc ? "<b>FC</b>" : "") + "</span>";
+    (recFc(r) ? " · Full Combo" : "") + '">' + r.grade + (recFc(r) ? "<b>FC</b>" : "") + "</span>";
 }
 function recordSummary(entry, chartIdx){
   const r = getRecord(entry, chartIdx);
-  return r ? "最佳 " + r.score.toLocaleString() + "（" + r.grade + (r.fc ? "・FC" : "") + "）" : "";
+  return r ? "最佳 " + r.score.toLocaleString() + "（" + r.grade + (recFc(r) ? "・FC" : "") + "）" : "";
 }
