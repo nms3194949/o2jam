@@ -172,7 +172,9 @@ function parseOjnChart(bytes, dv, header, diff, diagnostics){
     autoplay.length ? autoplay[autoplay.length-1].time : 0);
   const duration = Math.max(header.times[diff] || 0, lastEvent + 1.5);
   if (unmatchedEnds) diagnostics.push(diffName + " 有 " + unmatchedEnds + " 個長押結束沒有對應開始，已忽略。");
-  return { notes, autoplay, beatTimes, duration,
+  /* tempo map for BPM-relative scrolling (time -> bpm from that point) */
+  const tempo = segments.map(s => ({ time: s.time, bpm: s.bpm }));
+  return { notes, autoplay, beatTimes, duration, tempo,
            level: header.levels[diff], headerNoteCount: header.noteCount[diff],
                   headerDuration: header.times[diff] || 0 };
 }

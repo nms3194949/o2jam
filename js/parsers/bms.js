@@ -269,6 +269,25 @@ function parseBms(arrayBuffer, fileName, titleEncoding){
     return time + (beat - lastBeat) * 60 / bpm;
   };
 
+  /* tempo map for BPM-relative scrolling: a STOP is a bpm-0 span */
+  const tempo = [{ time: 0, bpm: header.bpm }];
+  {
+    const points = [];
+    changes.forEach(c => points.push({ beat:c.beat, bpm:c.bpm, stop:0 }));
+    stopList.forEach(s => points.push({ beat:s.beat, bpm:0, stop:s.beats }));
+    points.sort((a,b) => a.beat - b.beat || (a.stop ? 1 : -1));
+    let time = 0, lastBeat = 0, bpm = header.bpm;
+    for (const p of points){
+      time += (p.beat - lastBeat) * 60 / bpm;
+      lastBeat = p.beat;
+      if (p.bpm){ bpm = p.bpm < 1 ? 10000 : Math.min(p.bpm, 10000); tempo.push({ time, bpm }); }
+      if (p.stop){
+        tempo.push({ time, bpm: 0 });
+        time += p.stop * 60 / bpm;
+        tempo.push({ time, bpm });
+      }
+    }
+  }
   /* notes + long notes */
   const notes = [];
   const sorted = rawNotes.map(e => ({ ...e, beat: beatOf(e) }))
@@ -351,7 +370,7 @@ function parseBms(arrayBuffer, fileName, titleEncoding){
     diagnostics, sourceBytes, sourceFileName: fileName,
     charts: [{ label: diffLabel, level: header.level, keyMode,
                scratch: usedChannels.has(16),
-               notes, autoplay, beatTimes,
+               notes, autoplay, beatTimes, tempo,
                bgaEvents, trimSec,
                duration: lastEvent + 2.5, headerDuration: lastEvent + 2.5 }]
   };

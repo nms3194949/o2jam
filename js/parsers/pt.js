@@ -305,6 +305,7 @@ function parsePt(arrayBuffer, fileName){
     title: titleBase ? titleBase.toUpperCase() : stem, label, mode, isMx,
     bpm: initialBpm, sounds, referencedIds: referenced, version,
     charts: [{ label, level: 0, keyMode: mode, notes, autoplay, beatTimes, trimSec: 0,
+               tempo: bpmChanges.map(c => ({ time: timeOfTick(c.tick), bpm: c.bpm })),
                duration, headerDuration: duration }],
     undefinedIds: [...referenced].filter(id => !sounds.has(id)),
     diagnostics: []

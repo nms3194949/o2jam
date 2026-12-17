@@ -90,6 +90,7 @@ function draw(now){
   const t = (state === "playing" || state === "paused") ? songTime() : -1;
   const approach = 1.65 / settings.speed;
   const pxPerSec = judgeY / approach;
+  const ts = t > -1 ? scrollOf(t) : t;           /* scroll position now (變速) */
 
   /* lane bed */
   const bed = g.createLinearGradient(0, 0, 0, judgeY);
@@ -138,7 +139,7 @@ function draw(now){
     const beats = chartData && chartData.beatTimes && chartData.beatTimes.length
       ? chartData.beatTimes : null;
     const drawLine = (bt, accent) => {
-      const y = judgeY - (bt - t) * pxPerSec;
+      const y = judgeY - (scrollOf(bt) - ts) * pxPerSec;
       if (y < 0 || y > judgeY) return;
       g.globalAlpha = accent ? 0.50 : 0.18;
       g.drawImage(skin.main, 225, accent ? 134 : 138, 188, 3, laneX, y - 1.5, laneAreaW, 3);
@@ -219,8 +220,8 @@ function draw(now){
     for (const n of chart){
       perfScan.draw++;
       if (n.state === "done") continue;
-      const headY = judgeY - (n.time - t) * pxPerSec;
-      const tailY = n.dur ? judgeY - (n.time + n.dur - t) * pxPerSec : headY;
+      const headY = judgeY - ((n.sp ?? n.time) - ts) * pxPerSec;
+      const tailY = n.dur ? judgeY - ((n.sq ?? n.time + n.dur) - ts) * pxPerSec : headY;
       if (n.state !== "holding" && (headY < -50 || tailY > judgeY + 30)) continue;
       if (n.dur > 0){
         const broken = n.state === "broken";

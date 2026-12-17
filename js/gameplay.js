@@ -83,6 +83,47 @@ function setBgSource(mode){
                              original:"原版背景" }[settings.bgSource]);
 }
 let runKeyTiming = "press";
+/* ---- BPM-relative scroll (變速) ----
+   O2Jam / BMS / DJMAX scroll notes by beats: when the BPM rises the notes
+   fall faster, a STOP freezes them. scrollOf(t) is the scroll position in
+   "seconds at the song's base BPM"; positions are drawn relative to it,
+   while judgement and audio keep using real seconds. Constant mode
+   (or a chart without a tempo map) makes scrollOf(t) = t. */
+let scrollMap = null;   /* { t: Float64Array, s: Float64Array, r: Float64Array } */
+function buildScrollMap(ch){
+  scrollMap = null;
+  if (settings.scrollMode === "constant") return;
+  const tp = ch && ch.tempo;
+  if (!tp || tp.length < 2) return;
+  const list = tp.filter(p => isFinite(p.time) && isFinite(p.bpm)).sort((a, b) => a.time - b.time);
+  /* base = the BPM most of the song is played at (time-weighted) */
+  const dur = ch.duration || (list[list.length - 1].time + 1);
+  const w = new Map();
+  for (let i = 0; i < list.length; i++){
+    const end = i + 1 < list.length ? list[i + 1].time : dur;
+    if (list[i].bpm > 0) w.set(list[i].bpm, (w.get(list[i].bpm) || 0) + Math.max(0, end - list[i].time));
+  }
+  let base = list[0].bpm || 120, best = -1;
+  for (const [b, d] of w) if (d > best){ best = d; base = b; }
+  if (!(base > 0)) return;
+  if (!list.some(p => Math.abs(p.bpm - base) > 1e-6)) return;     /* no tempo change at all */
+  const n = list.length, T = new Float64Array(n), S = new Float64Array(n), R = new Float64Array(n);
+  for (let i = 0; i < n; i++){
+    T[i] = list[i].time;
+    R[i] = Math.max(0, Math.min(20, list[i].bpm / base));
+    S[i] = i === 0 ? list[0].time : S[i - 1] + (T[i] - T[i - 1]) * R[i - 1];
+  }
+  scrollMap = { t: T, s: S, r: R, base };
+}
+function scrollOf(t){
+  const m = scrollMap;
+  if (!m) return t;
+  const T = m.t;
+  if (t <= T[0]) return m.s[0] + (t - T[0]) * (m.r[0] || 1);   /* countdown: first rate */
+  let lo = 0, hi = T.length - 1;
+  while (lo < hi){ const mid = (lo + hi + 1) >> 1; if (T[mid] <= t) lo = mid; else hi = mid - 1; }
+  return m.s[lo] + (t - T[lo]) * m.r[lo];
+}
 function freshStats(){
   return { score:0, combo:0, maxCombo:0, cool:0, good:0, bad:0, miss:0,
            judged:0, weight:0, life:80, jam:0, jamCount:0, maxJam:0, jamAt:-1e9,
@@ -180,6 +221,8 @@ async function startGame(){
   chart.sort((a, b) => a.time - b.time || a.lane - b.lane);
   duration = ch.duration; songTitle = entry.title;
   JW = judgeWindowsFor(entry, ch);
+  buildScrollMap(ch);
+  for (const n of chart){ n.sp = scrollOf(n.time); n.sq = n.dur ? scrollOf(n.time + n.dur) : n.sp; }
   stats = freshStats();
   stats.usedAuto = !!settings.autoPlay;
   if (typeof perfRunStarted === "function") setTimeout(perfRunStarted, 0);

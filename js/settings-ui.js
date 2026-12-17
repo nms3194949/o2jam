@@ -297,6 +297,7 @@ function applySettingsToUI(){
   const segSel = (id, attr, val) => document.querySelectorAll("#" + id + " button").forEach(el =>
     el.classList.toggle("selected", el.dataset[attr] === val));
   segSel("judgeModeSeg", "jm", settings.judgeMode || "bpm");
+  segSel("scrollModeSeg", "sm", settings.scrollMode || "bpm");
   segSel("keyTimingSeg", "kt", settings.keyTiming || "press");
   segSel("timingDispSeg", "td", settings.timingDisp || "gb");
   $("errorBarOn").checked = settings.errorBar !== false;

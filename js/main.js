@@ -321,6 +321,13 @@ $("audioCacheClear").addEventListener("click", () => {
   const n = clearAudioCache();
   showToast(n ? "已釋放 " + n + " 首歌的解碼音訊" : "沒有可釋放的音訊（目前的歌會保留）");
 });
+$("scrollModeSeg").addEventListener("click", e => {
+  const b = e.target.closest("button[data-sm]"); if (!b) return;
+  settings.scrollMode = b.dataset.sm === "constant" ? "constant" : "bpm";
+  applySettingsToUI(); b.blur();
+  showToast("變速：" + (settings.scrollMode === "constant" ? "固定速度" : "跟隨 BPM（原版）") +
+            (state === "playing" ? "（下一首生效）" : ""));
+});
 $("ringLaneSeg").addEventListener("click", e => {
   const b = e.target.closest("button[data-ring]"); if (!b) return;
   settings.ringLane = b.dataset.ring;
@@ -492,6 +499,7 @@ function applySettingsObject(s){
     if (s.noteStyle === 0 || s.noteStyle === 1) settings.noteStyle = s.noteStyle;
     if (typeof s.show5k === "boolean") settings.show5k = s.show5k;
     if (s.judgeMode === "bpm" || s.judgeMode === "fixed") settings.judgeMode = s.judgeMode;
+    if (s.scrollMode === "bpm" || s.scrollMode === "constant") settings.scrollMode = s.scrollMode;
     if (s.keyTiming === "press" || s.keyTiming === "chart") settings.keyTiming = s.keyTiming;
     if (["off","gb","all"].includes(s.timingDisp)) settings.timingDisp = s.timingDisp;
     if (typeof s.errorBar === "boolean") settings.errorBar = s.errorBar;
