@@ -1,0 +1,339 @@
+"use strict";
+/* ---------------- audio ---------------- */
+let actx = null, master = null, keyGain = null, bgmGain = null, noiseBuf = null;
+let recDest = null; /* recording tap: post-compressor, parallel to speakers */
+let audioLatency = 0; /* seconds between scheduling and hearing (output path) */
+function measureAudioLatency(){
+  if (!actx) return 0;
+  const v = actx.outputLatency || actx.baseLatency || 0;
+  audioLatency = Math.max(0, Math.min(0.5, v));
+  return audioLatency;
+}
+let liveSources = new Set();
+let schedTimer = null, schedEvents = [], schedIdx = 0, customSource = null;
+
+function ensureAudio(){
+  if (actx) return;
+  actx = new (window.AudioContext || window.webkitAudioContext)();
+  const comp = actx.createDynamicsCompressor();
+  comp.threshold.value = -14; comp.ratio.value = 6;
+  master = actx.createGain(); master.gain.value = settings.volume;
+  master.connect(comp); comp.connect(actx.destination);
+  /* same mix the speakers get (BGM + keysound), tapped for recording;
+     a parallel branch, so speaker output is untouched */
+  try{ recDest = actx.createMediaStreamDestination(); comp.connect(recDest); }
+  catch(e){ recDest = null; }
+  keyGain = actx.createGain(); keyGain.gain.value = settings.keyVol; keyGain.connect(master);
+  bgmGain = actx.createGain(); bgmGain.gain.value = settings.bgmVol; bgmGain.connect(master);
+  noiseBuf = actx.createBuffer(1, actx.sampleRate * 0.5, actx.sampleRate);
+  const d = noiseBuf.getChannelData(0);
+  for (let i=0;i<d.length;i++) d[i] = Math.random()*2-1;
+}
+function trackSource(src){ liveSources.add(src); src.onended = () => liveSources.delete(src); }
+function stopAllSources(){
+  liveSources.forEach(s => { try{ s.stop(); }catch(e){} });
+  liveSources.clear();
+  if (schedTimer){ clearInterval(schedTimer); schedTimer = null; }
+  customSource = null;
+}
+const midiHz = m => 440 * Math.pow(2, (m-69)/12);
+function voice(freq, t, dur, type, vol, glideTo){
+  const o = actx.createOscillator(), gn = actx.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t);
+  if (glideTo) o.frequency.exponentialRampToValueAtTime(glideTo, t + dur);
+  gn.gain.setValueAtTime(0, t);
+  gn.gain.linearRampToValueAtTime(vol, t + 0.008);
+  gn.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(gn); gn.connect(bgmGain || master);
+  o.start(t); o.stop(t + dur + 0.05); trackSource(o);
+}
+function noiseHit(t, dur, vol, filterType, freq){
+  const s = actx.createBufferSource(); s.buffer = noiseBuf;
+  const f = actx.createBiquadFilter(); f.type = filterType; f.frequency.value = freq;
+  const gn = actx.createGain();
+  gn.gain.setValueAtTime(vol, t);
+  gn.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  s.connect(f); f.connect(gn); gn.connect(bgmGain || master);
+  s.start(t, Math.random()*0.2); s.stop(t + dur + 0.05); trackSource(s);
+}
+function playSample(sampleId, when, vol, pan, isKey){
+  const entry = activeEntry();
+  if (!entry || !actx || sampleId == null) return false;
+  if (actx.state === "suspended") actx.resume();
+  let sample = entry.samples && entry.samples.get(sampleId);
+  /* some charts flag a keysound as ogg (+1000) while the OJM stores it
+     under the plain ref (M30 codec 5), or vice versa — fall back instead
+     of staying silent */
+  if ((!sample || !sample.buffer) && typeof sampleId === "number" && entry.samples)
+    sample = entry.samples.get(sampleId >= 1000 ? sampleId - 1000 : sampleId + 1000) || sample;
+  if (!sample) return false;
+  if (!sample.buffer){
+    if (!sample._failed && typeof decodeSample === "function"){
+      decodeSample(sample).then(() => {
+        if (state === "playing" && actx.currentTime - when < 0.35)
+          playSample(sampleId, Math.max(when, actx.currentTime), vol, pan, isKey);
+      }).catch(() => {});
+    }
+    return false;
+  }
+  const src = actx.createBufferSource(); src.buffer = sample.buffer;
+  const gn = actx.createGain(); gn.gain.value = Math.max(0, Math.min(1, vol == null ? 1 : vol));
+  src.connect(gn);
+  const dest = (isKey ? keyGain : bgmGain) || master;
+  if (actx.createStereoPanner && pan){
+    const p = actx.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan));
+    gn.connect(p); p.connect(dest);
+  } else gn.connect(dest);
+  src.start(when); trackSource(src);
+  return true;
+}
+function playEvent(ev, t){
+  if (ev.kind === "sample"){ playSample(ev.sampleId, t, ev.vol, ev.pan); return; }
+  if (ev.kind === "click"){ voice(ev.accent ? 1568 : 1046, t, 0.055, "sine", ev.accent ? 0.16 : 0.09); return; }
+  const tr = activeEntry() && activeEntry().track;
+  if (ev.kind === "kick"){ voice(150, t, 0.16, "sine", 0.85, 46); }
+  else if (ev.kind === "snare"){ noiseHit(t, 0.13, 0.34, "bandpass", 1900); voice(196, t, 0.07, "triangle", 0.16); }
+  else if (ev.kind === "hat"){ noiseHit(t, ev.open ? 0.16 : 0.045, ev.open ? 0.16 : 0.11, "highpass", 7800); }
+  else if (ev.kind === "bass"){ voice(midiHz(ev.midi), t, ev.dur, "triangle", 0.34); voice(midiHz(ev.midi)*2, t, ev.dur*0.7, "sine", 0.08); }
+  else if (ev.kind === "pad"){
+    ev.midis.forEach(m => {
+      const o = actx.createOscillator(), gn = actx.createGain(), f = actx.createBiquadFilter();
+      o.type = "sawtooth"; o.frequency.value = midiHz(m);
+      f.type = "lowpass"; f.frequency.value = 1150;
+      gn.gain.setValueAtTime(0, t);
+      gn.gain.linearRampToValueAtTime(0.045, t + 0.25);
+      gn.gain.setValueAtTime(0.045, t + ev.dur - 0.2);
+      gn.gain.linearRampToValueAtTime(0, t + ev.dur);
+      o.connect(f); f.connect(gn); gn.connect(bgmGain || master);
+      o.start(t); o.stop(t + ev.dur + 0.05); trackSource(o);
+    });
+  }
+  else if (ev.kind === "lead"){
+    voice(midiHz(ev.midi), t, 0.34, tr ? tr.wave : "sawtooth", 0.16);
+    voice(midiHz(ev.midi)*2, t, 0.18, "sine", 0.05);
+  }
+}
+function schedulerTick(){
+  if (!actx) return;
+  /* Lookahead scheduling on the AudioContext clock: every BGM/autoplay
+     event is started at exactly startAt + event.time (0 ms schedule
+     error; the max() only rescues events after a >250 ms frame stall).
+     Output latency is compensated in songTime(), not here, so the
+     heard beat lands on the judgement line. */
+  const ahead = actx.currentTime + 0.25;
+  while (schedIdx < schedEvents.length && startAt + schedEvents[schedIdx].time < ahead){
+    const ev = schedEvents[schedIdx++];
+    playEvent(ev, Math.max(startAt + ev.time, actx.currentTime));
+  }
+}
+function escapeHtml(s){
+  return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+/* ---------------- deterministic RNG ---------------- */
+function mulberry32(seed){
+  let a = seed >>> 0;
+  return function(){
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+/* ---------------- chart generation: built-in ---------------- */
+function buildBuiltinChart(track, diffKey){
+  const D = DIFFS[diffKey], rnd = mulberry32(track.seed * 7 + diffKey.length * 131);
+  const spb = 60 / track.bpm, step = spb / 2, totalSteps = track.beats * 2;
+  const notes = [], busyUntil = new Array(7).fill(-1);
+  let lane = 3, lastNoteStep = -10;
+  for (let s = 4; s < totalSteps - 2; s++){
+    const beatPos = s % 2 === 0, barPos = s % 8 === 0;
+    let p = D.density * (barPos ? 1.25 : beatPos ? 1.05 : 0.78);
+    if (s - lastNoteStep >= 4) p = Math.max(p, 0.92);           // avoid long empty gaps
+    if (rnd() > p) continue;
+    // melodic walk
+    const jump = [0,1,1,2,2,3][Math.floor(rnd()*6)] * (rnd() < 0.5 ? -1 : 1);
+    lane = Math.max(0, Math.min(6, lane + jump));
+    if (busyUntil[lane] >= s) lane = (lane + 3) % 7;
+    if (busyUntil[lane] >= s) continue;
+    const isHold = rnd() < D.hold && s < totalSteps - 8;
+    const durSteps = isHold ? 2 + Math.floor(rnd()*3) : 0;
+    notes.push({ time: s*step, lane, dur: durSteps*step });
+    if (isHold) busyUntil[lane] = s + durSteps;
+    lastNoteStep = s;
+    // chord note on strong beats
+    if (barPos && rnd() < D.chord){
+      const l2 = (lane + (rnd() < 0.5 ? 2 : 4)) % 7;
+      if (busyUntil[l2] < s) notes.push({ time: s*step, lane: l2, dur: 0 });
+    }
+    // 16th ornament
+    if (rnd() < D.sixteenth && s + 1 < totalSteps - 2){
+      const l3 = Math.max(0, Math.min(6, lane + (rnd() < 0.5 ? -1 : 1)));
+      if (busyUntil[l3] < s) notes.push({ time: (s + 0.5)*step, lane: l3, dur: 0 });
+    }
+  }
+  notes.sort((a,b) => a.time - b.time);
+  return notes;
+}
+function buildBuiltinEvents(track, notes){
+  const spb = 60 / track.bpm, ev = [];
+  for (let b = 0; b < track.beats; b++){
+    const t = b * spb, bar = Math.floor(b / 4), chord = track.chords[bar % track.chords.length];
+    ev.push({ time:t, kind:"kick" });
+    if (b % 4 === 1 || b % 4 === 3) ev.push({ time:t, kind:"snare" });
+    ev.push({ time:t + spb/2, kind:"hat", open: b % 4 === 3 });
+    ev.push({ time:t, kind:"hat" });
+    const bassPat = [0,0,12,0, 0,10,12,0][b % 8];
+    ev.push({ time:t, kind:"bass", midi: track.root + chord + bassPat, dur: spb*0.46 });
+    ev.push({ time:t + spb/2, kind:"bass", midi: track.root + chord + (b % 2 ? 7 : 0), dur: spb*0.4 });
+    if (b % 4 === 0){
+      ev.push({ time:t, kind:"pad", dur: spb*4,
+        midis:[0,3,7].map(i => track.root + 12 + chord + i) });
+    }
+  }
+  notes.forEach(n => {
+    const bar = Math.floor(n.time / spb / 4);
+    const chord = track.chords[bar % track.chords.length];
+    ev.push({ time:n.time, kind:"lead", midi: track.root + 24 + chord + SCALE[n.lane] });
+  });
+  ev.sort((a,b) => a.time - b.time);
+  return ev;
+}
+
+/* ---------------- custom audio analysis ---------------- */
+function analyzeBuffer(buffer){
+  const sr = buffer.sampleRate, len = buffer.length;
+  const mono = new Float32Array(len);
+  for (let ch = 0; ch < buffer.numberOfChannels; ch++){
+    const d = buffer.getChannelData(ch);
+    for (let i = 0; i < len; i++) mono[i] += d[i] / buffer.numberOfChannels;
+  }
+  // energy envelope at 100 Hz via prefix sums
+  const hop = Math.max(1, Math.round(sr / 100));
+  const frames = Math.floor(len / hop);
+  const prefix = new Float64Array(len + 1);
+  for (let i = 0; i < len; i++) prefix[i+1] = prefix[i] + mono[i]*mono[i];
+  const energy = new Float32Array(frames), onset = new Float32Array(frames);
+  for (let f = 0; f < frames; f++){
+    const a = f*hop, b = Math.min(len, a + hop*2);
+    energy[f] = Math.sqrt((prefix[b]-prefix[a]) / Math.max(1, b-a));
+  }
+  for (let f = 0; f < frames; f++){
+    const prev = energy[Math.max(0, f-3)];
+    onset[f] = Math.max(0, Math.log(energy[f] + 1e-5) - Math.log(prev + 1e-5));
+  }
+  return { mono, sr, energy, onset, duration: buffer.duration };
+}
+function estimateBPM(analysis){
+  const { onset } = analysis;               // 100 Hz
+  const maxF = Math.min(onset.length, 9000); // first 90 s
+  let mean = 0; for (let i=0;i<maxF;i++) mean += onset[i]; mean /= maxF;
+  let best = { bpm:120, score:-Infinity };
+  for (let bpm = 70; bpm <= 190; bpm += 0.5){
+    const lag = Math.round(6000 / bpm);      // frames per beat
+    let score = 0, n = 0;
+    for (let mult = 1; mult <= 4; mult++){
+      const L = lag * mult; if (L >= maxF) break;
+      let s = 0;
+      for (let i = 0; i + L < maxF; i += 2) s += (onset[i]-mean) * (onset[i+L]-mean);
+      score += s / mult; n++;
+    }
+    // gentle preference for the 90–160 range to avoid octave errors
+    const prior = 1 - Math.abs(Math.log2(bpm/122)) * 0.22;
+    score *= prior;
+    if (score > best.score) best = { bpm, score };
+  }
+  return Math.round(best.bpm * 10) / 10;
+}
+function bandPowers(mono, sr, t){
+  const freqs = [110,220,440,880,1760,3520,7040];
+  const N = 1024, start = Math.floor(t * sr);
+  return freqs.map(f => {
+    const w = 2*Math.PI*f/sr, cw = Math.cos(w), coeff = 2*cw;
+    let s0 = 0, s1 = 0, s2 = 0;
+    for (let i = 0; i < N; i++){
+      const x = (start+i < mono.length ? mono[start+i] : 0) * (0.5 - 0.5*Math.cos(2*Math.PI*i/N));
+      s0 = x + coeff*s1 - s2; s2 = s1; s1 = s0;
+    }
+    return Math.log10(s1*s1 + s2*s2 - coeff*s1*s2 + 1e-9);
+  });
+}
+function buildCustomChart(analysis, bpm, offsetSec, diffKey){
+  const D = DIFFS[diffKey];
+  const step = 60 / bpm / 2;                       // eighth-note grid
+  const { energy, onset, mono, sr, duration: dur } = analysis;
+  const cand = [];
+  for (let t = offsetSec + step*2; t < dur - 0.4; t += step){
+    const f = Math.round(t * 100);
+    let score = 0;
+    for (let k = -4; k <= 4; k++){
+      const idx = f + k;
+      if (idx >= 0 && idx < onset.length) score = Math.max(score, onset[idx] * (1 - Math.abs(k)*0.09));
+    }
+    let sustain = 0, cnt = 0;
+    for (let k = 0; k < Math.round(step*200); k += 4){
+      const idx = f + k;
+      if (idx < energy.length){ sustain += energy[idx]; cnt++; }
+    }
+    sustain = cnt ? sustain/cnt : 0;
+    const beatBoost = (Math.round((t-offsetSec)/step) % 2 === 0) ? 1.12 : 1;
+    cand.push({ time:t, score: score*beatBoost + sustain*0.35, sustain });
+  }
+  const perSec = { easy:1.15, normal:1.95, hard:2.75 }[diffKey];
+  const quota = Math.min(cand.length, Math.round(dur * perSec));
+  const minGap = diffKey === "easy" ? step*2 : step;
+  const picked = [];
+  cand.slice().sort((a,b) => b.score - a.score).forEach(c => {
+    if (picked.length >= quota) return;
+    if (c.score < 0.06) return;
+    if (picked.some(p => Math.abs(p.time - c.time) < minGap - 1e-6)) return;
+    picked.push(c);
+  });
+  picked.sort((a,b) => a.time - b.time);
+  if (!picked.length) return [];
+
+  // lane from spectral balance, normalized per band so lanes spread out
+  const bands = picked.map(c => bandPowers(mono, sr, c.time));
+  const medians = [];
+  for (let b = 0; b < 7; b++){
+    const col = bands.map(r => r[b]).sort((x,y) => x-y);
+    medians[b] = col[Math.floor(col.length/2)];
+  }
+  const rnd = mulberry32(9871 + Math.round(bpm*10) + diffKey.length);
+  const sustainMed = picked.map(c => c.sustain).sort((x,y) => x-y)[Math.floor(picked.length/2)] || 0.01;
+  const notes = [], busyUntil = new Array(7).fill(-1);
+  const laneUse = new Array(7).fill(0);
+  let prevLane = 3, runSame = 0;
+  picked.forEach((c, i) => {
+    let lane = 0, bestV = -Infinity;
+    for (let b = 0; b < 7; b++){
+      // spectral balance, penalized by overuse so all seven lanes get played
+      const v = bands[i][b] - medians[b] + (b === 3 ? 0.12 : 0)
+              - (laneUse[b] / Math.max(1, i)) * 1.6
+              - (b === prevLane ? 0.18 : 0);
+      if (v > bestV){ bestV = v; lane = b; }
+    }
+    if (lane === prevLane && ++runSame >= 3){ lane = (lane + (rnd() < 0.5 ? 5 : 2)) % 7; runSame = 0; }
+    if (busyUntil[lane] > c.time){
+      const alt = [1,-1,2,-2,3,-3].map(d => lane+d).find(l => l>=0 && l<7 && busyUntil[l] <= c.time);
+      if (alt === undefined) return;
+      lane = alt;
+    }
+    const next = picked[i+1];
+    const gapAfter = next ? next.time - c.time : step*4;
+    const wantHold = c.sustain > sustainMed * 1.02 && gapAfter >= step*2 && rnd() < D.hold * 2.6;
+    const holdDur = wantHold ? Math.min(gapAfter - step*0.5, step*4) : 0;
+    laneUse[lane]++;
+    notes.push({ time:c.time, lane, dur:holdDur });
+    if (holdDur) busyUntil[lane] = c.time + holdDur;
+    prevLane = lane;
+    // strong downbeat chord on hard
+    if (diffKey === "hard" && Math.round((c.time-offsetSec)/step) % 8 === 0 && rnd() < 0.3){
+      const l2 = (lane + 3) % 7;
+      if (busyUntil[l2] <= c.time) notes.push({ time:c.time, lane:l2, dur:0 });
+    }
+  });
+  notes.sort((a,b) => a.time - b.time);
+  return notes;
+}
+

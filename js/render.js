@@ -1,0 +1,559 @@
+"use strict";
+/* ---------------- rendering (original skin layout) ---------------- */
+function resize(){
+  const r = stageWrap.getBoundingClientRect();
+  const MAX_PIXELS = 2400000; /* per-frame fill cost scales with backing pixels */
+  const dpr = Math.min(2, window.devicePixelRatio || 1,
+    Math.sqrt(MAX_PIXELS / Math.max(1, r.width * r.height)));
+  canvas.width = Math.round(r.width * dpr);
+  canvas.height = Math.round(r.height * dpr);
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  layout.wCss = r.width; layout.h = r.height;
+  layout.kbH = Math.max(88, Math.min(176, r.height * 0.185));
+  layout.judgeY = r.height - layout.kbH;
+  /* original: lane panel ~24.5% of window width; phones widen it for touch */
+  if (r.width >= 1100) layout.laneAreaW = r.width * 0.245;
+  else if (r.width >= 760) layout.laneAreaW = r.width * (0.245 + (1100 - r.width) / 340 * 0.10);
+  else layout.laneAreaW = Math.min(r.width * 0.76, 430);
+  layout.laneX = 2;
+  layout.scale = layout.laneAreaW / 198;
+  layout.lifeX = layout.laneX + layout.laneAreaW + 2;
+  layout.lifeW = Math.max(22, Math.min(74, layout.laneAreaW * 0.21));
+}
+window.addEventListener("resize", resize);
+const laneLeft = i => layout.laneX + LANE_X[i] * layout.scale;
+const laneWidth = i => LANE_W[i] * layout.scale;
+const laneCenter = i => laneLeft(i) + laneWidth(i) / 2;
+
+function drawCover(img, x, y, w, h){
+  if (!imgReady(img)) return;
+  const s = Math.max(w / img.naturalWidth, h / img.naturalHeight);
+  const sw = w / s, sh = h / s;
+  g.drawImage(img, (img.naturalWidth - sw) / 2, (img.naturalHeight - sh) / 2, sw, sh, x, y, w, h);
+}
+function drawScoreDigits(value, cx, cy, digitH){
+  if (!imgReady(skin.font)) return;
+  const str = String(Math.max(0, Math.floor(value)));
+  const dw = digitH * 27 / 21;
+  let x = cx - str.length * dw / 2;
+  for (const ch of str){
+    const d = ch.charCodeAt(0) - 48;
+    g.drawImage(skin.font, 121 + 27 * (d % 5), 59 + 22 * Math.floor(d / 5), 27, 21,
+                x, cy - digitH / 2, dw, digitH);
+    x += dw;
+  }
+}
+function draw(now){
+  const { wCss: W, h: H, laneX, laneAreaW, judgeY, kbH, lifeX, lifeW } = layout;
+  const style = settings.bgStyle;
+  /* FX style (judge word / combo digits / Note_Click) is its own original
+     skin set, independent of the background; -1 follows the background.
+     The click/judge/combo atlases hold all 12 styles as rows. */
+  const fxStyle = settings.fxStyle >= 0 ? settings.fxStyle : style;
+  const fxPower = settings.fxPower, fxSize = settings.fxSize;
+  g.clearRect(0, 0, W, H);
+
+  /* background: song BGA/cover when enabled, else 12 original styles */
+  const tBg = (state === "playing" || state === "paused" || state === "finished")
+    ? songTime() : -1;
+  if (state === "playing") syncBga(tBg);
+  if (!drawBgaBackground(W, H, tBg))
+  drawCover(skin.bgs[style], 0, 0, W, H);
+  if (style === 0 && imgReady(skin.bg1ani) &&
+      !(songBgMode() !== "original" &&
+        (entryBga(selEntry()) || entryCoverImg(selEntry())))){
+    const frame = Math.floor(now / 280) % 4;
+    const s = Math.min(W, H) * 0.92;
+    g.globalAlpha = 0.9;
+    g.drawImage(skin.bg1ani, frame * 256, 0, 256, 256, W - s * 0.94, -s * 0.06, s, s);
+    g.globalAlpha = 1;
+  }
+
+  const t = (state === "playing" || state === "paused") ? songTime() : -1;
+  const approach = 1.65 / settings.speed;
+  const pxPerSec = judgeY / approach;
+
+  /* lane bed */
+  const bed = g.createLinearGradient(0, 0, 0, judgeY);
+  bed.addColorStop(0, "#05070a");
+  bed.addColorStop(0.85, "#000000");
+  bed.addColorStop(1, "#000000");
+  g.fillStyle = bed;
+  g.fillRect(laneX, 0, laneAreaW, judgeY);
+  if (imgReady(skin.main)){
+    g.drawImage(skin.main, 199, 1, 3, 160, laneX - 3, 0, 3, judgeY);
+    g.drawImage(skin.main, 203, 1, 9, 250, laneX + laneAreaW, 0, 7, judgeY * 0.52);
+    g.drawImage(skin.main, 213, 1, 9, 230, laneX + laneAreaW, judgeY * 0.52, 7, judgeY * 0.48);
+  }
+
+  /* Key beams (channel-active): pressing a lane lights the whole lane
+     with the original gradient sprite — white lanes yellow-green, blue
+     lanes purple, space lane orange, brightest at the judgement line
+     fading up. The original draws it at full strength, so 100% here is
+     alpha 1 (the old 0.42 read far dimmer than the original video).
+     Manual keys/touch light it while held; autoplay flashes it per hit
+     and keeps it lit through holds. Strength is its own setting. */
+  const beamPower = settings.beamPower;
+  const beamOn = new Array(7).fill(false);
+  for (let i = 0; i < 7; i++)
+    beamOn[i] = laneDown[i] || now < autoBeamUntil[i];
+  if (settings.autoPlay && (state === "playing" || state === "paused"))
+    for (const n of chart) if (n.state === "holding") beamOn[n.lane] = true;
+  if (beamPower > 0 && imgReady(skin.main)){
+    for (let i = 0; i < 7; i++){
+      if (!beamOn[i]) continue;
+      const src = CA_SRC[LANE_TYPE[i]];
+      g.globalAlpha = Math.min(1, beamPower);
+      g.drawImage(skin.main, src.u, 1, src.w, src.h, laneLeft(i), 0, laneWidth(i), judgeY);
+      if (beamPower > 1){ /* additive second pass = brighter than original */
+        g.globalCompositeOperation = "lighter";
+        g.globalAlpha = (beamPower - 1) * 0.85;
+        g.drawImage(skin.main, src.u, 1, src.w, src.h, laneLeft(i), 0, laneWidth(i), judgeY);
+        g.globalCompositeOperation = "source-over";
+      }
+      g.globalAlpha = 1;
+    }
+  }
+
+  /* beat / measure lines (original track bar) */
+  if (t > -1 && imgReady(skin.main)){
+    const beats = chartData && chartData.beatTimes && chartData.beatTimes.length
+      ? chartData.beatTimes : null;
+    const drawLine = (bt, accent) => {
+      const y = judgeY - (bt - t) * pxPerSec;
+      if (y < 0 || y > judgeY) return;
+      g.globalAlpha = accent ? 0.50 : 0.18;
+      g.drawImage(skin.main, 225, accent ? 134 : 138, 188, 3, laneX, y - 1.5, laneAreaW, 3);
+      g.globalAlpha = 1;
+    };
+    if (beats){
+      for (const b of beats){
+        if (b.time < t - 0.1) continue;
+        if (b.time - t > approach + 0.2) break;
+        drawLine(b.time, b.accent);
+      }
+    } else {
+      const bpm = selEntry() ? selEntry().bpm : 120, spb = 60 / bpm;
+      for (let b = Math.floor(t / spb); b < Math.floor(t / spb) + 14; b++)
+        drawLine(b * spb, b % 4 === 0);
+    }
+  }
+
+  /* Check bar + judgement line. The original skin sprite's gradient is
+     near-black for most of its height, so at 60% alpha the judgement
+     area read far darker than the original game. Draw the gradient
+     explicitly at the original's measured brightness instead: about
+     RGB(133,4,32) at the judgement line, RGB(47,5,17) a little above
+     it, fading smoothly up to black over a thin band (~7.5% of the
+     lane height). It stays under the notes (drawn next) and is
+     translucent, so notes approaching the line remain clear. The mask
+     slider scales brightness only: 100% = this original level,
+     lower dims it, 0% removes it, above 100% boosts the red. */
+  if (settings.mask > 0){
+    const checkH = judgeY * 0.075;
+    const m = settings.mask;
+    const boost = m > 1 ? 1 + (m - 1) * 0.6 : 1;
+    const grad = g.createLinearGradient(0, judgeY - checkH, 0, judgeY);
+    const stops = [
+      [0.00,   0, 0,  0, 0.00],
+      [0.35,  20, 2,  8, 0.35],
+      [0.65,  55, 5, 20, 0.85],
+      [0.85, 110, 5, 28, 0.92],
+      [1.00, 145, 5, 35, 0.92]
+    ];
+    for (const [pos, r, gg, b, a] of stops){
+      grad.addColorStop(pos,
+        "rgba(" + Math.min(255, Math.round(r * boost)) + "," +
+                  Math.min(255, Math.round(gg * boost)) + "," +
+                  Math.min(255, Math.round(b * boost)) + "," +
+                  Math.min(1, a * m).toFixed(3) + ")");
+    }
+    g.fillStyle = grad;
+    g.fillRect(laneX, judgeY - checkH, laneAreaW, checkH);
+  }
+  if (imgReady(skin.main))
+    g.drawImage(skin.main, 225, 134, 188, 3, laneX, judgeY - 1.5, laneAreaW, 3);
+
+  /* notes (original sprites, square / round) */
+  const noteFrame = Math.floor(now / 110) % 3;
+  const drawNote = (lane, y, alpha) => {
+    if (!imgReady(skin.main)) return;
+    const src = NOTE_SRC[LANE_TYPE[lane]];
+    const v = (settings.noteStyle === 1 ? 171 : 142) + noteFrame * 8;
+    const w = laneWidth(lane) * 0.98, h = Math.max(7, w * 0.17);
+    g.globalAlpha = alpha == null ? 1 : alpha;
+    g.drawImage(skin.main, src.u, v, src.w, 7, laneCenter(lane) - w / 2, y - h / 2, w, h);
+    g.globalAlpha = 1;
+  };
+  const holdingLanes = [];
+  if (state === "playing" || state === "paused"){
+    for (const n of chart){
+      if (n.state === "done") continue;
+      const headY = judgeY - (n.time - t) * pxPerSec;
+      const tailY = n.dur ? judgeY - (n.time + n.dur - t) * pxPerSec : headY;
+      if (n.state !== "holding" && (headY < -50 || tailY > judgeY + 30)) continue;
+      if (n.dur > 0){
+        const broken = n.state === "broken";
+        const top = Math.max(0, tailY);
+        const bot = n.state === "holding" ? judgeY : Math.min(headY, judgeY + 24);
+        if (bot > top){
+          const bx = laneLeft(n.lane) + laneWidth(n.lane) * 0.04;
+          const bw = laneWidth(n.lane) * 0.92;
+          /* solid underlay so the body can never vanish while held */
+          g.globalAlpha = broken ? 0.45 : 0.9;
+          g.fillStyle = broken ? "#5a646e"
+            : ["#dfe6ec", "#2fb9e8", "#f2c53d"][LANE_TYPE[n.lane]];
+          g.fillRect(bx, top, bw, bot - top);
+          if (!broken && imgReady(skin.main)){
+            const src = NOTE_SRC[LANE_TYPE[n.lane]];
+            const v = (settings.noteStyle === 1 ? 174 : 143) + noteFrame * 8;
+            g.globalAlpha = n.state === "holding" ? 0.95 : 0.75;
+            g.drawImage(skin.main, src.u, v, src.w, settings.noteStyle === 1 ? 1 : 5,
+                        bx, top, bw, bot - top);
+          }
+          g.globalAlpha = 1;
+        }
+        if (tailY > -20 && tailY < judgeY) drawNote(n.lane, tailY, broken ? 0.4 : 1);
+      }
+      if (n.state === "holding") drawNote(n.lane, judgeY);
+      else if (headY > -30 && headY < judgeY + 24)
+        drawNote(n.lane, headY, n.state === "broken" ? 0.4 : 1);
+      if (n.state === "holding") holdingLanes.push(n.lane);
+    }
+  } else {
+    const et = (now - idleT0) / 1000;
+    for (let i = 0; i < 7; i++){
+      const speed = 0.14 + (i % 3) * 0.045;
+      const yy = ((et * speed + i * 0.37) % 1.12) * judgeY;
+      drawNote(i, yy, 0.55);
+    }
+  }
+
+  /* combo + judgement sprites */
+  if (stats && (state === "playing" || state === "paused")){
+    const cx = laneX + laneAreaW / 2;
+    if (stats.combo >= 2 && imgReady(skin.combo)){
+      /* original: digits only, height ~24% of lane width, centred mid-panel */
+      const str = String(stats.combo);
+      let dh = laneAreaW * 0.38 * settings.judgeScale; /* glyph is ~55% of cell height */
+      let dw = dh * 0.58;
+      if (str.length * dw > laneAreaW * 0.88){ const k = laneAreaW * 0.88 / (str.length * dw); dh *= k; dw *= k; }
+      let x = cx - str.length * dw / 2;
+      const cy = judgeY * 0.47;
+      g.globalCompositeOperation = "lighter";
+      for (const ch of str){
+        g.drawImage(skin.combo, (ch.charCodeAt(0) - 48) * 26, fxStyle * 64, 26, 64,
+                    x, cy - dh / 2, dw, dh);
+        x += dw;
+      }
+      g.globalCompositeOperation = "source-over";
+    }
+    const age = now - judgeFx.at;
+    if (judgeFx.kind && age < 520 && imgReady(skin.judge)){
+      const row = { COOL:0, GOOD:1, BAD:2, MISS:3 }[judgeFx.kind];
+      const pop = age < 90 ? 0.86 + age / 90 * 0.18 : 1.04 - Math.min(1, (age - 90) / 160) * 0.04;
+      const w = laneAreaW * 0.68 * settings.judgeScale * pop, h = w * 48 / 128;
+      g.globalAlpha = age > 380 ? 1 - (age - 380) / 140 : 1;
+      g.globalCompositeOperation = "lighter";
+      g.drawImage(skin.judge, row * 128, fxStyle * 48, 128, 48, cx - w / 2, judgeY * 0.65 - h / 2, w, h);
+      g.globalCompositeOperation = "source-over";
+      g.globalAlpha = 1;
+    }
+    if (songTime() < stats.jamUntil){
+      g.textAlign = "center"; g.textBaseline = "middle";
+      g.font = "900 " + Math.max(13, laneAreaW * 0.052 * settings.judgeScale) + "px 'Noto Sans TC', sans-serif";
+      g.fillStyle = "#ffd95e";
+      g.shadowColor = "rgba(255,170,0,.9)"; g.shadowBlur = 16;
+      g.fillText("★ JAM TIME ×2 ★", cx, judgeY * 0.30);
+      g.shadowBlur = 0;
+    }
+  }
+
+  /* life strip (original equalizer column) */
+  if (imgReady(skin.main2)){
+    g.drawImage(skin.main2, 0, 0, 37, 213, lifeX, 0, lifeW, judgeY * 0.36);
+    g.drawImage(skin.main2, 38, 0, 27, 345, lifeX, judgeY * 0.36, lifeW, H - judgeY * 0.36);
+  }
+  const life = Math.max(0, Math.min(100, stats ? stats.life : 80));
+  if (imgReady(skin.main)){
+    /* LIFE groove inner rect inside the main2 strip drawn above:
+       src x 39–47 of 38+27, src y 36–336 of 345, segment top judgeY*0.36 */
+    const segTop = judgeY * 0.36, segH = H - segTop;
+    const eqX = lifeX + lifeW * (1.5 / 27), eqW = lifeW * (8 / 27);
+    const eqTop = segTop + segH * (36 / 345);
+    const eqBottom = segTop + segH * (336 / 345);
+    const eqH = eqBottom - eqTop;
+    const frac = Math.max(0, Math.min(1, life / 100));
+    const frame = Math.floor(now / 110) % 10;
+    const shown = eqH * frac;
+    if (shown > 2){
+      g.save();
+      g.beginPath(); g.rect(eqX, eqTop, eqW, eqH); g.clip();
+      g.drawImage(skin.main, 77 + 12 * frame, 301 - 301 * frac, 11, 301 * frac,
+                  eqX, eqBottom - shown, eqW, shown);
+      g.restore();
+    }
+    if (life < 30 && Math.floor(now / 300) % 2 === 0){
+      g.fillStyle = "rgba(255,60,60,.28)";
+      g.fillRect(eqX, eqTop, eqW, eqH);
+    }
+  }
+
+  /* keyboard panel (original art) + JAM + score */
+  if (imgReady(skin.main)){
+    g.drawImage(skin.main, 208, 366, 204, 120, laneX, judgeY, laneAreaW, kbH);
+    for (let i = 0; i < 7; i++){
+      if (!beamOn[i]) continue;
+      const s = KEYDOWN_SRC[i];
+      g.drawImage(skin.main, s.u, s.v, s.w, s.h,
+                  laneX + s.x / 198 * laneAreaW, judgeY + 7 / 120 * kbH,
+                  s.w / 198 * laneAreaW, s.h / 120 * kbH);
+    }
+    const jamFrac = Math.max(0, Math.min(1, stats
+      ? (songTime() < stats.jamUntil
+          ? (stats.jamUntil - songTime()) / 8
+          : stats.jam / 100)
+      : 0));
+    if (jamFrac > 0.005)
+      g.drawImage(skin.main, 1, 391, 191 * jamFrac, 12,
+                  laneX + 6 / 204 * laneAreaW, judgeY + 56 / 120 * kbH,
+                  191 / 204 * laneAreaW * jamFrac, 12 / 120 * kbH);
+    /* Traditional label (baked-in simplified text removed from the sprite).
+       On phones the full-width dashboard strip covers this score row, so
+       skip it there instead of letting it ghost through the panel. */
+    if (W >= 760){
+      g.fillStyle = "#bdeaff";
+      g.font = "900 " + Math.max(10, kbH * 0.10) + "px 'Noto Sans TC', sans-serif";
+      g.textAlign = "left"; g.textBaseline = "middle";
+      g.fillText("總分", laneX + 16 / 204 * laneAreaW, judgeY + 97 / 120 * kbH);
+      drawScoreDigits(stats ? stats.score : 0, laneX + laneAreaW / 2,
+                      judgeY + 97 / 120 * kbH, kbH * 0.20);
+    }
+    /* key labels on the piano keys */
+    g.textAlign = "center";
+    g.font = "900 " + Math.max(9, kbH * 0.085) + "px 'Noto Sans TC', sans-serif";
+    for (let i = 0; i < 7; i++){
+      g.fillStyle = LANE_TYPE[i] === 0 ? "rgba(10,60,90,.75)" : "rgba(255,255,255,.92)";
+      const keyCenters = [0.125,0.24,0.35,0.49,0.65,0.76,0.89];
+      g.fillText(keyLabel(settings.keys[i]), laneX + keyCenters[i] * laneAreaW, judgeY + kbH * 0.33);
+    }
+    if (W >= 760){
+      const acc = stats && stats.judged ? stats.weight / stats.judged * 100 : 100;
+      g.fillStyle = "#dff4ff";
+      g.font = "800 " + Math.max(10, kbH * 0.09) + "px 'Noto Sans TC', sans-serif";
+      g.textAlign = "right";
+      g.fillText(acc.toFixed(2) + "%", laneX + laneAreaW - 8, judgeY + 97 / 120 * kbH);
+    }
+  }
+
+  /* bottom dashboard (original silver-blue instrument panel):
+     speed / time / TITLE / MAX COMBO / judgement counts.
+     Phones: the lane takes most of the width, so the dashboard becomes a
+     full-width bottom strip instead of squeezing right of the LIFE column.
+     The EXIT button is DOM (right:10px, 104px wide / 78px on phones);
+     reserve its whole footprint plus a gap so the panel never slides
+     underneath it, and size the count columns for 4 tabular digits. */
+  const narrow = W < 760;
+  const barX = narrow ? 4 : lifeX + lifeW + 2;
+  const barW = W - barX - (narrow ? 4 : 0);
+  if (barW > 170){
+    const barH = narrow ? 66 : Math.max(64, Math.min(kbH * 0.86, 132)), barY = H - barH;
+    if (!narrow && imgReady(skin.main2)){
+      const leftW = barW * 283 / 596;
+      g.drawImage(skin.main2, 73, 1, 283, 91, barX, barY, leftW, barH);
+      g.drawImage(skin.main2, 73, 93, 313, 91, barX + leftW, barY, barW - leftW, barH);
+    }
+    const exitReserve = narrow ? 92 : 122;
+    const px = barX + (narrow ? 2 : 16);
+    const pw = Math.max(120, barW - (px - barX) - exitReserve);
+    const py = barY + barH * 0.10, ph = barH * 0.82;
+    const grad = g.createLinearGradient(0, py, 0, py + ph);
+    /* opaque on phones: the strip sits over the keyboard art and nothing
+       underneath may show through behind the count digits */
+    const ga = narrow ? 1 : 0.95;
+    grad.addColorStop(0, "rgba(23,116,168," + ga + ")");
+    grad.addColorStop(0.55, "rgba(8,64,104," + ga + ")");
+    grad.addColorStop(1, "rgba(4,40,70," + ga + ")");
+    g.fillStyle = grad;
+    g.strokeStyle = "rgba(226,240,250,0.9)"; g.lineWidth = 1.5;
+    g.beginPath();
+    if (g.roundRect) g.roundRect(px, py, pw, ph, 12); else g.rect(px, py, pw, ph);
+    g.fill(); g.stroke();
+    g.textBaseline = "middle";
+    /* Column layout: [speed/time][TITLE][counts]. The counts block is
+       measured first with a 4-digit sample in a monospace (tabular) font,
+       so COOL/GOOD/BAD/MISS/MAX COMBO keep their width as numbers grow
+       to 3–4 digits; the title takes whatever is left and truncates.
+       If the panel is too narrow for all three, the count font shrinks
+       (never the reserved digit width) and the title drops out first. */
+    const mono = "ui-monospace, Menlo, Consolas, 'Noto Sans TC', monospace";
+    const sans = "'Noto Sans TC', sans-serif";
+    const fitFs = (text, maxW, base, family) => {
+      let fs = base;
+      g.font = "900 " + fs + "px " + family;
+      const w = g.measureText(text).width;
+      if (w > maxW) fs = Math.max(9, fs * maxW / w);
+      g.font = "900 " + fs + "px " + family;
+      return fs;
+    };
+    const pad = Math.max(8, Math.min(16, pw * 0.02));
+    const speedW = pw < 420 ? 42 : 62;
+    const colGap = Math.max(10, pw * 0.02);
+    const countSample = Math.max(8888, stats ? Math.max(stats.cool, stats.good, stats.bad, stats.miss) : 0);
+    const maxSample = Math.max(8888, stats ? stats.maxCombo : 0);
+    let countFs = Math.min(ph * 0.23, 22);
+    g.font = "900 " + countFs + "px " + mono;
+    let countsW = (g.measureText("GOOD " + countSample).width + 6) * 2 + colGap;
+    const availCounts = pw - pad * 2 - speedW - colGap * 2 - (narrow ? 0 : 120);
+    if (countsW > availCounts){
+      countFs = Math.max(10, countFs * availCounts / countsW);
+      countsW = availCounts;
+      g.font = "900 " + countFs + "px " + mono;
+      const colW0 = (countsW - colGap) / 2;
+      const need = g.measureText("GOOD " + countSample).width + 4;
+      if (need > colW0) countFs = Math.max(9, countFs * colW0 / need);
+    }
+    const colW = (countsW - colGap) / 2;
+    const countsX = px + pw - pad - countsW;
+    const titleX = px + pad + speedW + colGap;
+    const titleW = countsX - colGap - titleX;
+    /* speed + time (left, like original 4.0 / 0:08) */
+    const fmtTime = sec => {
+      sec = Math.max(0, Math.floor(sec));
+      return Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0");
+    };
+    const elapsed = (state === "playing" || state === "paused") ? Math.max(0, t) : 0;
+    g.textAlign = "center";
+    g.fillStyle = "#8fe9ff";
+    fitFs(settings.speed.toFixed(1), speedW, Math.max(14, ph * 0.34), mono);
+    g.fillText(settings.speed.toFixed(1), px + pad + speedW / 2, py + ph * 0.30);
+    g.fillStyle = "#ffffff";
+    fitFs(fmtTime(elapsed), speedW, Math.max(12, ph * 0.30), mono);
+    g.fillText(fmtTime(elapsed), px + pad + speedW / 2, py + ph * 0.72);
+    /* TITLE + song title (centre, only when it fits without crowding counts) */
+    if (titleW >= 56){
+      g.textAlign = "left";
+      g.fillStyle = "#bdeaff";
+      g.font = "900 " + Math.max(9, ph * 0.17) + "px " + sans;
+      g.fillText("TITLE", titleX, py + ph * 0.20);
+      g.fillStyle = "#ffffff";
+      g.font = "900 " + Math.max(12, ph * 0.30) + "px " + sans;
+      let shownTitle = selEntry() ? selEntry().title : "";
+      while (shownTitle.length > 2 && g.measureText(shownTitle).width > titleW)
+        shownTitle = shownTitle.slice(0, -1);
+      g.fillText(shownTitle, titleX, py + ph * 0.52);
+      g.fillStyle = "#bdeaff";
+      g.font = "800 " + Math.max(9, ph * 0.19) + "px " + sans;
+      let subInfo = (selEntry() ? Math.round(selEntry().bpm) + " BPM" : "") +
+        (settings.autoPlay ? " · 自動演奏" : "") +
+        (settings.death ? " · 死亡判定開" : "");
+      while (subInfo.length > 2 && g.measureText(subInfo).width > titleW)
+        subInfo = subInfo.slice(0, -1);
+      g.fillText(subInfo, titleX, py + ph * 0.82);
+    }
+    /* MAX COMBO + counts (right): label left, number right-aligned in its
+       reserved column, so digits grow leftwards into reserved space and
+       can never reach the neighbouring column or the EXIT button. */
+    const maxFs = fitFs("MAX COMBO " + maxSample, countsW, Math.min(ph * 0.25, 23), mono);
+    g.fillStyle = "#ffffff";
+    g.textAlign = "left";
+    g.fillText("MAX COMBO", countsX, py + ph * 0.22);
+    g.textAlign = "right";
+    g.fillText(String(stats ? stats.maxCombo : 0), countsX + countsW, py + ph * 0.22);
+    g.font = "900 " + countFs + "px " + mono;
+    const drawCount = (label, val, colX, y, color) => {
+      g.fillStyle = color;
+      g.textAlign = "left";
+      g.fillText(label, colX, y);
+      g.textAlign = "right";
+      g.fillText(String(val), colX + colW, y);
+    };
+    drawCount("COOL", stats ? stats.cool : 0, countsX, py + ph * 0.55, "#5ee7f5");
+    drawCount("GOOD", stats ? stats.good : 0, countsX + colW + colGap, py + ph * 0.55, "#5ee08a");
+    drawCount("BAD", stats ? stats.bad : 0, countsX, py + ph * 0.85, "#ffb04d");
+    drawCount("MISS", stats ? stats.miss : 0, countsX + colW + colGap, py + ph * 0.85, "#e6edf2");
+  }
+
+  /* Hit explosion + long-note flare, drawn last so the keyboard panel
+     and dashboard cannot clip them: the sprite centre sits exactly on
+     the judgement line (judgeY), blooming at the note's hit point.
+     Drawing these before the keyboard panel left only the top sliver
+     visible above the keys. */
+  if (fxPower > 0 && imgReady(skin.longflare) && holdingLanes.length){
+    const frame = Math.floor(now / 45) % 14;
+    g.globalCompositeOperation = "lighter";
+    for (const lane of holdingLanes){
+      const s = laneWidth(lane) * 1.55 * fxSize;
+      g.globalAlpha = Math.min(1, fxPower);
+      g.drawImage(skin.longflare, frame * 64, 0, 64, 64,
+                  laneCenter(lane) - s / 2, judgeY - s / 2, s, s);
+      if (fxPower > 1){
+        g.globalAlpha = (fxPower - 1) * 0.85;
+        g.drawImage(skin.longflare, frame * 64, 0, 64, 64,
+                    laneCenter(lane) - s / 2, judgeY - s / 2, s, s);
+      }
+    }
+    g.globalAlpha = 1;
+    g.globalCompositeOperation = "source-over";
+  }
+  if (fxPower > 0 && imgReady(skin.click)){
+    flares = flares.filter(f => now - f.at < 340);
+    g.globalCompositeOperation = "lighter";
+    for (const f of flares){
+      const total = CLICK_FRAMES[fxStyle];
+      const frame = Math.min(total - 1, Math.floor((now - f.at) / 340 * total));
+      const s = laneWidth(f.lane) * 2.15 * fxSize;
+      g.globalAlpha = Math.min(1, 0.85 * fxPower);
+      g.drawImage(skin.click, frame * 80, fxStyle * 80, 80, 80,
+                  laneCenter(f.lane) - s / 2, judgeY - s / 2, s, s);
+      if (fxPower > 1){ /* second additive pass = brighter than original */
+        g.globalAlpha = (fxPower - 1) * 0.85;
+        g.drawImage(skin.click, frame * 80, fxStyle * 80, 80, 80,
+                    laneCenter(f.lane) - s / 2, judgeY - s / 2, s, s);
+      }
+      g.globalAlpha = 1;
+    }
+    g.globalCompositeOperation = "source-over";
+  }
+
+  /* countdown */
+  if (state === "playing" && t < 0){
+    g.textAlign = "center"; g.textBaseline = "middle";
+    g.font = "900 " + Math.min(96, laneAreaW * 0.26) + "px 'Noto Sans TC', sans-serif";
+    g.fillStyle = "#ffffff";
+    g.shadowColor = "rgba(20,140,200,.95)"; g.shadowBlur = 30;
+    g.fillText(String(Math.ceil(-t)), laneX + laneAreaW / 2, judgeY * 0.46);
+    g.shadowBlur = 0;
+  }
+  if ((state === "playing" || state === "paused") && duration > 0)
+    $("progress").style.width = Math.max(0, Math.min(100, t / duration * 100)) + "%";
+  drawRecOverlay(now);
+}
+let toastTimer = null;
+function showToast(msg){
+  const el = $("toastHud");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 1500);
+}
+let fpsFrames = 0, fpsLast = performance.now();
+let recHudSecond = -1;
+function loop(now){
+  updateNotes();
+  draw(now);
+  if (recState && recState.mirror){
+    const m = recState.mirror;
+    m.ctx.drawImage(canvas, 0, 0, m.cvs.width, m.cvs.height);
+  }
+  fpsFrames++;
+  if (now - fpsLast >= 500){
+    const fps = fpsFrames * 1000 / (now - fpsLast);
+    fpsFrames = 0; fpsLast = now;
+    const el = $("fpsHud");
+    el.style.display = settings.showFps ? "" : "none";
+    if (settings.showFps) el.textContent = "FPS: " + fps.toFixed(2);
+  }
+  requestAnimationFrame(loop);
+}
+

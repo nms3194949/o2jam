@@ -3,7 +3,40 @@
 網頁版 7K 節奏遊戲，在瀏覽器直接玩自己的 O2Jam（OJN/OJM）、BMS、DJMAX（PT/PAK）原始譜面。
 
 - 網址：https://o2jam.momowinwin.com
-- 單一 `index.html`，素材全部內嵌，不需要後端。
 - 音樂檔只在玩家自己的瀏覽器本機解析，不會上傳。
+- 無後端、無建置工具：GitHub Pages 直接 serve 靜態檔，push 即部署。
+
+## 原始碼結構
+
+```
+index.html          入口（HTML 結構 + 載入 css/js）
+css/main.css        介面樣式
+css/skin-sprites.css 原版 skin sprite（data URI 集中一檔）
+js/assets-bg.js     12 種背景圖（data URI）
+js/assets-skin.js   skin 圖檔載入（data URI）
+js/core.js          可取消工作、幾何常數
+js/state.js         全域狀態與設定
+js/audio.js         Web Audio 排程、keysound/BGM、自動生譜
+js/encoding.js      標題編碼偵測
+js/parsers/ojn.js   OJN/OJM 解析
+js/parsers/bms.js   BMS/BME 解析
+js/parsers/pt.js    DJMAX PT/PAK 解析
+js/gameplay.js      遊戲流程與判定
+js/render.js        Canvas 繪製
+js/record.js        錄影
+js/loaders.js       檔案/ZIP/配對
+js/format-loaders.js 格式載入 registry
+js/video.js         BGA/AVI/WebCodecs
+js/songlist.js      歌單與曲庫
+js/organize.js      曲庫整理 .o2pack
+js/settings-ui.js   設定介面
+js/input.js         鍵盤/觸控輸入
+js/main.js          選單、面板、校準、啟動
+dist-single.html    拆分前的單檔備份版
+```
+
+JS 依 index.html 中的順序以一般 script 載入、共享全域作用域（拆分時不改邏輯）。
+素材以 data URI 放在獨立檔案，是因為推送工具只支援 UTF-8 文字檔、無法推二進位圖片；
+這樣素材仍可被瀏覽器快取，改程式也不用重傳素材。
 
 個人遊玩用。O2Jam、DJMAX 名稱與原版 skin 素材屬原權利人所有。

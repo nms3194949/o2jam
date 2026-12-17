@@ -1,0 +1,373 @@
+"use strict";
+/* ---------------- game flow ---------------- */
+/* 5K/7K for display: parser-stamped keyMode wins; older .o2pack
+   charts without it derive from the lanes their notes actually use
+   (any note on lane 6 = outer key in play = 7K, else middle-five 5K).
+   Native OJN/builtin/custom charts are plain 7K and get no tag. */
+function chartKeyMode(entry, ch){
+  if (!entry || !ch) return null;
+  if (ch.keyMode) return ch.keyMode;
+  if (entry.kind === "djmax") return /5K/.test(ch.label || "") ? "5K" : "7K";
+  if (entry.kind === "bms")
+    return ch.notes.some(n => n.lane >= 6) ? "7K" : "5K";
+  return null;
+}
+/* media a song carries, for list badges + detail + background choice:
+   video BGA (avi/mp4), image BGA (#BMP set), cover art (OJN cover,
+   DJMAX eyecatch, BMS stagefile/banner/folder JPG, packed cover) */
+/* BGA images decode lazily (imageRecs is the full set, images fills
+   in when the song is actually played), so badges count imageRecs */
+const bgaImageCount = bga => !bga ? 0
+  : Math.max(bga.images ? bga.images.size : 0,
+             bga.imageRecs ? bga.imageRecs.size : 0);
+function entryMedia(entry){
+  const bga = entry && entry.bga;
+  return {
+    video: !!(bga && bga.videoRec),
+    imageBga: bgaImageCount(bga) > 0,
+    cover: !!(entry && (entry.coverUrl ||
+      (bga && (bga.coverImg || bga.coverRec)))),
+    bga
+  };
+}
+/* cover art is not decoded during bulk load; the first time a song is
+   selected / shown, its cover URL + image materialise on demand */
+function ensureCoverUrl(entry){
+  if (!entry || entry.coverUrl || entry._coverUrlLoading) return;
+  const rec = entry.bga && entry.bga.coverRec;
+  if (!rec) return;
+  entry._coverUrlLoading = true;
+  recordUrl(rec).then(url => {
+    entry.coverUrl = url;
+    entry._coverUrlLoading = false;
+    if (selEntry() === entry){ renderDetail(); refreshMenu(); }
+  }).catch(() => { entry._coverUrlLoading = false; });
+}
+function mediaTagsHtml(entry){
+  const m = entryMedia(entry);
+  return (m.video ? '<span class="media-tag video" title="有影片 BGA（avi／mp4 背景動畫）">影</span>' : "") +
+         (m.imageBga ? '<span class="media-tag bga" title="有圖片 BGA（#BMP 背景圖）">BGA</span>' : "") +
+         (m.cover ? '<span class="media-tag cover" title="有封面圖（可當遊玩背景）">圖</span>' : "");
+}
+function songBgMode(){
+  return ["auto","cover","original"].includes(settings.bgSource)
+    ? settings.bgSource : "auto";
+}
+function entryCoverImg(entry){
+  if (!entry) return null;
+  if (entry.bga && entry.bga.coverRec && !entry.bga.coverImg &&
+      !entry.bga._coverLoading){
+    entry.bga._coverLoading = true;
+    recordImage(entry.bga.coverRec)
+      .then(img => { entry.bga.coverImg = img; })
+      .catch(() => { entry.bga._coverLoading = false; });
+  }
+  if (entry.bga && entry.bga.coverImg) return entry.bga.coverImg;
+  if (entry.coverImg) return entry.coverImg;
+  if (entry.coverUrl){
+    if (!entry._coverImgEl){
+      entry._coverImgEl = new Image();
+      entry._coverImgEl.src = entry.coverUrl;
+    }
+    return entry._coverImgEl;
+  }
+  return null;
+}
+function setBgSource(mode){
+  settings.bgSource = ["auto","cover","original"].includes(mode) ? mode : "auto";
+  applySettingsToUI();
+  if (settings.bgSource !== "auto") stopBga();
+  else if (state === "playing" || state === "paused")
+    prepareBga(selEntry(), selChart()).then(() => { if (state === "playing") resumeBga(); });
+  showToast("背景來源：" + { auto:"自動（BGA 優先）", cover:"只用封面",
+                             original:"原版背景" }[settings.bgSource]);
+}
+function freshStats(){
+  return { score:0, combo:0, maxCombo:0, cool:0, good:0, bad:0, miss:0,
+           judged:0, weight:0, life:80, jam:0, jamUntil:-1, failed:false, lifeZero:false };
+}
+function refreshMenu(){
+  const entry = selEntry(), ch = selChart();
+  if (!entry || !ch) return;
+  ensureCoverUrl(entry);
+  $("menuTitle").textContent = entry.title;
+  $("mbTitle").textContent = "Mania 1.2.0 :: " + entry.title + " :: 難度:" + ch.label;
+  const cover = $("menuCover");
+  if (entry.coverUrl){ cover.src = entry.coverUrl; cover.hidden = false; }
+  else cover.hidden = true;
+  const kindName = { ojn:"OJN 原譜", bms:"BMS 譜面", djmax:"DJMAX PT 譜面", builtin:"內建合成曲", custom:"你的音樂 · 自動生譜" }[entry.kind];
+  const keyMode = chartKeyMode(entry, ch);
+  $("menuSub").textContent =
+    (entry.artist ? entry.artist + " · " : "") + kindName + " · " +
+    Math.round(entry.bpm) + " BPM · " + ch.label +
+    (keyMode === "5K" ? " · 5K" : "") +
+    (ch.level ? " Lv." + ch.level
+              : entry.kind === "bms" ? " · 未標等級" : "") +
+    " · " + ch.notes.length + " 個音符 · 約 " +
+    Math.round(ch.headerDuration || ch.duration) + " 秒" +
+    (entry.noter ? " · 譜面 " + entry.noter : "") +
+    (ch.notes.length === 0 ? "（此譜面沒有音符）" : "");
+  renderKeysGuide();
+}
+function keyLabel(code){
+  if (code === "Space") return "SPACE";
+  return code.replace(/^Key/, "").replace(/^Digit/, "").replace(/^Numpad/, "Num");
+}
+function renderKeysGuide(){
+  const wrap = $("keysGuide");
+  wrap.innerHTML = "";
+  /* 5K charts: dim the outer keys the chart never uses (L always,
+     S too when there is no scratch lane), middle five stay lit */
+  const entry = selEntry(), ch = selChart();
+  const is5k = chartKeyMode(entry, ch) === "5K";
+  const scratchUsed = is5k && ch.notes.some(n => n.lane === 0);
+  settings.keys.forEach((code, i) => {
+    const s = document.createElement("span");
+    s.className = "keycap" + (LANE_TYPE[i] === 1 ? " blue" : LANE_TYPE[i] === 2 ? " space" : "") +
+      (is5k && (i === 6 || (i === 0 && !scratchUsed)) ? " dim" : "");
+    s.textContent = keyLabel(code);
+    wrap.appendChild(s);
+  });
+}
+async function startGame(){
+  if (starting) return;
+  const entry = selEntry(), ch = selChart();
+  if (!entry || !ch || !ch.notes.length){
+    setOverlayHidden("menuOverlay", false);
+    refreshMenu();
+    return;
+  }
+  ensureAudio();
+  /* decode every sample and get the clock actually running BEFORE
+     startAt is fixed, so nothing shifts the first beats */
+  starting = true;
+  try{
+    if (actx.state === "suspended") await actx.resume();
+    if (entry.samples && entry.samples.size &&
+        (!entry.decoded || [...entry.samples.values()].some(s => !s.buffer))){
+      const btn = $("startBtn"), old = btn.textContent;
+      btn.textContent = "解碼音源中…";
+      try{ await decodeSongSamples(entry, ch); }
+      finally{ btn.textContent = old; }
+    }
+  } finally{ starting = false; }
+  measureAudioLatency();
+  $("latencyInfo").textContent = "目前偵測輸出延遲約 " +
+    Math.round(audioLatency * 1000) + " ms，已自動補償。";
+  stopAllSources();
+  chartData = ch;
+  playEntry = entry; playMissDmg = DIFFS[settings.diff].missDmg;
+  chart = ch.notes.map(n => ({ ...n, state:"pending" }))
+    .sort((a, b) => a.time - b.time || a.lane - b.lane);
+  duration = ch.duration; songTitle = entry.title;
+  stats = freshStats();
+  laneDown.fill(false); particles = []; flares = [];
+  judgeFx = { kind:"", at:0 };
+  startAt = actx.currentTime + 1.5;
+  state = "playing";
+  prepareBga(entry, ch);
+  closeMenus();
+  setOverlayHidden("menuOverlay", true);
+  setOverlayHidden("pauseOverlay", true);
+  setOverlayHidden("resultOverlay", true);
+  closePanelMobile();
+  if (hasKeysounds(entry)){
+    const hasAudio = entry.samples && [...entry.samples.values()].some(s => s.buffer);
+    schedEvents = hasAudio
+      ? ch.autoplay.map(e => ({ time:e.time, kind:"sample", sampleId:e.sampleId, vol:e.vol, pan:e.pan }))
+      : (ch.beatTimes || []).map(b => ({ time:b.time, kind:"click", accent:b.accent }));
+    schedIdx = 0;
+    schedTimer = setInterval(schedulerTick, 25);
+    schedulerTick();
+  } else if (entry.kind === "custom" && custom){
+    customSource = actx.createBufferSource();
+    customSource.buffer = custom.buffer;
+    customSource.connect(bgmGain || master);
+    customSource.start(startAt);
+    trackSource(customSource);
+  } else {
+    schedEvents = buildBuiltinEvents(entry.track, chart);
+    schedIdx = 0;
+    schedTimer = setInterval(schedulerTick, 25);
+    schedulerTick();
+  }
+  if (settings.autoRecord){
+    if (recState) stopRecording(); /* restart: close out the previous take */
+    startRecording(); /* marker lands in the 1.5 s countdown */
+  }
+}
+function pauseGame(){
+  if (state !== "playing") return;
+  state = "paused";
+  pauseBga();
+  if (actx) actx.suspend();
+  setOverlayHidden("pauseOverlay", false);
+}
+function resumeGame(){
+  if (state !== "paused") return;
+  state = "playing";
+  setOverlayHidden("pauseOverlay", true);
+  if (actx) actx.resume();
+  resumeBga();
+}
+function quitToMenu(){
+  if (settings.autoRecord && recState) stopRecording();
+  stopBga();
+  stopAllSources();
+  if (actx && actx.state === "suspended") actx.resume();
+  state = "idle";
+  playEntry = null;
+  setOverlayHidden("pauseOverlay", true);
+  setOverlayHidden("resultOverlay", true);
+  setOverlayHidden("menuOverlay", false);
+  $("progress").style.width = "0%";
+  refreshMenu();
+}
+function finishGame(failed){
+  if (state === "finished") return;
+  state = "finished";
+  stats.failed = !!failed;
+  pauseBga();
+  stopAllSources();
+  const acc = stats.judged ? stats.weight / stats.judged * 100 : 0;
+  let grade = "D";
+  if (!failed){
+    if (acc >= 95) grade = "S"; else if (acc >= 88) grade = "A";
+    else if (acc >= 78) grade = "B"; else if (acc >= 65) grade = "C";
+  } else grade = "F";
+  $("resultKicker").textContent = failed ? "STAGE FAILED" : "STAGE CLEAR";
+  $("resultGrade").textContent = grade;
+  $("resultScore").textContent = stats.score.toLocaleString();
+  $("resultSong").textContent = songTitle + " · 準確率 " + acc.toFixed(2) + "%" +
+    (!failed && stats.lifeZero ? " · 血量曾歸零（死亡判定關閉）" : "");
+  $("rAcc").textContent = acc.toFixed(1) + "%";
+  $("rCombo").textContent = stats.maxCombo;
+  $("rNotes").textContent = chart.length;
+  $("rDiff").textContent = chartData ? chartData.label : DIFFS[settings.diff].name;
+  $("cCool").textContent = stats.cool; $("cGood").textContent = stats.good;
+  $("cBad").textContent = stats.bad;   $("cMiss").textContent = stats.miss;
+  setOverlayHidden("resultOverlay", false);
+  if (settings.autoRecord && recState)
+    setTimeout(stopRecording, 900); /* let the last notes ring out */
+}
+/* Chart position of what the player is HEARING right now, on the
+   AudioContext clock (never performance.now): an event scheduled at
+   startAt+T is heard audioLatency later, so visual/judgement time
+   subtracts that latency — otherwise the music sounds late against
+   the notes by exactly the output delay (Bluetooth can be 100+ ms).
+   musicOffsetMs > 0 = music earlier: notes reach the line later
+   relative to the heard beat. offsetMs (judgement) stays separate. */
+const songTime = () => actx
+  ? actx.currentTime - audioLatency - startAt - settings.musicOffsetMs / 1000
+  : -99;
+const judgeTime = () => songTime() + settings.offsetMs / 1000;
+
+/* ---------------- judgement ---------------- */
+const JUDGE_STYLE = {
+  COOL:{ score:300, weight:1.0, life:1.2, jam:2.2 },
+  GOOD:{ score:200, weight:0.7, life:0.6, jam:1.2 },
+  BAD: { score:100, weight:0.3, life:-3,  jam:0 },
+  MISS:{ score:0,   weight:0,   life:0,   jam:0 }
+};
+function applyJudge(kind, lane){
+  const st = JUDGE_STYLE[kind];
+  stats.judged++; stats.weight += st.weight;
+  stats[kind.toLowerCase()]++;
+  if (kind === "COOL" || kind === "GOOD"){
+    stats.combo++;
+    stats.maxCombo = Math.max(stats.maxCombo, stats.combo);
+    if (lane !== undefined) flares.push({ lane, at: performance.now() });
+  } else stats.combo = 0;
+  const jamActive = songTime() < stats.jamUntil;
+  const comboBonus = 1 + Math.min(stats.combo, 100) * 0.002;
+  stats.score += Math.round(st.score * comboBonus * (jamActive ? 2 : 1));
+  const dmg = kind === "MISS" ? -(playMissDmg ?? DIFFS[settings.diff].missDmg) : st.life;
+  stats.life = Math.max(0, Math.min(100, stats.life + dmg));
+  if (!jamActive && st.jam){
+    stats.jam = Math.min(100, stats.jam + st.jam);
+    if (stats.jam >= 100) stats.jamUntil = songTime() + 8;
+  }
+  judgeFx = { kind, at: performance.now() };
+  if (stats.life <= 0){
+    stats.lifeZero = true;
+    if (settings.death && state === "playing") finishGame(true);
+  }
+}
+function pressLane(lane){
+  laneDown[lane] = true;
+  if (state !== "playing") return;
+  const t = judgeTime();
+  let best = null, bestAbs = Infinity;
+  let nextInLane = null;
+  for (const n of chart){
+    if (n.time - t > JUDGE.BAD){
+      /* past the window: remember the lane's upcoming note for an empty press, then stop */
+      if (!nextInLane && n.lane === lane && n.state === "pending") nextInLane = n;
+      if (nextInLane || n.time - t > 2) break;
+      continue;
+    }
+    if (n.lane !== lane || n.state !== "pending") continue;
+    const dt = Math.abs(n.time - t);
+    if (dt < bestAbs){ bestAbs = dt; best = n; }
+  }
+  if (!best || bestAbs > JUDGE.BAD){
+    /* O2Jam behaviour: an empty press still sounds the lane's next keysound (no judgement) */
+    if (nextInLane && nextInLane.sampleId != null && hasKeysounds(activeEntry()))
+      playSample(nextInLane.sampleId, actx.currentTime, nextInLane.vol, nextInLane.pan, true);
+    return;
+  }
+  const kind = bestAbs <= JUDGE.COOL ? "COOL" : bestAbs <= JUDGE.GOOD ? "GOOD" : "BAD";
+  if ((hasKeysounds(activeEntry())) && best.sampleId != null)
+    playSample(best.sampleId, actx.currentTime, best.vol, best.pan, true);
+  best.state = best.dur > 0 ? "holding" : "done";
+  applyJudge(kind, lane);
+}
+function releaseLane(lane){
+  laneDown[lane] = false;
+  if (state !== "playing") return;
+  const t = judgeTime();
+  for (const n of chart){
+    if (n.lane === lane && n.state === "holding"){
+      const done = t >= n.time + n.dur - 0.13;
+      n.state = done ? "done" : "broken"; /* grey body keeps falling */
+      applyJudge(done ? "COOL" : "MISS", lane);
+    }
+  }
+}
+function updateNotes(){
+  if (state !== "playing") return;
+  const t = judgeTime();
+  const rawT = actx ? actx.currentTime - startAt : t; /* schedule-clock position */
+  for (const n of chart){
+    /* Autoplay keysounds are pre-scheduled at startAt+note.time, exactly
+       like BGM events, so they are heard in sync with the music despite
+       output latency; triggering them at judgement time would make them
+       one latency late. (Manual presses can't be pre-scheduled.) */
+    if (settings.autoPlay && n.state === "pending" && !n.keyScheduled &&
+        rawT >= n.time - 0.25 &&
+        (hasKeysounds(activeEntry())) && n.sampleId != null){
+      n.keyScheduled = true;
+      playSample(n.sampleId, Math.max(startAt + n.time, actx.currentTime),
+                 n.vol, n.pan, true);
+    }
+    if (settings.autoPlay && n.state === "pending" && t >= n.time){
+      if (!n.keyScheduled && (hasKeysounds(activeEntry())) && n.sampleId != null)
+        playSample(n.sampleId, actx.currentTime, n.vol, n.pan, true);
+      n.state = n.dur > 0 ? "holding" : "done";
+      autoBeamUntil[n.lane] = performance.now() + 150;
+      applyJudge("COOL", n.lane);
+      if (state !== "playing") return;
+    } else if (n.state === "pending" && t - n.time > JUDGE.BAD){
+      n.state = n.dur > 0 ? "broken" : "done";
+      lastMissSongTime = songTime();
+      applyJudge("MISS", n.lane);
+      if (state !== "playing") return;
+    } else if (n.state === "holding" && t >= n.time + n.dur){
+      n.state = "done";
+      applyJudge((laneDown[n.lane] || settings.autoPlay) ? "COOL" : "MISS", n.lane);
+      if (state !== "playing") return;
+    }
+  }
+  if (songTime() > duration + 1.2) finishGame(false);
+}
+

@@ -1,0 +1,640 @@
+"use strict";
+/* ---------------- original menu bar ---------------- */
+function menuItems(name){
+  const chk = on => on ? "✓" : "";
+  switch (name){
+    case "file": return [
+      { label:"載入檔案…", act:() => $("fileInput").click() },
+      { label:"載入資料夾…", act:() => $("folderInput").click() },
+      { sep:true },
+      { label:"選曲與設定", act:openPanelMobile },
+      { sep:true },
+      { label:"匯出設定", act:() => $("exportBtn").click() },
+      { label:"匯入設定…", act:() => $("importInput").click() }
+    ];
+    case "view": return [
+      { label:"全螢幕", sc:"F11", act:toggleFullscreen },
+      { label:"選曲 / 設定面板", act:() => $("panel").classList.toggle("open") },
+      { label:"FPS 顯示", chk:chk(settings.showFps), act:() => {
+          settings.showFps = !settings.showFps;
+          $("fpsHud").style.display = settings.showFps ? "" : "none";
+        } }
+    ];
+    case "play": return [
+      { label:"開始 / 重新開始", sc:"F6", act:startGame },
+      { label: state === "paused" ? "繼續演奏" : "暫停", sc:"Esc",
+        act:() => state === "playing" ? pauseGame() : resumeGame() },
+      { label:"離開演奏", act:quitToMenu },
+      { label:"開始畫面", chk:chk(!$("menuOverlay").hidden), act:reopenOverlay },
+      { sep:true },
+      { label: recState ? "停止錄影並下載" : "開始錄影", sc:"F8", act:toggleRecording },
+      { label:"自動演奏", sc:"F5", chk:chk(settings.autoPlay), act:toggleAutoPlay },
+      { label:"速度 −0.5", sc:"F1 / [", act:() => setSpeed(settings.speed - 0.5, true) },
+      { label:"速度 +0.5", sc:"F2 / ]", act:() => setSpeed(settings.speed + 0.5, true) }
+    ];
+    case "bg": return BG_NAMES.map((n, i) => ({
+      label:(i + 1) + ". " + n, chk:chk(settings.bgStyle === i), thumb:bgThumbSrc(i),
+      act:() => { settings.bgStyle = i; applySettingsToUI(); showToast("背景：" + n); }
+    })).concat([{ sep:true },
+      { label:"背景來源：自動（BGA 優先）", chk:chk(songBgMode() === "auto"),
+        act:() => setBgSource("auto") },
+      { label:"背景來源：只用封面", chk:chk(songBgMode() === "cover"),
+        act:() => setBgSource("cover") },
+      { label:"背景來源：原版背景", chk:chk(songBgMode() === "original"),
+        act:() => setBgSource("original") },
+      { label:"下一個背景", sc:"F9", act:cycleBg }]);
+    case "sound": return [
+      { label:"Keysound 音量 +", sc:"4", act:() => setKeyVol(settings.keyVol + 0.05) },
+      { label:"Keysound 音量 −", sc:"Shift+4", act:() => setKeyVol(settings.keyVol - 0.05) },
+      { label:"BGM 音量 +", sc:"5", act:() => setBgmVol(settings.bgmVol + 0.05) },
+      { label:"BGM 音量 −", sc:"Shift+5", act:() => setBgmVol(settings.bgmVol - 0.05) },
+      { sep:true },
+      { label:"音量設定…", act:openPanelMobile }
+    ];
+    case "settings": return [
+      { label:"開啟設定面板", act:openPanelMobile },
+      { label:"死亡判定", chk:chk(settings.death), act:toggleDeath },
+      { label:"還原鍵位 S D F 空白 J K L", act:() => $("resetKeysBtn").click() }
+    ];
+    case "help": return [
+      { label:"快捷鍵一覽", act:() => { $("helpOverlay").hidden = false; updateReopenBtn(); } },
+      { label:"玩法說明", act:openPanelMobile }
+    ];
+  }
+  return [];
+}
+function renderDropdown(item){
+  const dd = item.querySelector(".dropdown");
+  dd.innerHTML = "";
+  menuItems(item.dataset.menu).forEach(mi => {
+    if (mi.sep){ dd.appendChild(document.createElement("hr")); return; }
+    const b = document.createElement("button");
+    b.type = "button";
+    const c = document.createElement("span"); c.className = "chk"; c.textContent = mi.chk || "";
+    b.appendChild(c);
+    if (mi.thumb){
+      const im = document.createElement("img");
+      im.className = "menu-thumb";
+      im.src = mi.thumb;
+      im.alt = "";
+      b.appendChild(im);
+    }
+    b.appendChild(document.createTextNode(mi.label));
+    if (mi.sc){
+      const sc = document.createElement("span"); sc.className = "sc"; sc.textContent = mi.sc;
+      b.appendChild(sc);
+    }
+    b.addEventListener("click", () => { closeMenus(); mi.act(); b.blur(); });
+    dd.appendChild(b);
+  });
+}
+function closeMenus(){
+  let was = false;
+  document.querySelectorAll(".menu-item.open").forEach(el => {
+    el.classList.remove("open"); was = true;
+  });
+  return was;
+}
+function toggleMenu(name){
+  const item = document.querySelector('.menu-item[data-menu="' + name + '"]');
+  if (!item) return;
+  const wasOpen = item.classList.contains("open");
+  closeMenus();
+  if (!wasOpen){ renderDropdown(item); item.classList.add("open"); }
+}
+document.querySelectorAll(".menu-item").forEach(item => {
+  const btn = item.querySelector(":scope > button");
+  btn.addEventListener("click", () => { toggleMenu(item.dataset.menu); btn.blur(); });
+  item.addEventListener("mouseenter", () => {
+    if (document.querySelector(".menu-item.open") && !item.classList.contains("open"))
+      toggleMenu(item.dataset.menu);
+  });
+});
+document.addEventListener("click", e => {
+  if (!e.target.closest(".menubar")) closeMenus();
+});
+$("exitBtn").addEventListener("click", e => {
+  if (state === "playing" || state === "paused" || state === "finished") quitToMenu();
+  else openPanelMobile();
+  e.currentTarget.blur();
+});
+document.querySelectorAll("[data-close-overlay]").forEach(b =>
+  b.addEventListener("click", e => { dismissOverlay(b.dataset.closeOverlay); e.currentTarget.blur(); }));
+for (const id of ["menuOverlay","pauseOverlay","resultOverlay","helpOverlay"])
+  $(id).addEventListener("pointerdown", e => {
+    if (e.target === e.currentTarget) dismissOverlay(id); /* clicked outside the card */
+  });
+$("reopenBtn").addEventListener("click", e => { reopenOverlay(); e.currentTarget.blur(); });
+$("helpCloseBtn").addEventListener("click", e => {
+  $("helpOverlay").hidden = true; updateReopenBtn();
+  e.currentTarget.blur();
+});
+
+/* ---------------- panel wiring ---------------- */
+function openPanelMobile(){ $("panel").classList.add("open"); }
+function closePanelMobile(){ $("panel").classList.remove("open"); }
+$("settingsBtn").addEventListener("click", openPanelMobile);
+$("menuSettingsBtn").addEventListener("click", openPanelMobile);
+$("closePanel").addEventListener("click", closePanelMobile);
+$("startBtn").addEventListener("click", e => { startGame(); e.currentTarget.blur(); });
+$("pauseBtn").addEventListener("click", e => {
+  if (state === "playing") pauseGame();
+  else if (state === "paused") resumeGame();
+  e.currentTarget.blur();
+});
+$("resumeBtn").addEventListener("click", e => { resumeGame(); e.currentTarget.blur(); });
+$("restartBtn").addEventListener("click", e => { startGame(); e.currentTarget.blur(); });
+$("quitBtn").addEventListener("click", quitToMenu);
+$("againBtn").addEventListener("click", e => { startGame(); e.currentTarget.blur(); });
+$("backBtn").addEventListener("click", quitToMenu);
+$("packPreviewBtn").addEventListener("click", e => { renderPackPreview(); e.currentTarget.blur(); });
+$("packExportBtn").addEventListener("click", e => { exportLibraryPack(); e.currentTarget.blur(); });
+for (const id of ["loadCancelBtn", "packCancelBtn", "jobCancelBtn"])
+  $(id).addEventListener("click", e => { cancelActiveJob(); e.currentTarget.blur(); });
+$("jobKeepBtn").addEventListener("click", e => {
+  if (activeJob && activeJob.promptResolve) activeJob.promptResolve(true);
+  e.currentTarget.blur();
+});
+$("jobDiscardBtn").addEventListener("click", e => {
+  if (activeJob && activeJob.promptResolve) activeJob.promptResolve(false);
+  e.currentTarget.blur();
+});
+$("fileInput").addEventListener("change", e => { handleFiles(e.target.files); e.target.value = ""; });
+$("folderInput").addEventListener("change", e => { handleFiles(e.target.files); e.target.value = ""; });
+$("searchInput").addEventListener("input", renderLibrary);
+document.querySelectorAll(".format-tabs button").forEach(b =>
+  b.addEventListener("click", () => {
+    songTab = b.dataset.tab;
+    document.querySelectorAll(".format-tabs button").forEach(x =>
+      x.classList.toggle("selected", x === b));
+    $("tableViewport").scrollTop = 0;
+    renderLibrary(); b.blur();
+  }));
+document.querySelectorAll(".scope-row button").forEach(b =>
+  b.addEventListener("click", () => {
+    songScope = b.dataset.scope;
+    document.querySelectorAll(".scope-row button").forEach(x =>
+      x.classList.toggle("selected", x === b));
+    $("tableViewport").scrollTop = 0;
+    renderLibrary(); b.blur();
+  }));
+document.querySelectorAll(".diff-filter").forEach(el =>
+  el.addEventListener("change", () => { $("tableViewport").scrollTop = 0; renderLibrary(); }));
+$("tableHead").addEventListener("pointerdown", e => {
+  const handle = e.target.closest(".col-resize");
+  if (!handle) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const col = parseInt(handle.dataset.col, 10);
+  const buttons = [...document.querySelectorAll("#tableHead button")];
+  const widths = buttons.map(b => b.clientWidth);
+  const mins = [90, 34, 28, 36, 36, 0];
+  const startX = e.clientX, startW = widths[col];
+  handle.setPointerCapture(e.pointerId);
+  const move = ev => {
+    widths[col] = Math.max(mins[col], Math.min(900,
+      startW + ev.clientX - startX));
+    settings.colWidths = widths.slice();
+    applyColWidths();
+  };
+  const up = () => {
+    handle.removeEventListener("pointermove", move);
+    handle.removeEventListener("pointerup", up);
+    handle.removeEventListener("pointercancel", up);
+    renderTableRows();
+  };
+  handle.addEventListener("pointermove", move);
+  handle.addEventListener("pointerup", up);
+  handle.addEventListener("pointercancel", up);
+});
+$("tableHead").addEventListener("dblclick", e => {
+  if (!e.target.closest(".col-resize")) return;
+  e.preventDefault();
+  settings.colWidths = null;
+  applyColWidths();
+  renderTableRows();
+  showToast("欄寬已重設");
+});
+document.querySelectorAll("#tableHead button").forEach(b =>
+  b.addEventListener("click", e => {
+    if (e.target.closest(".col-resize")) return;
+    if (sortKey === b.dataset.sort) sortDir = -sortDir;
+    else { sortKey = b.dataset.sort; sortDir = 1; }
+    renderLibrary(); b.blur();
+  }));
+let tableScrollRaf = 0;
+$("tableViewport").addEventListener("scroll", () => {
+  if (tableScrollRaf) return;
+  tableScrollRaf = requestAnimationFrame(() => { tableScrollRaf = 0; renderTableRows(); });
+});
+$("tableSpacer").addEventListener("click", e => {
+  const row = e.target.closest(".song-row");
+  if (!row) return;
+  const r = currentRows[parseInt(row.dataset.i, 10)];
+  if (r) selectEntry(r.entry, r.chartIdx);
+});
+$("tableSpacer").addEventListener("dblclick", e => {
+  const row = e.target.closest(".song-row");
+  if (!row) return;
+  const r = currentRows[parseInt(row.dataset.i, 10)];
+  if (r && r.chart.notes.length){ selectEntry(r.entry, r.chartIdx); startGame(); }
+});
+$("favBtn").addEventListener("click", e => {
+  if (!selected) return;
+  const key = selected.entry.id + ":" + selected.chartIdx;
+  if (favorites.has(key)) favorites.delete(key); else favorites.add(key);
+  renderLibrary(); e.currentTarget.blur();
+});
+$("detailStartBtn").addEventListener("click", e => { startGame(); e.currentTarget.blur(); });
+$("issueToggle").addEventListener("click", e => {
+  issuePanelOpen = !issuePanelOpen;
+  issueSig = ""; // force detail re-render with fresh open state
+  renderIssues(); e.currentTarget.blur();
+});
+$("regenBtn").addEventListener("click", e => { regenerateCustom(); e.currentTarget.blur(); });
+$("diffSeg").addEventListener("click", e => {
+  const btn = e.target.closest("button[data-diff]");
+  if (!btn) return;
+  settings.diff = btn.dataset.diff;
+  syncDiffSeg();
+  if (selKind() === "ojn" && selEntry()){
+    const idx = DIFF_KEYS.indexOf(settings.diff);
+    if (selEntry().charts[idx] && selEntry().charts[idx].notes.length)
+      selectEntry(selEntry(), idx);
+  }
+  refreshDiffCharts();
+  btn.blur();
+});
+$("noteSeg").addEventListener("click", e => {
+  const btn = e.target.closest("button[data-note]");
+  if (!btn) return;
+  settings.noteStyle = parseInt(btn.dataset.note, 10);
+  applySettingsToUI();
+  btn.blur();
+});
+$("bgSourceSeg").addEventListener("click", e => {
+  const b = e.target.closest("button[data-bgsrc]"); if (!b) return;
+  setBgSource(b.dataset.bgsrc);
+  b.blur();
+});
+$("coverDimRange").addEventListener("input", e => {
+  settings.coverDim = Math.max(0, Math.min(0.8,
+    parseInt(e.target.value, 10) / 100 || 0));
+  $("coverDimVal").textContent = Math.round(settings.coverDim * 100) + "%";
+});
+$("bgaFitSeg").addEventListener("click", e => {
+  const b = e.target.closest("button[data-bgafit]"); if (!b) return;
+  settings.bgaFit = b.dataset.bgafit === "cover" ? "cover" : "contain";
+  applySettingsToUI();
+  showToast("BGA 顯示方式：" +
+    (settings.bgaFit === "cover" ? "填滿裁切" : "完整顯示"));
+  b.blur();
+});
+$("bgaScaleRange").addEventListener("input", e => {
+  settings.bgaScale = Math.max(0.5, Math.min(1.5,
+    parseInt(e.target.value, 10) / 100 || 1));
+  $("bgaScaleVal").textContent = Math.round(settings.bgaScale * 100) + "%";
+});
+$("titleEncodingSelect").addEventListener("change", e => {
+  settings.titleEncoding = TITLE_ENCODINGS.includes(e.target.value)
+    ? e.target.value : "auto";
+  applyTitleEncoding();
+  showToast("標題編碼：" + e.target.selectedOptions[0].textContent);
+});
+$("speedRange").addEventListener("input", e => setSpeed(parseFloat(e.target.value)));
+$("offsetRange").addEventListener("input", e => {
+  settings.offsetMs = parseInt(e.target.value, 10);
+  $("offsetVal").textContent = (settings.offsetMs > 0 ? "+" : "") + settings.offsetMs + " ms";
+});
+function setMusicOffset(ms, announce){
+  settings.musicOffsetMs = Math.max(-500, Math.min(500, Math.round(ms)));
+  $("musicOffsetRange").value = settings.musicOffsetMs;
+  $("musicOffsetVal").textContent =
+    (settings.musicOffsetMs > 0 ? "+" : "") + settings.musicOffsetMs + " ms";
+  if (announce) showToast("音樂偏移 " +
+    (settings.musicOffsetMs > 0 ? "+" : "") + settings.musicOffsetMs + " ms");
+}
+$("musicOffsetRange").addEventListener("input", e =>
+  setMusicOffset(parseInt(e.target.value, 10)));
+$("volRange").addEventListener("input", e => {
+  settings.volume = parseInt(e.target.value, 10) / 100;
+  $("volVal").textContent = e.target.value + "%";
+  applyVolumes();
+});
+$("keyVolRange").addEventListener("input", e => {
+  settings.keyVol = parseInt(e.target.value, 10) / 100;
+  $("keyVolVal").textContent = e.target.value + "%";
+  applyVolumes();
+});
+$("bgmVolRange").addEventListener("input", e => {
+  settings.bgmVol = parseInt(e.target.value, 10) / 100;
+  $("bgmVolVal").textContent = e.target.value + "%";
+  applyVolumes();
+});
+$("judgeSizeRange").addEventListener("input", e => {
+  settings.judgeScale = parseInt(e.target.value, 10) / 100;
+  $("judgeSizeVal").textContent = e.target.value + "%";
+});
+$("maskRange").addEventListener("input", e => {
+  settings.mask = parseInt(e.target.value, 10) / 100;
+  $("maskVal").textContent = e.target.value + "%";
+});
+$("beamPowerRange").addEventListener("input", e => {
+  settings.beamPower = parseInt(e.target.value, 10) / 100;
+  $("beamPowerVal").textContent = e.target.value + "%";
+  document.documentElement.style.setProperty("--beam-alpha",
+    String(Math.min(1, settings.beamPower)));
+  document.documentElement.style.setProperty("--beam-bright",
+    String(settings.beamPower > 1 ? 1 + (settings.beamPower - 1) * 0.45 : 1));
+});
+$("fxPowerRange").addEventListener("input", e => {
+  settings.fxPower = parseInt(e.target.value, 10) / 100;
+  $("fxPowerVal").textContent = e.target.value + "%";
+});
+$("fxSizeRange").addEventListener("input", e => {
+  settings.fxSize = parseInt(e.target.value, 10) / 100;
+  $("fxSizeVal").textContent = e.target.value + "%";
+});
+$("deathSeg").addEventListener("click", e => {
+  const btn = e.target.closest("button[data-death]");
+  if (!btn) return;
+  if ((btn.dataset.death === "1") !== settings.death) toggleDeath();
+  btn.blur();
+});
+$("autoSeg").addEventListener("click", e => {
+  const btn = e.target.closest("button[data-auto]");
+  if (!btn) return;
+  if ((btn.dataset.auto === "1") !== settings.autoPlay) toggleAutoPlay();
+  btn.blur();
+});
+const recSeg = (id, attr, key, label) => $(id).addEventListener("click", e => {
+  const btn = e.target.closest("button[data-" + attr + "]");
+  if (!btn) return;
+  settings[key] = btn.dataset[attr] === "1";
+  applySettingsToUI();
+  showToast(label + (settings[key] ? "開啟" : "關閉"));
+  btn.blur();
+});
+recSeg("autoRecSeg", "autorec", "autoRecord", "自動錄影");
+recSeg("recOverlaySeg", "recoverlay", "recOverlay", "錄影資訊疊加");
+recSeg("recMarkerSeg", "recmarker", "recMarker", "錄影起點標記");
+for (const id of ["recBtn", "menuRecBtn", "panelRecBtn"])
+  $(id).addEventListener("click", e => { toggleRecording(); e.currentTarget.blur(); });
+$("resetKeysBtn").addEventListener("click", e => {
+  settings.keys = DEFAULT_KEYS.slice();
+  listeningLane = -1;
+  applySettingsToUI();
+  e.currentTarget.blur();
+});
+$("exportBtn").addEventListener("click", e => {
+  const blob = new Blob([JSON.stringify({ app:"o2jam-settings", version:2, settings, favorites:[...favorites] }, null, 2)],
+                        { type:"application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "o2jam-settings.json";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  $("settingsInfo").textContent = "設定檔已下載，下次用「匯入設定」還原。";
+  e.currentTarget.blur();
+});
+function applySettingsObject(s){
+    if (!s || typeof s !== "object") return;
+    if (DIFFS[s.diff]) settings.diff = s.diff;
+    if (typeof s.speed === "number") settings.speed = Math.max(SPEED_MIN, Math.min(SPEED_MAX, Math.round(s.speed * 2) / 2));
+    if (typeof s.offsetMs === "number") settings.offsetMs = Math.max(-200, Math.min(200, s.offsetMs));
+    if (typeof s.musicOffsetMs === "number") settings.musicOffsetMs = Math.max(-500, Math.min(500, s.musicOffsetMs));
+    if (typeof s.volume === "number") settings.volume = Math.max(0, Math.min(1, s.volume));
+    if (typeof s.keyVol === "number") settings.keyVol = Math.max(0, Math.min(1, s.keyVol));
+    if (typeof s.bgmVol === "number") settings.bgmVol = Math.max(0, Math.min(1, s.bgmVol));
+    if (typeof s.judgeScale === "number") settings.judgeScale = Math.max(0.6, Math.min(1.4, s.judgeScale));
+    if (typeof s.mask === "number") settings.mask = Math.max(0, Math.min(1.5, s.mask));
+    if (Number.isInteger(s.fxStyle) && s.fxStyle >= -1 && s.fxStyle < 12) settings.fxStyle = s.fxStyle;
+    if (typeof s.fxPower === "number") settings.fxPower = Math.max(0, Math.min(1.5, s.fxPower));
+    if (typeof s.beamPower === "number") settings.beamPower = Math.max(0, Math.min(1.5, s.beamPower));
+    if (typeof s.fxSize === "number") settings.fxSize = Math.max(0.5, Math.min(1.5, s.fxSize));
+    if (typeof s.death === "boolean") settings.death = s.death;
+    if (typeof s.autoPlay === "boolean") settings.autoPlay = s.autoPlay;
+    if (typeof s.autoRecord === "boolean") settings.autoRecord = s.autoRecord;
+    if (typeof s.recOverlay === "boolean") settings.recOverlay = s.recOverlay;
+    if (typeof s.recMarker === "boolean") settings.recMarker = s.recMarker;
+    if (typeof s.showFps === "boolean") settings.showFps = s.showFps;
+    if (["auto","cover","original"].includes(s.bgSource)) settings.bgSource = s.bgSource;
+    else if (typeof s.bga === "boolean") /* legacy on/off setting */
+      settings.bgSource = s.bga ? "auto" : "original";
+    if (typeof s.coverDim === "number")
+      settings.coverDim = Math.max(0, Math.min(0.8, s.coverDim));
+    if (s.bgaFit === "contain" || s.bgaFit === "cover") settings.bgaFit = s.bgaFit;
+    if (typeof s.bgaScale === "number")
+      settings.bgaScale = Math.max(0.5, Math.min(1.5, s.bgaScale));
+    if (Array.isArray(s.colWidths) && s.colWidths.length === 6 &&
+        s.colWidths.every(w => typeof w === "number" && w >= 0 && w <= 900))
+      settings.colWidths = s.colWidths.slice();
+    if (Number.isInteger(s.bgStyle) && s.bgStyle >= 0 && s.bgStyle < 12) settings.bgStyle = s.bgStyle;
+    if (TITLE_ENCODINGS.includes(s.titleEncoding)) settings.titleEncoding = s.titleEncoding;
+    if (s.noteStyle === 0 || s.noteStyle === 1) settings.noteStyle = s.noteStyle;
+    if (Array.isArray(s.keys) && s.keys.length === 7 &&
+        s.keys.every(k => typeof k === "string" && k.length) &&
+        new Set(s.keys).size === 7) settings.keys = s.keys.slice();
+}
+$("importInput").addEventListener("change", async e => {
+  const file = e.target.files && e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  try{
+    const data = JSON.parse(await file.text());
+    applySettingsObject(data.settings || data);
+    if (Array.isArray(data.favorites)) data.favorites.forEach(k => typeof k === "string" && favorites.add(k));
+    applySettingsToUI();
+    applyTitleEncoding();
+    refreshDiffCharts();
+    renderLibrary();
+    saveStoredState();
+    $("settingsInfo").textContent = "✓ 設定已匯入套用。";
+  }catch(err){
+    $("settingsInfo").textContent = "✕ 設定檔讀取失敗，請確認是匯出的 o2jam-settings.json。";
+  }
+});
+window.addEventListener("dragover", e => {
+  e.preventDefault();
+  stageWrap.classList.add("dragover");
+});
+window.addEventListener("dragleave", e => {
+  if (!e.relatedTarget) stageWrap.classList.remove("dragover");
+});
+window.addEventListener("drop", async e => {
+  e.preventDefault();
+  stageWrap.classList.remove("dragover");
+  const dt = e.dataTransfer;
+  if (!dt) return;
+  const job = beginJob("load");
+  if (!job) return; /* busy: toast already shown */
+  openPanelMobile();
+  const items = [];
+  try{
+    const entries = [...(dt.items || [])]
+      .map(it => it.webkitGetAsEntry && it.webkitGetAsEntry()).filter(Boolean);
+    if (entries.length){
+      const walk = async (entry, prefix) => {
+        throwIfCancelled(job);
+        if (entry.isFile){
+          const file = await new Promise((res, rej) => entry.file(res, rej));
+          items.push({ file, path: prefix + entry.name });
+          if (items.length % 100 === 0)
+            setJobProgress(job, "掃描拖放資料夾…已找到 " + items.length + " 個檔案", 0.02);
+        } else if (entry.isDirectory){
+          const reader = entry.createReader();
+          let batch;
+          do{
+            batch = await new Promise((res, rej) => reader.readEntries(res, rej));
+            for (const child of batch) await walk(child, prefix + entry.name + "/");
+          }while (batch.length);
+        }
+      };
+      for (const entry of entries){
+        try{ await walk(entry, ""); }
+        catch(err){ if (isJobCancel(err)) throw err; /* skip unreadable */ }
+      }
+    }
+    if (!items.length && dt.files.length)
+      [...dt.files].forEach(f => items.push({ file: f, path: f.name }));
+  }catch(err){
+    endJob(job);
+    if (isJobCancel(err)) setLoaderInfo("已取消載入。", 1);
+    return;
+  }
+  if (items.length) handleFiles(items, job);
+  else endJob(job);
+});
+
+/* ---------------- audio latency calibration ----------------
+   Clicks are scheduled on the AudioContext clock; the player taps on what
+   they HEAR. tap − scheduled = the real output delay (Bluetooth included,
+   which outputLatency often misses) + their own habit. The game already
+   subtracts audioLatency, so the music offset to apply is the rest. */
+const CALIB = { prep: 4, count: 16, interval: 0.6 };
+let calib = null;
+function calibDotsHtml(done, total){
+  let h = "";
+  for (let i = 0; i < total; i++)
+    h += '<span style="width:12px;height:12px;border-radius:50%;background:' +
+      (i < done ? "#ffd95e" : "rgba(255,255,255,.22)") + '"></span>';
+  return h;
+}
+function openCalibration(){
+  if (state === "playing") pauseGame();
+  for (const id of ["menuOverlay", "pauseOverlay", "resultOverlay"]) setOverlayHidden(id, true);
+  calib = null;
+  $("calibText").innerHTML = "用你平常玩的喇叭或耳機。按開始後會先響 4 下預備，接著 16 下：<b>每聽到一聲「嗶」就按一下空白鍵</b>（或點這張卡片），跟著聲音按，不要看畫面。";
+  $("calibDots").innerHTML = calibDotsHtml(0, CALIB.count);
+  $("calibStartBtn").hidden = false;
+  $("calibApplyBtn").hidden = true; $("calibRetryBtn").hidden = true;
+  setOverlayHidden("calibOverlay", false);
+}
+async function startCalibration(){
+  ensureAudio();
+  if (actx.state === "suspended") await actx.resume();
+  measureAudioLatency();
+  const t0 = actx.currentTime + 0.8;
+  const clicks = [];
+  for (let i = 0; i < CALIB.prep + CALIB.count; i++){
+    const at = t0 + i * CALIB.interval;
+    voice(i < CALIB.prep ? 1046 : 1568, at, 0.06, "sine", i < CALIB.prep ? 0.12 : 0.2);
+    if (i >= CALIB.prep) clicks.push(at);
+  }
+  calib = { clicks, deltas: new Map(), endAt: clicks[clicks.length - 1] + 0.9 };
+  $("calibStartBtn").hidden = true;
+  $("calibText").innerHTML = "預備…聽到高音的「嗶」開始按空白鍵。";
+  const wait = () => {
+    if (!calib) return;
+    if (actx.currentTime < calib.endAt){ requestAnimationFrame(wait); return; }
+    finishCalibration();
+  };
+  requestAnimationFrame(wait);
+}
+function calibTap(timeStamp){
+  if (!calib || !actx) return;
+  const tapAt = actx.currentTime - Math.max(0, performance.now() - timeStamp) / 1000;
+  let best = -1, bestAbs = 1e9;
+  calib.clicks.forEach((c, i) => { const d = Math.abs(tapAt - c - 0.12); if (d < bestAbs){ bestAbs = d; best = i; } });
+  if (best < 0 || bestAbs > CALIB.interval * 0.5 || calib.deltas.has(best)) return;
+  calib.deltas.set(best, tapAt - calib.clicks[best]);
+  $("calibDots").innerHTML = calibDotsHtml(calib.deltas.size, CALIB.count);
+  $("calibText").textContent = "跟著聲音繼續按…（" + calib.deltas.size + " / " + CALIB.count + "）";
+}
+function finishCalibration(){
+  const d = [...calib.deltas.values()].sort((a, b) => a - b);
+  $("calibRetryBtn").hidden = false;
+  if (d.length < 8){
+    $("calibText").textContent = "只收到 " + d.length + " 次有效按鍵（至少要 8 次），請再測一次。";
+    calib = null; return;
+  }
+  const med = d[Math.floor(d.length / 2)];
+  const spread = d[Math.floor(d.length * 0.8)] - d[Math.floor(d.length * 0.2)];
+  const totalMs = Math.round(med * 1000), reportedMs = Math.round(audioLatency * 1000);
+  const suggest = Math.max(-500, Math.min(500, Math.round((totalMs - reportedMs) / 5) * 5));
+  calib.suggest = suggest;
+  $("calibText").innerHTML = "量到你聽到聲音比排程晚 <b>" + totalMs + " ms</b>（瀏覽器回報的輸出延遲 " + reportedMs +
+    " ms，遊戲已自動補償）。<br>建議音樂偏移：<b>" + (suggest > 0 ? "+" : "") + suggest + " ms</b>（目前 " +
+    (settings.musicOffsetMs > 0 ? "+" : "") + settings.musicOffsetMs + " ms）" +
+    (spread > 0.08 ? "<br>這次按的時間有點分散（±" + Math.round(spread * 500) + " ms），建議再測一次確認。" : "");
+  $("calibApplyBtn").hidden = false;
+}
+$("calibBtn").addEventListener("click", e => { openCalibration(); e.currentTarget.blur(); });
+$("calibStartBtn").addEventListener("click", e => { e.currentTarget.blur(); startCalibration(); });
+$("calibRetryBtn").addEventListener("click", e => { e.currentTarget.blur(); openCalibration(); });
+$("calibApplyBtn").addEventListener("click", e => {
+  e.currentTarget.blur();
+  if (calib && calib.suggest != null){ setMusicOffset(calib.suggest, true); saveStoredState(); }
+  calib = null;
+  setOverlayHidden("calibOverlay", true);
+  if (state === "idle" || state === "finished") setOverlayHidden("menuOverlay", false);
+  else if (state === "paused") setOverlayHidden("pauseOverlay", false);
+});
+window.addEventListener("keydown", e => {
+  if (calib && !$("calibOverlay").hidden && e.code === "Space" && !e.repeat){
+    e.preventDefault(); e.stopImmediatePropagation(); calibTap(e.timeStamp);
+  }
+}, true);
+$("calibOverlay").addEventListener("pointerdown", e => {
+  if (calib && !e.target.closest("button")) calibTap(e.timeStamp);
+});
+
+/* ---------------- auto-save (settings + favorites) ---------------- */
+const STORE_KEY = "o2jam-remake:v1";
+let lastStored = "";
+function saveStoredState(){
+  try{
+    const json = JSON.stringify({ settings, favorites:[...favorites] });
+    if (json === lastStored) return;
+    localStorage.setItem(STORE_KEY, json);
+    lastStored = json;
+  }catch(e){ /* storage blocked/full: export/import still works */ }
+}
+function loadStoredState(){
+  try{
+    const raw = localStorage.getItem(STORE_KEY);
+    if (!raw) return false;
+    const data = JSON.parse(raw);
+    applySettingsObject(data.settings);
+    if (Array.isArray(data.favorites)) data.favorites.forEach(k => typeof k === "string" && favorites.add(k));
+    lastStored = raw;
+    return true;
+  }catch(e){ return false; }
+}
+setInterval(saveStoredState, 3000);
+window.addEventListener("pagehide", saveStoredState);
+document.addEventListener("visibilitychange", () => { if (document.hidden) saveStoredState(); });
+
+/* ---------------- boot ---------------- */
+const restoredSettings = loadStoredState();
+buildThumbGrids();
+library = builtinEntries();
+library.forEach(e => { e.addedAt = ++entrySeq; });
+selected = { entry: library[0], chartIdx: 0 };
+applySettingsToUI();
+updateReopenBtn();
+renderLibrary();
+resize();
+refreshMenu();
+if (restoredSettings){ applyTitleEncoding(); refreshDiffCharts(); }
+requestAnimationFrame(loop);
