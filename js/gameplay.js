@@ -182,6 +182,7 @@ async function startGame(){
   JW = judgeWindowsFor(entry, ch);
   stats = freshStats();
   stats.usedAuto = !!settings.autoPlay;
+  if (typeof perfRunStarted === "function") setTimeout(perfRunStarted, 0);
   stats.run = { keyTiming: runKeyTiming, judgeMode: settings.judgeMode || "bpm",
                 ringLane: settings.ringLane || "none", ringVis: settings.ringVis || "none",
                 death: !!settings.death, speed: settings.speed,
@@ -308,6 +309,7 @@ function finishGame(failed){
     }
   } else if (settings.autoPlay || stats.usedAuto) recEl.textContent = "使用過自動演奏，不列入紀錄";
   renderErrorSummary(stats.errs || []);
+  if (typeof perfRunFinished === "function") perfRunFinished();
   $("rAcc").textContent = acc.toFixed(1) + "%";
   $("rCombo").textContent = stats.maxCombo;
   $("rNotes").textContent = chart.length;
@@ -334,18 +336,23 @@ const rawSongTime = () => actx
    performance.now() and is pulled toward the audio clock with a ~0.25 s
    time constant: motion is even, and it can never drift from the music.
    Large jumps (resume, a long stall) snap straight to the audio clock. */
-const playClock = { t: null, at: 0 };
+const playClock = { t: null, at: 0, session: -1 };
 function songTime(){
   const raw = rawSongTime();
   if (!actx || state !== "playing"){ playClock.t = null; return raw; }
   const p = performance.now();
-  if (playClock.t == null){ playClock.t = raw; playClock.at = p; return raw; }
+  /* new run / restart: start from the audio clock again */
+  if (playClock.t == null || playClock.session !== playSession){
+    playClock.t = raw; playClock.at = p; playClock.session = playSession; return raw;
+  }
   const dt = Math.max(0, (p - playClock.at) / 1000);
   let v = playClock.t + dt;
   const err = raw - v;
-  if (Math.abs(err) > 0.045) v = raw;
-  else v += err * (1 - Math.exp(-dt / 0.25));
-  if (v < playClock.t) v = playClock.t;              /* never run backwards */
+  if (Math.abs(err) > 0.045) v = raw;                /* big jump: follow the audio clock, either way */
+  else {
+    v += err * (1 - Math.exp(-dt / 0.25));
+    if (v < playClock.t) v = playClock.t;            /* small corrections never run backwards */
+  }
   playClock.t = v; playClock.at = p;
   return v;
 }
@@ -420,6 +427,7 @@ function eventJudgeTime(ts){
   const t = judgeTime();
   if (ts == null || !isFinite(ts)) return t;
   const lag = (performance.now() - ts) / 1000;
+  if (typeof perfNoteInputLag === "function") perfNoteInputLag(lag);
   return t - Math.max(0, Math.min(0.1, lag));
 }
 function pressLane(lane, ts){
@@ -431,7 +439,7 @@ function pressLane(lane, ts){
   const t = eventJudgeTime(ts);
   let best = null, bestAbs = Infinity;
   let nextInLane = null;
-  for (const n of chart){
+  for (const n of chart){ perfScan.input++;
     if (n.time - t > JW.BAD){
       /* past the window: remember the lane's upcoming note for an empty press, then stop */
       if (!nextInLane && n.lane === lane && n.state === "pending") nextInLane = n;
@@ -469,7 +477,7 @@ function releaseLane(lane, ts){
   if (state !== "playing") return;
   if (settings.autoPlay) return; /* autoplay holds its own long notes */
   const t = eventJudgeTime(ts);
-  for (const n of chart){
+  for (const n of chart){ perfScan.input++;
     if (n.lane === lane && n.state === "holding"){
       const done = t >= n.time + n.dur - 0.13;
       n.state = done ? "done" : "broken"; /* grey body keeps falling */
@@ -481,7 +489,7 @@ function updateNotes(){
   if (state !== "playing") return;
   const t = judgeTime();
   const rawT = actx ? actx.currentTime - startAt : t; /* schedule-clock position */
-  for (const n of chart){
+  for (const n of chart){ perfScan.update++;
     /* Autoplay keysounds are pre-scheduled at startAt+note.time, exactly
        like BGM events, so they are heard in sync with the music despite
        output latency; triggering them at judgement time would make them
