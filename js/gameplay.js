@@ -156,9 +156,10 @@ const STRAY_MAX = 1.2;
 function playLaneSound(lane, n, stray){
   const now = actx.currentTime;
   if (laneVoice[lane]){ fadeKeysound(laneVoice[lane], now); laneVoice[lane] = null; }
-  const h = playSample(n.sampleId, now, n.vol, n.pan, true);
+  const h = playSample(n.sampleId, now, n.vol, n.pan, true, stray ? "stray" : "press");
   if (h){
     laneVoice[lane] = h;
+    chokeKeysound(h);          /* re-pressing the same keysound cuts its previous copy */
     if (stray){
       try{ h.gn.gain.setValueAtTime(h.gn.gain.value, now + STRAY_MAX - 0.15);
            h.gn.gain.linearRampToValueAtTime(0, now + STRAY_MAX); h.src.stop(now + STRAY_MAX + 0.02); }catch(e){}
@@ -329,6 +330,7 @@ async function startGame(){
   }
   stats = freshStats();
   laneMissedAt.fill(-1e9); outFx = null; laneVoice.fill(null);
+  if (typeof audioDebugReset === "function" && audioDebug.on) audioDebugReset();
   judgeFx = { kind: null, at: -1e9, dt: null };   /* no MISS left over from the previous run */
   endFade = false;
   lastNoteEnd = chart.reduce((m, n) => Math.max(m, n.time + (n.dur || 0)), 0);
@@ -634,7 +636,7 @@ function pressLane(lane, ts){
          still sound it on the chart time, never at the press */
       best.keyScheduled = true;
       best.keyHandle = playSample(best.sampleId, Math.max(startAt + best.time, actx.currentTime),
-                                  best.vol, best.pan, true) || null;
+                                  best.vol, best.pan, true, "chart-early") || null;
     } else playLaneSound(lane, best, false);
   }
   best.state = best.dur > 0 ? "holding" : "done";
@@ -669,11 +671,11 @@ function updateNotes(){
         (hasKeysounds(activeEntry())) && n.sampleId != null){
       n.keyScheduled = true;
       n.keyHandle = playSample(n.sampleId, Math.max(startAt + n.time, actx.currentTime),
-                               n.vol, n.pan, true) || null;
+                               n.vol, n.pan, true, settings.autoPlay ? "autoplay" : "chart") || null;
     }
     if (settings.autoPlay && n.state === "pending" && t >= n.time){
       if (!n.keyScheduled && (hasKeysounds(activeEntry())) && n.sampleId != null)
-        playSample(n.sampleId, actx.currentTime, n.vol, n.pan, true);
+        playSample(n.sampleId, actx.currentTime, n.vol, n.pan, true, "autoplay");
       n.state = n.dur > 0 ? "holding" : "done";
       autoBeamUntil[n.lane] = performance.now() + 150;
       applyJudge("COOL", n.lane);

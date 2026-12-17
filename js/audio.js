@@ -1,6 +1,7 @@
 "use strict";
 /* ---------------- audio ---------------- */
-let actx = null, master = null, keyGain = null, bgmGain = null, noiseBuf = null;
+let actx = null, master = null, keyGain = null, bgmGain = null, noiseBuf = null, masterLimiter = null, headroom = null;
+const headroomGain = () => Math.pow(10, (Number.isFinite(settings.mixHeadroomDb) ? settings.mixHeadroomDb : -12) / 20);
 let recDest = null; /* recording tap: post-compressor, parallel to speakers */
 let audioLatency = 0; /* seconds between scheduling and hearing (output path) */
 function measureAudioLatency(){
@@ -18,10 +19,21 @@ let playSession = 0;
 function ensureAudio(){
   if (actx) return;
   actx = new (window.AudioContext || window.webkitAudioContext)();
+  /* Output protection only. The old -14 dB / 6:1 compressor squashed the
+     whole mix (it changed the music's dynamics and tone vs O2Mania). This
+     only acts on overs near 0 dBFS so normal material passes untouched. */
   const comp = actx.createDynamicsCompressor();
-  comp.threshold.value = -14; comp.ratio.value = 6;
+  comp.threshold.value = -1; comp.knee.value = 0; comp.ratio.value = 20;
+  comp.attack.value = 0.001; comp.release.value = 0.08;
+  masterLimiter = comp;
   master = actx.createGain(); master.gain.value = settings.volume;
-  master.connect(comp); comp.connect(actx.destination);
+  /* Mix headroom: O2Jam songs are many full-scale samples summed at unity
+     (WilliamTell HX peaks at +11.6 dBFS when rendered raw), so the sum
+     must be lowered BEFORE the output stage or it clips / gets limited,
+     which is what changed the tone. A fixed headroom keeps every song's
+     internal balance exactly as authored; it is not per-song normalisation. */
+  headroom = actx.createGain(); headroom.gain.value = headroomGain();
+  master.connect(headroom); headroom.connect(comp); comp.connect(actx.destination);
   /* same mix the speakers get (BGM + keysound), tapped for recording;
      a parallel branch, so speaker output is untouched */
   try{ recDest = actx.createMediaStreamDestination(); comp.connect(recDest); }
@@ -59,40 +71,78 @@ function noiseHit(t, dur, vol, filterType, freq){
   s.connect(f); f.connect(gn); gn.connect(bgmGain || master);
   s.start(t, Math.random()*0.2); s.stop(t + dur + 0.05); trackSource(s);
 }
-function playSample(sampleId, when, vol, pan, isKey){
+/* Sample lookup. OJN ids < 1000 are WAV/"codec 5" slots, >= 1000 are OGG
+   slots (type % 8 > 3 adds 1000; M30 codec 0 stores 1000 + ref). Earlier
+   versions fell back to the other bank whenever an id was missing — but
+   charts often reference ids that simply do not exist (O2Mania plays
+   nothing there), and the fallback then played an unrelated sample from
+   the other bank: in WilliamTell an empty BGM event at 0:00 (id 2) turned
+   into will-03.ogg, the song's third section, layered over the intro.
+   The other bank is used only when this OJM has NO samples at all in the
+   referenced bank (a chart/OJM pair with a systematic +1000 mismatch). */
+function sampleBanks(entry){
+  if (entry._banks && entry._banks.size === (entry.samples ? entry.samples.size : 0)) return entry._banks;
+  let low = 0, high = 0;
+  if (entry.samples) for (const k of entry.samples.keys()) if (typeof k === "number"){ if (k >= 1000) high++; else low++; }
+  entry._banks = { low, high, size: entry.samples ? entry.samples.size : 0 };
+  return entry._banks;
+}
+function resolveSample(entry, id){
+  if (!entry || !entry.samples || id == null) return null;
+  const s = entry.samples.get(id);
+  if (s) return s;
+  if (typeof id !== "number") return null;
+  const b = sampleBanks(entry);
+  if (id >= 1000 && b.high === 0) return entry.samples.get(id - 1000) || null;
+  if (id < 1000 && b.low === 0) return entry.samples.get(id + 1000) || null;
+  return null;
+}
+function playSample(sampleId, when, vol, pan, isKey, source){
   const entry = activeEntry();
   if (!entry || !actx || sampleId == null) return false;
   if (actx.state === "suspended") actx.resume();
-  let sample = entry.samples && entry.samples.get(sampleId);
-  /* some charts flag a keysound as ogg (+1000) while the OJM stores it
-     under the plain ref (M30 codec 5), or vice versa — fall back instead
-     of staying silent */
-  if ((!sample || !sample.buffer) && typeof sampleId === "number" && entry.samples)
-    sample = entry.samples.get(sampleId >= 1000 ? sampleId - 1000 : sampleId + 1000) || sample;
-  if (!sample) return false;
+  const sample = resolveSample(entry, sampleId);
+  if (!sample){ audioDebugLog(sampleId, null, when, when, vol, pan, isKey, source, "missing"); return false; }
   if (!sample.buffer){
     if (!sample._failed && typeof decodeSample === "function"){
       const sess = playSession;
       decodeSample(sample).then(() => {
         if (sess === playSession && activeEntry() === entry &&
             state === "playing" && actx.currentTime - when < 0.35)
-          playSample(sampleId, Math.max(when, actx.currentTime), vol, pan, isKey);
+          playSample(sampleId, Math.max(when, actx.currentTime), vol, pan, isKey, source);
       }).catch(() => {});
     }
     return false;
   }
-  const src = actx.createBufferSource(); src.buffer = sample.buffer;
-  const gn = actx.createGain(); gn.gain.value = Math.max(0, Math.min(1, vol == null ? 1 : vol));
-  src.connect(gn);
   const dest = (isKey ? keyGain : bgmGain) || master;
-  if (actx.createStereoPanner && pan){
-    const p = actx.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan));
-    gn.connect(p); p.connect(dest);
-  } else gn.connect(dest);
+  const { src, gn } = buildVoice(actx, sample.buffer, vol, pan, dest);
   src.start(when); trackSource(src);
-  const handle = { src, gn, when, sampleId };
-  if (isKey) chokeKeysound(handle);
-  return handle;
+  audioDebugLog(sampleId, sample, when, actx.currentTime, vol, pan, isKey, source, "ok");
+  return { src, gn, when, sampleId };
+}
+/* One voice = buffer -> gain(volume) -> pan -> bus. Used by the live engine
+   and by the offline renderer so both mix identically.
+   Pan follows the DirectSound / FMOD convention O2Mania uses: centre is
+   full level on both sides and panning only attenuates the far channel
+   (linear), instead of Web Audio's equal-power StereoPanner which dropped
+   every slightly-panned sound by up to 3 dB relative to centred ones. */
+function buildVoice(ctx, buffer, vol, pan, dest){
+  const src = ctx.createBufferSource(); src.buffer = buffer;
+  const gn = ctx.createGain(); gn.gain.value = Math.max(0, Math.min(1, vol == null ? 1 : vol));
+  src.connect(gn);
+  const p = Math.max(-1, Math.min(1, pan || 0));
+  if (!p) gn.connect(dest);
+  else {
+    const split = ctx.createChannelSplitter(2), merge = ctx.createChannelMerger(2);
+    const gl = ctx.createGain(), gr = ctx.createGain();
+    gl.gain.value = p > 0 ? 1 - p : 1;
+    gr.gain.value = p < 0 ? 1 + p : 1;
+    if (buffer.numberOfChannels === 1){ gn.connect(gl); gn.connect(gr); }
+    else { gn.connect(split); split.connect(gl, 0); split.connect(gr, 1); }
+    gl.connect(merge, 0, 0); gr.connect(merge, 0, 1);
+    merge.connect(dest);
+  }
+  return { src, gn };
 }
 /* Same-keysound choke (O2Jam / most BMS players): re-triggering a keysound
    cuts the still-ringing previous copy of that sample. Without it long
@@ -130,7 +180,7 @@ function fadeKeysound(h, at){
   } catch (e) {}
 }
 function playEvent(ev, t){
-  if (ev.kind === "sample"){ playSample(ev.sampleId, t, ev.vol, ev.pan); return; }
+  if (ev.kind === "sample"){ playSample(ev.sampleId, t, ev.vol, ev.pan, false, "bgm"); return; }
   if (ev.kind === "click"){ voice(ev.accent ? 1568 : 1046, t, 0.055, "sine", ev.accent ? 0.16 : 0.09); return; }
   const tr = activeEntry() && activeEntry().track;
   if (ev.kind === "kick"){ voice(150, t, 0.16, "sine", 0.85, 46); }

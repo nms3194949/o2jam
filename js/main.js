@@ -307,6 +307,17 @@ $("timingDispSeg").addEventListener("click", e => {
   applySettingsToUI(); b.blur();
 });
 $("errorBarOn").addEventListener("change", e => { settings.errorBar = e.target.checked; });
+$("headroomSeg").addEventListener("click", e => {
+  const b = e.target.closest("button[data-hr]"); if (!b) return;
+  settings.mixHeadroomDb = parseInt(b.dataset.hr, 10);
+  applyVolumes(); applySettingsToUI(); b.blur();
+});
+$("audioDebugOn").addEventListener("change", e => { audioDebug.on = e.target.checked; if (audioDebug.on) audioDebugReset(); });
+$("adJson").addEventListener("click", e => { e.currentTarget.blur(); audioDebugExport("json"); });
+$("adCsv").addEventListener("click", e => { e.currentTarget.blur(); audioDebugExport("csv"); });
+$("adBgm").addEventListener("click", e => { e.currentTarget.blur(); audioDebugRender("bgm"); });
+$("adKeys").addEventListener("click", e => { e.currentTarget.blur(); audioDebugRender("keys"); });
+$("adFull").addEventListener("click", e => { e.currentTarget.blur(); audioDebugRender("full"); });
 $("perfHudOn").addEventListener("change", e => { settings.perfHud = e.target.checked; perfSetEnabled(settings.perfHud); });
 $("perfAutoOn").addEventListener("change", e => { settings.perfAutoReport = e.target.checked; });
 ["perfJsonBtn", "perfJsonBtn2"].forEach(id => $(id).addEventListener("click", e => { perfExportJson(); e.currentTarget.blur(); }));
@@ -506,6 +517,7 @@ function applySettingsObject(s){
     if (["off","gb","all"].includes(s.timingDisp)) settings.timingDisp = s.timingDisp;
     if (typeof s.errorBar === "boolean") settings.errorBar = s.errorBar;
     if ([256,512,1024,2048].includes(s.audioCacheMB)) settings.audioCacheMB = s.audioCacheMB;
+    if ([0,-6,-12,-18].includes(s.mixHeadroomDb)) settings.mixHeadroomDb = s.mixHeadroomDb;
     if (typeof s.perfHud === "boolean") settings.perfHud = s.perfHud;
     if (typeof s.libAutoLoad === "boolean") settings.libAutoLoad = s.libAutoLoad;
     if (typeof s.perfAutoReport === "boolean") settings.perfAutoReport = s.perfAutoReport;

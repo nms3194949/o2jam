@@ -38,9 +38,7 @@ function schedulePreview(entry, ch){
 }
 
 function previewSample(entry, id){
-  let s = entry.samples && entry.samples.get(id);
-  if ((!s || !s.buffer) && typeof id === "number" && entry.samples)
-    s = entry.samples.get(id >= 1000 ? id - 1000 : id + 1000) || s;
+  const s = resolveSample(entry, id);
   return s && s.buffer ? s.buffer : null;
 }
 

@@ -298,6 +298,7 @@ function applySettingsToUI(){
     el.classList.toggle("selected", el.dataset[attr] === val));
   segSel("judgeModeSeg", "jm", settings.judgeMode || "bpm");
   segSel("scrollModeSeg", "sm", settings.scrollMode || "bpm");
+  segSel("headroomSeg", "hr", String(Number.isFinite(settings.mixHeadroomDb) ? settings.mixHeadroomDb : -12));
   $("endAfterLastOn").checked = settings.endAfterLastNote !== false;
   segSel("keyTimingSeg", "kt", settings.keyTiming || "press");
   segSel("timingDispSeg", "td", settings.timingDisp || "gb");
@@ -425,6 +426,7 @@ function setQuickVol(kind, v, silent){
 }
 function applyVolumes(){
   if (master) master.gain.value = settings.volume;
+  if (headroom) headroom.gain.value = headroomGain();
   if (keyGain) keyGain.gain.value = settings.keyVol;
   if (bgmGain) bgmGain.gain.value = settings.bgmVol;
 }
