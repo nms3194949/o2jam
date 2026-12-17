@@ -738,3 +738,29 @@ try { showPanelTab(localStorage.getItem(PTAB_KEY) || "songs"); } catch (e) { sho
 
 /* remembered folders: list them and auto-load what the browser still allows */
 setTimeout(() => { libStartup().catch(e => console.warn("library", e)); }, 300);
+
+/* ---- quick HUD: speed dropdown + volume popover ---- */
+(function initQuickHud(){
+  syncQuickHud();
+  const backToGame = () => { if (state === "playing" || state === "paused") $("game").focus({ preventScroll: true }); };
+  $("speedSel").addEventListener("change", e => {
+    setSpeed(parseFloat(e.target.value), false); e.target.blur(); backToGame();
+  });
+  /* keys typed while the dropdown has focus must not be eaten by it */
+  $("speedSel").addEventListener("keydown", e => { if (!/^(ArrowUp|ArrowDown|Enter|Escape|Tab)$/.test(e.key)) { e.target.blur(); } });
+  const pop = $("volPop"), btn = $("volBtn");
+  const openPop = on => { pop.hidden = !on; btn.setAttribute("aria-expanded", on ? "true" : "false"); };
+  btn.addEventListener("click", e => { openPop(pop.hidden); e.currentTarget.blur(); syncQuickHud(); });
+  document.addEventListener("pointerdown", e => {
+    if (!pop.hidden && !e.target.closest("#quickHud")) openPop(false);
+  });
+  pop.addEventListener("click", e => {
+    const b = e.target.closest("button[data-vol]"); if (!b) return;
+    const kind = b.dataset.vol, cur = kind === "bgm" ? settings.bgmVol : kind === "key" ? settings.keyVol : settings.volume;
+    setQuickVol(kind, cur + parseFloat(b.dataset.d)); b.blur();
+  });
+  [["qBgmVol", "bgm"], ["qKeyVol", "key"], ["qMasterVol", "master"]].forEach(([id, kind]) => {
+    $(id).addEventListener("input", e => setQuickVol(kind, parseInt(e.target.value, 10) / 100, true));
+    $(id).addEventListener("change", e => { e.target.blur(); backToGame(); });
+  });
+})();

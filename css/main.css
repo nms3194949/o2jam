@@ -102,6 +102,43 @@
     transition:transform .15s ease, background .15s ease;
   }
   #speedHud.pulse{ transform:scale(1.14); background:rgba(11,111,164,.95); }
+  #speedHud[hidden]{ display:none; }
+  /* quick HUD: speed dropdown + volume popover (mouse friendly) */
+  #quickHud{
+    position:absolute; top:88px; right:10px; z-index:12;
+    display:flex; flex-direction:column; align-items:flex-end; gap:6px;
+  }
+  #quickHud .qh-speed, #quickHud .qh-btn{
+    display:flex; align-items:center; gap:6px; padding:4px 6px 4px 12px; border-radius:99px;
+    font:900 13px 'Noto Sans TC',sans-serif; letter-spacing:.04em; color:#fff; cursor:pointer;
+    background:rgba(6,40,66,.82); border:1.5px solid rgba(190,230,250,.75);
+    box-shadow:0 4px 14px rgba(0,15,30,.45); transition:transform .15s ease, background .15s ease;
+  }
+  #quickHud .qh-btn{ padding:6px 12px; }
+  #quickHud .qh-btn:hover, #quickHud .qh-speed:hover{ background:rgba(11,111,164,.92); }
+  #quickHud.pulse .qh-speed{ transform:scale(1.1); background:rgba(11,111,164,.95); }
+  #speedSel{
+    appearance:auto; background:#0b3556; color:#fff; border:1px solid rgba(190,230,250,.6);
+    border-radius:99px; padding:3px 6px; font:900 13px 'Noto Sans TC',sans-serif;
+    font-variant-numeric:tabular-nums; cursor:pointer;
+  }
+  #volPop{
+    width:276px; padding:10px 12px; border-radius:14px; color:#fff;
+    background:rgba(5,30,52,.94); border:1.5px solid rgba(190,230,250,.7);
+    box-shadow:0 10px 26px rgba(0,10,25,.55);
+  }
+  #volPop[hidden]{ display:none; }
+  #volPop .vp-row{ display:flex; align-items:center; gap:6px; font:800 12px 'Noto Sans TC',sans-serif; }
+  #volPop .vp-row + .vp-row{ margin-top:8px; }
+  #volPop .vp-row span{ width:62px; flex:none; }
+  #volPop .vp-row input{ flex:1 1 auto; min-width:0; accent-color:#46d3f2; }
+  #volPop .vp-row b{ width:38px; text-align:right; font-variant-numeric:tabular-nums; }
+  #volPop button{
+    width:24px; height:24px; flex:none; border-radius:50%; cursor:pointer; padding:0;
+    background:#0d3a5a; color:#fff; border:1px solid rgba(190,230,250,.6); font:900 14px sans-serif; line-height:1;
+  }
+  #volPop button:hover{ background:#13507a; }
+  @media (max-width:760px){ #quickHud{ top:78px; } #volPop{ width:240px; } }
   #recHud{
     position:absolute; top:38px; left:10px; z-index:9; pointer-events:none;
     display:none; align-items:center; gap:7px; padding:5px 12px; border-radius:99px;

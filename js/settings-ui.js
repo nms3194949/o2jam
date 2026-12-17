@@ -312,6 +312,7 @@ function applySettingsToUI(){
   $("speedRange").value = settings.speed;
   $("speedVal").textContent = "×" + settings.speed.toFixed(1);
   $("speedHud").textContent = "速度 ×" + settings.speed.toFixed(1);
+  syncQuickHud();
   $("offsetRange").value = settings.offsetMs;
   $("offsetVal").textContent = (settings.offsetMs > 0 ? "+" : "") + settings.offsetMs + " ms";
   $("musicOffsetRange").value = settings.musicOffsetMs;
@@ -397,6 +398,29 @@ function applyTitleEncoding(){
   renderLibrary();
   refreshMenu();
 }
+/* quick HUD (top right): speed dropdown + volume popover */
+function syncQuickHud(){
+  const sel = $("speedSel");
+  if (!sel.options.length){
+    for (let v = SPEED_MIN; v <= SPEED_MAX + 1e-9; v += 0.5){
+      const o = document.createElement("option"); o.value = v.toFixed(1); o.textContent = "×" + v.toFixed(1);
+      sel.appendChild(o);
+    }
+  }
+  sel.value = settings.speed.toFixed(1);
+  const set = (r, b, v) => { $(r).value = Math.round(v * 100); $(b).textContent = Math.round(v * 100) + "%"; };
+  set("qBgmVol", "qBgmVal", settings.bgmVol);
+  set("qKeyVol", "qKeyVal", settings.keyVol);
+  set("qMasterVol", "qMasterVal", settings.volume);
+}
+function setQuickVol(kind, v, silent){
+  v = Math.max(0, Math.min(1, Math.round(v * 20) / 20));
+  if (kind === "bgm") settings.bgmVol = v;
+  else if (kind === "key") settings.keyVol = v;
+  else settings.volume = v;
+  applyVolumes(); applySettingsToUI();
+  if (!silent) showToast((kind === "bgm" ? "音樂" : kind === "key" ? "音效" : "總") + "音量 " + Math.round(v * 100) + "%");
+}
 function applyVolumes(){
   if (master) master.gain.value = settings.volume;
   if (keyGain) keyGain.gain.value = settings.keyVol;
@@ -442,9 +466,11 @@ function setSpeed(v, announce){
   $("speedVal").textContent = "×" + settings.speed.toFixed(1);
   const hud = $("speedHud");
   hud.textContent = "速度 ×" + settings.speed.toFixed(1);
-  hud.classList.add("pulse");
+  syncQuickHud();
+  const q = $("quickHud");
+  q.classList.add("pulse");
   clearTimeout(speedPulseTimer);
-  speedPulseTimer = setTimeout(() => hud.classList.remove("pulse"), 650);
+  speedPulseTimer = setTimeout(() => q.classList.remove("pulse"), 650);
   /* keyboard changes get a centre toast too, so a keypress that worked
      is unmistakable even mid-song (slider drags don't announce) */
   if (announce) showToast("速度 ×" + settings.speed.toFixed(1));

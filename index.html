@@ -9,8 +9,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/main.css?v=20261218-1">
-<link rel="stylesheet" href="css/skin-sprites.css?v=20261218-1">
+<link rel="stylesheet" href="css/main.css?v=20261218-2">
+<link rel="stylesheet" href="css/skin-sprites.css?v=20261218-2">
 </head>
 </head>
 <body>
@@ -35,7 +35,30 @@
       <button class="icon-btn" id="pauseBtn" aria-label="暫停或繼續">⏸</button>
     </div>
     <div id="recHud" aria-live="polite"><span class="dot"></span><span id="recHudText">錄影中 00:00</span></div>
-    <div id="speedHud" aria-live="polite">速度 ×1.0</div>
+    <div id="quickHud">
+      <label class="qh-speed" title="下落速度（F1／F2 也可調）">速度
+        <select id="speedSel" aria-label="下落速度"></select>
+      </label>
+      <button type="button" id="volBtn" class="qh-btn" aria-expanded="false" aria-controls="volPop" title="音樂／音效音量">🔊 音量</button>
+      <div id="volPop" hidden>
+        <div class="vp-row"><span>🎵 音樂</span>
+          <button type="button" data-vol="bgm" data-d="-0.1" aria-label="音樂音量減">−</button>
+          <input type="range" id="qBgmVol" min="0" max="100" step="5" aria-label="音樂音量">
+          <button type="button" data-vol="bgm" data-d="0.1" aria-label="音樂音量加">＋</button>
+          <b id="qBgmVal">100%</b></div>
+        <div class="vp-row"><span>🥁 音效</span>
+          <button type="button" data-vol="key" data-d="-0.1" aria-label="按鍵音效音量減">−</button>
+          <input type="range" id="qKeyVol" min="0" max="100" step="5" aria-label="按鍵音效音量">
+          <button type="button" data-vol="key" data-d="0.1" aria-label="按鍵音效音量加">＋</button>
+          <b id="qKeyVal">100%</b></div>
+        <div class="vp-row"><span>🔈 總音量</span>
+          <button type="button" data-vol="master" data-d="-0.1" aria-label="主音量減">−</button>
+          <input type="range" id="qMasterVol" min="0" max="100" step="5" aria-label="主音量">
+          <button type="button" data-vol="master" data-d="0.1" aria-label="主音量加">＋</button>
+          <b id="qMasterVal">80%</b></div>
+      </div>
+    </div>
+    <div id="speedHud" hidden aria-live="polite">速度 ×1.0</div>
     <div id="fpsHud" aria-hidden="true">FPS: --</div>
     <div id="perfHud" hidden>
       <div class="perf-head"><b>PERFORMANCE</b>
@@ -558,28 +581,28 @@
 </aside>
 </div>
 
-<script src="js/assets-bg.js?v=20261218-1"></script>
-<script src="js/core.js?v=20261218-1"></script>
-<script src="js/assets-skin.js?v=20261218-1"></script>
-<script src="js/state.js?v=20261218-1"></script> <script src="js/records.js?v=20261218-1"></script>
-<script src="js/audio.js?v=20261218-1"></script>
-<script src="js/encoding.js?v=20261218-1"></script>
-<script src="js/parsers/ojn.js?v=20261218-1"></script>
-<script src="js/parsers/bms.js?v=20261218-1"></script>
-<script src="js/gameplay.js?v=20261218-1"></script>
-<script src="js/render.js?v=20261218-1"></script>
-<script src="js/record.js?v=20261218-1"></script>
-<script src="js/loaders.js?v=20261218-1"></script>
-<script src="js/video.js?v=20261218-1"></script>
-<script src="js/parsers/pt.js?v=20261218-1"></script>
-<script src="js/songlist.js?v=20261218-1"></script> <script src="js/preview.js?v=20261218-1"></script>
-<script src="js/audio-cache.js?v=20261218-1"></script>
-<script src="js/perf.js?v=20261218-1"></script>
-<script src="js/library-store.js?v=20261218-1"></script>
-<script src="js/format-loaders.js?v=20261218-1"></script>
-<script src="js/organize.js?v=20261218-1"></script>
-<script src="js/settings-ui.js?v=20261218-1"></script>
-<script src="js/input.js?v=20261218-1"></script>
-<script src="js/main.js?v=20261218-1"></script>
+<script src="js/assets-bg.js?v=20261218-2"></script>
+<script src="js/core.js?v=20261218-2"></script>
+<script src="js/assets-skin.js?v=20261218-2"></script>
+<script src="js/state.js?v=20261218-2"></script> <script src="js/records.js?v=20261218-2"></script>
+<script src="js/audio.js?v=20261218-2"></script>
+<script src="js/encoding.js?v=20261218-2"></script>
+<script src="js/parsers/ojn.js?v=20261218-2"></script>
+<script src="js/parsers/bms.js?v=20261218-2"></script>
+<script src="js/gameplay.js?v=20261218-2"></script>
+<script src="js/render.js?v=20261218-2"></script>
+<script src="js/record.js?v=20261218-2"></script>
+<script src="js/loaders.js?v=20261218-2"></script>
+<script src="js/video.js?v=20261218-2"></script>
+<script src="js/parsers/pt.js?v=20261218-2"></script>
+<script src="js/songlist.js?v=20261218-2"></script> <script src="js/preview.js?v=20261218-2"></script>
+<script src="js/audio-cache.js?v=20261218-2"></script>
+<script src="js/perf.js?v=20261218-2"></script>
+<script src="js/library-store.js?v=20261218-2"></script>
+<script src="js/format-loaders.js?v=20261218-2"></script>
+<script src="js/organize.js?v=20261218-2"></script>
+<script src="js/settings-ui.js?v=20261218-2"></script>
+<script src="js/input.js?v=20261218-2"></script>
+<script src="js/main.js?v=20261218-2"></script>
 </body>
 </html>
