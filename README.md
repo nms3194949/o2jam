@@ -28,6 +28,11 @@ js/loaders.js       檔案/ZIP/配對
 js/format-loaders.js 格式載入 registry
 js/video.js         BGA/AVI/WebCodecs
 js/songlist.js      歌單與曲庫
+js/preview.js       選曲試聽
+js/records.js       個人最佳紀錄（整場最佳＋歷史最佳＋最近 20 場）
+js/audio-cache.js   已解碼音訊快取上限（LRU）
+js/perf.js          開發者效能 HUD 與報告匯出
+js/library-store.js 記住的資料夾（永久曲庫，IndexedDB）
 js/organize.js      曲庫整理 .o2pack
 js/settings-ui.js   設定介面
 js/input.js         鍵盤/觸控輸入
