@@ -281,6 +281,7 @@ async function exportLibraryPack(){
     usedFolders.add(folder.toLowerCase());
     const exportedFiles = new Map(); /* per-folder dedupe only */
     const sampleMap = {};
+    await ensureOjmLoaded(entry);
     const ids = [...entry.samples.keys()]
       .sort((a, b) => String(a).localeCompare(String(b), undefined, { numeric:true }));
     let seq = 0;

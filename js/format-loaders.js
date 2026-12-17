@@ -159,13 +159,35 @@ async function handleFiles(fileList, existingJob){
                      escapeHtml(title), 0.1 + 0.1 * done / Math.max(1, total)));
     if (pack.lastEntry) lastEntry = pack.lastEntry;
 
+    /* read small chart files ahead, 8 at a time: disk/zip reads overlap
+       with parsing instead of strictly one after another */
+    const AHEAD = 8, prefetched = new Map();
+    const wantsBytes = r => /\.(ojn|bms|bme|bml|pt)$/i.test(r.name) && !r._parsed;
+    const prefetch = from => {
+      for (let k = from; k < Math.min(records.length, from + AHEAD); k++){
+        const r = records[k];
+        if (!prefetched.has(k) && wantsBytes(r) && !pack.consumed.has(r.path)){
+          const p = recordBytes(r); p.catch(() => {});
+          prefetched.set(k, p);
+        }
+      }
+    };
+    const bytesOf = async (i, r) => {
+      const p = prefetched.get(i);
+      if (p){ prefetched.delete(i); return p; }
+      return recordBytes(r);
+    };
     for (let i = 0; i < records.length; i++){
       const rec = records[i];
       processed = i + 1;
+      prefetch(i);
       throwIfCancelled(job);
-      setJobProgress(job, "已處理 " + processed + " / " + records.length +
+      if (i === records.length - 1 || performance.now() - (handleFiles._lastUi || 0) > 100){
+        handleFiles._lastUi = performance.now();
+        setJobProgress(job, "已處理 " + processed + " / " + records.length +
                      "：" + escapeHtml(rec.path),
                      0.2 + 0.7 * processed / Math.max(1, records.length));
+      }
       if (pack.consumed.has(rec.path)){ await tick(); continue; }
       const lower = rec.name.toLowerCase();
       try{
@@ -176,14 +198,20 @@ async function handleFiles(fileList, existingJob){
           if (!rec._parsed || !pendingOjn.has(baseName(rec.name))){
             pendingOjn.set(baseName(rec.name),
               { fileName: rec.name,
-                parsed: parseOjn((await recordBytes(rec)).buffer, settings.titleEncoding) });
+                parsed: parseOjn((await bytesOf(i, rec)).buffer, settings.titleEncoding) });
             rec._parsed = true;
+            rec._bytes = null; /* parsed charts/cover are kept; the raw file isn't needed */
             ojnTouched = true;
           }
         } else if (lower.endsWith(".ojm")){
           if (!rec._parsed || !pendingOjm.has(baseName(rec.name))){
+            /* lazy: the sample bank (often 5–30 MB each, GBs per folder) is read
+               and decrypted only when the song is selected or played */
+            const head = await recordHeadBytes(rec, 16);
             pendingOjm.set(baseName(rec.name),
-              { fileName: rec.name, parsed: parseOjm((await recordBytes(rec)).buffer) });
+              { fileName: rec.name, rec,
+                parsed: { lazy: true, samples: new Map(), diagnostics: [],
+                          signature: decodeLegacyString(head.subarray(0, 4)) } });
             rec._parsed = true;
             ojnTouched = true;
           }
@@ -192,7 +220,7 @@ async function handleFiles(fileList, existingJob){
           if (rec._parsed && bmsEntries.has(id)){
             lastEntry = bmsEntries.get(id);
           } else {
-            const parsed = parseBms((await recordBytes(rec)).buffer, rec.name,
+            const parsed = parseBms((await bytesOf(i, rec)).buffer, rec.name,
                                     settings.titleEncoding);
             const entry = {
               id, kind: "bms",
@@ -214,7 +242,7 @@ async function handleFiles(fileList, existingJob){
           }
         } else if (lower.endsWith(".pt")){
           if (!rec._parsed || !pendingPt.has(rec.path)){
-            const bytes = await recordBytes(rec);
+            const bytes = await bytesOf(i, rec);
             if (!detectPtHeader(bytes)) throw new Error("副檔名是 .pt，但檔頭不是 PTFF");
             pendingPt.set(rec.path, { fileName: rec.name, dir: rec.dir,
               parsed: parsePt(bytes.buffer.slice(bytes.byteOffset,

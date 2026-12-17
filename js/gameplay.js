@@ -143,6 +143,11 @@ async function startGame(){
   starting = true;
   try{
     if (actx.state === "suspended") await actx.resume();
+    if (entry.ojmItem && entry.ojmItem.parsed && entry.ojmItem.parsed.lazy){
+      const btn = $("startBtn"), old = btn.textContent;
+      btn.textContent = "讀取音源中…";
+      try{ await ensureOjmLoaded(entry); } finally{ btn.textContent = old; }
+    }
     if (entry.samples && entry.samples.size &&
         (!entry.decoded || [...entry.samples.values()].some(s => !s.buffer))){
       const btn = $("startBtn"), old = btn.textContent;

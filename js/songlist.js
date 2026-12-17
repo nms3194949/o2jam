@@ -47,6 +47,36 @@ const isSystemOjm = fileName => {
   const b = baseName(fileName);
   return SYSTEM_OJM.has(b) || /^o2planet/.test(b) || /^bgm(winter|summer|spring|autumn|fall)?$/.test(b);
 };
+/* Read + decrypt an OJN entry's OJM the first time it is needed. The parsed
+   samples are copied into the Map the entry already holds, so every
+   reference (entry.samples, rebuilds after an encoding change) stays valid. */
+function ensureOjmLoaded(entry){
+  const item = entry && entry.kind === "ojn" ? entry.ojmItem : null;
+  if (!item || !item.parsed || !item.parsed.lazy) return Promise.resolve(false);
+  if (item._loading) return item._loading;
+  item._loading = (async () => {
+    try{
+      const bytes = await recordBytes(item.rec);
+      const parsed = parseOjm(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+      parsed.samples.forEach((s, id) => item.parsed.samples.set(id, s));
+      item.parsed.signature = parsed.signature;
+      item.parsed.diagnostics = parsed.diagnostics || [];
+      item.parsed.lazy = false;
+      for (const e of library) if (e.ojmItem === item){
+        e.ojmSignature = parsed.signature;
+        e.diagnostics = e.diagnostics.concat(item.parsed.diagnostics);
+        e.decoded = false;
+      }
+      return true;
+    }catch(err){
+      item.parsed.lazy = false;
+      for (const e of library) if (e.ojmItem === item)
+        e.diagnostics = e.diagnostics.concat(["OJM「" + item.fileName + "」讀取失敗：" + err.message]);
+      return false;
+    }finally{ item._loading = null; }
+  })();
+  return item._loading;
+}
 async function rebuildOjnEntries(job){
   const tick = makeYielder(job);
   const usedOjm = new Set();
@@ -124,6 +154,7 @@ async function rebuildOjnEntries(job){
       ojmRecorded: header.ojmFile || "",
       ojmSignature: ojmItem ? ojmItem.parsed.signature : null,
       samples: ojmItem ? ojmItem.parsed.samples : new Map(),
+      ojmItem,
       decoded: sameOjm ? prev.decoded : false,
       decodeFailed: sameOjm ? prev.decodeFailed : 0,
       coverUrl, coverImg,
@@ -391,6 +422,9 @@ function selectEntry(entry, chartIdx){
   if (state === "idle" || state === "finished") quitToMenu();
   renderLibrary();
   refreshMenu();
+  /* start reading this song's OJM while the player looks at it */
+  if (entry.ojmItem && entry.ojmItem.parsed && entry.ojmItem.parsed.lazy)
+    ensureOjmLoaded(entry).then(() => { if (selected && selected.entry === entry) renderLibrary(); });
 }
 function rowTier(entry, chartIdx){
   if (entry.kind === "ojn") return DIFF_KEYS[chartIdx] || "normal";
@@ -547,7 +581,9 @@ function renderDetail(){
   const tier = rowTier(entry, selected.chartIdx);
   const kindName = { ojn:"O2JAM", bms:"BMS", djmax:"DJMAX", builtin:"內建示範", custom:"自動生譜" }[entry.kind];
   const audioInfo = entry.kind === "ojn"
-    ? (entry.ojmName ? "音源：" + escapeHtml(entry.ojmSignature || "") + " · " + entry.samples.size + " samples"
+    ? (entry.ojmName ? "音源：" + escapeHtml(entry.ojmSignature || "") + " · " +
+        (entry.ojmItem && entry.ojmItem.parsed && entry.ojmItem.parsed.lazy
+          ? "選曲時載入" : entry.samples.size + " samples")
                      : "音源：無 OJM（節拍器伴奏）")
     : entry.kind === "bms"
       ? "音效：" + entry.samples.size + " / " + (entry.referencedCount || entry.wavDefs.size) +
