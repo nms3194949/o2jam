@@ -287,6 +287,32 @@ $("coverDimRange").addEventListener("input", e => {
     parseInt(e.target.value, 10) / 100 || 0));
   $("coverDimVal").textContent = Math.round(settings.coverDim * 100) + "%";
 });
+$("judgeModeSeg").addEventListener("click", e => {
+  const b = e.target.closest("button[data-jm]"); if (!b) return;
+  settings.judgeMode = b.dataset.jm === "fixed" ? "fixed" : "bpm";
+  applySettingsToUI(); b.blur();
+  showToast("判定範圍：" + (settings.judgeMode === "fixed" ? "固定毫秒" : "依 BPM（原版）") +
+            (state === "playing" ? "（下一首生效）" : ""));
+});
+$("ringLaneSeg").addEventListener("click", e => {
+  const b = e.target.closest("button[data-ring]"); if (!b) return;
+  settings.ringLane = b.dataset.ring;
+  applySettingsToUI(); b.blur();
+  showToast("戒指：" + { none:"無", mirror:"Mirror 鏡像", random:"Random 打亂" }[settings.ringLane] +
+            (state === "playing" ? "（下一首生效）" : ""));
+});
+$("ringVisSeg").addEventListener("click", e => {
+  const b = e.target.closest("button[data-vis]"); if (!b) return;
+  settings.ringVis = b.dataset.vis;
+  applySettingsToUI(); b.blur();
+  showToast("戒指：" + { none:"正常顯示", hidden:"Hidden", sudden:"Sudden", dark:"Dark" }[settings.ringVis]);
+});
+$("previewOn").addEventListener("change", e => {
+  settings.preview = e.target.checked;
+  if (!settings.preview) stopPreview(true);
+  else if (selEntry() && (state === "idle" || state === "finished")) schedulePreview(selEntry(), selChart());
+  e.target.blur();
+});
 $("bgaFitSeg").addEventListener("click", e => {
   const b = e.target.closest("button[data-bgafit]"); if (!b) return;
   settings.bgaFit = b.dataset.bgafit === "cover" ? "cover" : "contain";
@@ -438,6 +464,10 @@ function applySettingsObject(s){
     if (TITLE_ENCODINGS.includes(s.titleEncoding)) settings.titleEncoding = s.titleEncoding;
     if (s.noteStyle === 0 || s.noteStyle === 1) settings.noteStyle = s.noteStyle;
     if (typeof s.show5k === "boolean") settings.show5k = s.show5k;
+    if (s.judgeMode === "bpm" || s.judgeMode === "fixed") settings.judgeMode = s.judgeMode;
+    if (["none","mirror","random"].includes(s.ringLane)) settings.ringLane = s.ringLane;
+    if (["none","hidden","sudden","dark"].includes(s.ringVis)) settings.ringVis = s.ringVis;
+    if (typeof s.preview === "boolean") settings.preview = s.preview;
     if (Array.isArray(s.keys) && s.keys.length === 7 &&
         s.keys.every(k => typeof k === "string" && k.length) &&
         new Set(s.keys).size === 7) settings.keys = s.keys.slice();

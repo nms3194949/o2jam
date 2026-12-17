@@ -85,7 +85,7 @@ window.addEventListener("keydown", e => {
     setBgmVol(settings.bgmVol + (e.shiftKey ? -0.05 : 0.05)); return;
   }
   if (e.repeat) return;
-  if (laneKey >= 0 && state === "playing"){ pressLane(laneKey); return; }
+  if (laneKey >= 0 && state === "playing"){ pressLane(laneKey, e.timeStamp); return; }
   if ((e.code === "ArrowDown" || e.code === "ArrowUp" ||
        e.code === "PageDown" || e.code === "PageUp") &&
       (state === "idle" || state === "finished")){
@@ -116,11 +116,11 @@ window.addEventListener("keydown", e => {
   if (e.code === "Enter" && (state === "idle" || state === "finished")){
     startGame(); return;
   }
-  if (laneKey >= 0) pressLane(laneKey);
+  if (laneKey >= 0) pressLane(laneKey, e.timeStamp);
 }, true); /* capture: menus/inputs can't swallow shortcuts before we see them */
 window.addEventListener("keyup", e => {
   const lane = settings.keys.indexOf(e.code);
-  if (lane >= 0) releaseLane(lane);
+  if (lane >= 0) releaseLane(lane, e.timeStamp);
 });
 const pointerLane = new Map();
 function laneFromEvent(e){
@@ -141,13 +141,13 @@ canvas.addEventListener("pointerdown", e => {
   const lane = laneFromEvent(e);
   pointerLane.set(e.pointerId, lane);
   try{ canvas.setPointerCapture(e.pointerId); }catch(err){}
-  pressLane(lane);
+  pressLane(lane, e.timeStamp);
 });
 function pointerEnd(e){
   const lane = pointerLane.get(e.pointerId);
   if (lane !== undefined){
     pointerLane.delete(e.pointerId);
-    if (![...pointerLane.values()].includes(lane)) releaseLane(lane);
+    if (![...pointerLane.values()].includes(lane)) releaseLane(lane, e.timeStamp);
   }
 }
 canvas.addEventListener("pointerup", pointerEnd);

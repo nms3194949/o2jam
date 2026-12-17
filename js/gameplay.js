@@ -84,7 +84,9 @@ function setBgSource(mode){
 }
 function freshStats(){
   return { score:0, combo:0, maxCombo:0, cool:0, good:0, bad:0, miss:0,
-           judged:0, weight:0, life:80, jam:0, jamUntil:-1, failed:false, lifeZero:false };
+           judged:0, weight:0, life:80, jam:0, jamCount:0, maxJam:0, jamAt:-1e9,
+           pills:0, coolRun:0, pillAt:-1e9, pillUsedAt:-1e9, pillsUsed:0,
+           failed:false, lifeZero:false };
 }
 function refreshMenu(){
   const entry = selEntry(), ch = selChart();
@@ -107,6 +109,8 @@ function refreshMenu(){
     Math.round(ch.headerDuration || ch.duration) + " 秒" +
     (entry.noter ? " · 譜面 " + entry.noter : "") +
     (ch.notes.length === 0 ? "（此譜面沒有音符）" : "");
+  const best = recordSummary(entry, selected ? selected.chartIdx : 0);
+  if (best) $("menuSub").textContent += " · " + best;
   renderKeysGuide();
 }
 function keyLabel(code){
@@ -131,6 +135,7 @@ function renderKeysGuide(){
 }
 async function startGame(){
   if (starting) return;
+  stopPreview(true);
   const entry = selEntry(), ch = selChart();
   if (!entry || !ch || !ch.notes.length){
     setOverlayHidden("menuOverlay", false);
@@ -152,8 +157,10 @@ async function startGame(){
         (!entry.decoded || [...entry.samples.values()].some(s => !s.buffer))){
       const btn = $("startBtn"), old = btn.textContent;
       btn.textContent = "解碼音源中…";
-      try{ await decodeSongSamples(entry, ch); }
-      finally{ btn.textContent = old; }
+      try{
+        await decodeSongSamples(entry, ch, { full: true,
+          onProgress: (d, n) => { btn.textContent = "解碼音源中… " + d + " / " + n; } });
+      } finally{ btn.textContent = old; }
     }
   } finally{ starting = false; }
   measureAudioLatency();
@@ -162,9 +169,11 @@ async function startGame(){
   stopAllSources();
   chartData = ch;
   playEntry = entry; playMissDmg = DIFFS[settings.diff].missDmg;
-  chart = ch.notes.map(n => ({ ...n, state:"pending" }))
-    .sort((a, b) => a.time - b.time || a.lane - b.lane);
+  chart = ch.notes.map(n => ({ ...n, state:"pending" }));
+  applyLaneRing(chart, chartKeyMode(entry, ch) === "5K");
+  chart.sort((a, b) => a.time - b.time || a.lane - b.lane);
   duration = ch.duration; songTitle = entry.title;
+  JW = judgeWindowsFor(entry, ch);
   stats = freshStats();
   laneDown.fill(false); particles = []; flares = [];
   judgeFx = { kind:"", at:0 };
@@ -200,6 +209,26 @@ async function startGame(){
     if (recState) stopRecording(); /* restart: close out the previous take */
     startRecording(); /* marker lands in the 1.5 s countdown */
   }
+}
+/* Mirror / Random rings remap lanes once per play. 5K charts only
+   permute the middle five so notes never land on the unused outer keys. */
+function applyLaneRing(notes, is5k){
+  const mode = settings.ringLane;
+  if (mode !== "mirror" && mode !== "random") return;
+  const pool = is5k ? [1, 2, 3, 4, 5] : [0, 1, 2, 3, 4, 5, 6];
+  let target = pool.slice().reverse();
+  if (mode === "random"){
+    do {
+      target = pool.slice();
+      for (let i = target.length - 1; i > 0; i--){
+        const j = Math.floor(Math.random() * (i + 1));
+        [target[i], target[j]] = [target[j], target[i]];
+      }
+    } while (target.every((l, i) => l === pool[i]));   /* never the original order */
+  }
+  const map = [0, 1, 2, 3, 4, 5, 6];
+  pool.forEach((l, i) => { map[l] = target[i]; });
+  for (const n of notes) if (n.lane >= 0 && n.lane < 7) n.lane = map[n.lane];
 }
 function pauseGame(){
   if (state !== "playing") return;
@@ -244,7 +273,25 @@ function finishGame(failed){
   $("resultGrade").textContent = grade;
   $("resultScore").textContent = stats.score.toLocaleString();
   $("resultSong").textContent = songTitle + " · 準確率 " + acc.toFixed(2) + "%" +
+    (stats.maxJam ? " · 最大 " + stats.maxJam + " JAM" : "") +
+    (stats.pillsUsed ? " · 藥丸救回 " + stats.pillsUsed + " 次" : "") +
     (!failed && stats.lifeZero ? " · 血量曾歸零（死亡判定關閉）" : "");
+  /* personal best (autoplay never counts) */
+  const recEl = $("resultRecord");
+  recEl.textContent = ""; recEl.className = "result-record";
+  if (playEntry && chartData && !settings.autoPlay){
+    const idx = playEntry.charts.indexOf(chartData);
+    if (idx >= 0){
+      const fc = !failed && stats.miss === 0 && stats.bad === 0;
+      const { isNew, prev } = saveRecord(playEntry, idx, {
+        score: stats.score, grade, acc, maxCombo: stats.maxCombo, maxJam: stats.maxJam,
+        fc, clear: !failed });
+      recEl.textContent = (isNew ? "★ NEW RECORD" + (prev ? "（+" + (stats.score - prev.score).toLocaleString() + "）" : "") :
+                          "最佳 " + prev.score.toLocaleString()) + (fc ? " · FULL COMBO" : "");
+      if (isNew) recEl.classList.add("new");
+      renderLibrary();
+    }
+  } else if (settings.autoPlay) recEl.textContent = "自動演奏不列入紀錄";
   $("rAcc").textContent = acc.toFixed(1) + "%";
   $("rCombo").textContent = stats.maxCombo;
   $("rNotes").textContent = chart.length;
@@ -267,14 +314,34 @@ const songTime = () => actx
   : -99;
 const judgeTime = () => songTime() + settings.offsetMs / 1000;
 
-/* ---------------- judgement ---------------- */
+/* ---------------- judgement ----------------
+   O2Jam measures its windows in beats, not milliseconds, so slow songs
+   judge wider and fast songs tighter. "bpm" mode scales the base windows
+   (tuned at 150 BPM) by the beat length, clamped so extreme BPMs stay
+   playable; "fixed" keeps constant ms. */
+let JW = { COOL: JUDGE.COOL, GOOD: JUDGE.GOOD, BAD: JUDGE.BAD };
+function judgeWindowsFor(entry, ch){
+  const bpm = (ch && ch.bpm) || (entry && entry.bpm) || 150;
+  const f = settings.judgeMode === "fixed" ? 1
+    : Math.max(0.75, Math.min(1.35, 150 / Math.max(30, bpm)));
+  return { COOL: JUDGE.COOL * f, GOOD: JUDGE.GOOD * f, BAD: JUDGE.BAD * f, factor: f };
+}
+/* O2Jam-style scoring: base + a bonus per JAM held (COOL +10/JAM,
+   GOOD +5/JAM); BAD/MISS break the JAM chain and empty the gauge. */
 const JUDGE_STYLE = {
-  COOL:{ score:300, weight:1.0, life:1.2, jam:2.2 },
-  GOOD:{ score:200, weight:0.7, life:0.6, jam:1.2 },
-  BAD: { score:100, weight:0.3, life:-3,  jam:0 },
-  MISS:{ score:0,   weight:0,   life:0,   jam:0 }
+  COOL:{ score:200, jamBonus:10, weight:1.0, life:1.2, jam:4 },
+  GOOD:{ score:100, jamBonus:5,  weight:0.7, life:0.6, jam:2 },
+  BAD: { score:4,   jamBonus:0,  weight:0.3, life:-3,  jam:0 },
+  MISS:{ score:-10, jamBonus:0,  weight:0,   life:0,   jam:0 }
 };
+const PILL_MAX = 5, PILL_RUN = 15; /* 15 COOLs in a row earn a pill (max 5) */
 function applyJudge(kind, lane){
+  /* pill: a BAD is rescued into a COOL while pills last */
+  if (kind === "BAD" && stats.pills > 0){
+    stats.pills--; stats.pillsUsed++;
+    stats.pillUsedAt = performance.now();
+    kind = "COOL";
+  }
   const st = JUDGE_STYLE[kind];
   stats.judged++; stats.weight += st.weight;
   stats[kind.toLowerCase()]++;
@@ -283,32 +350,52 @@ function applyJudge(kind, lane){
     stats.maxCombo = Math.max(stats.maxCombo, stats.combo);
     if (lane !== undefined) flares.push({ lane, at: performance.now() });
   } else stats.combo = 0;
-  const jamActive = songTime() < stats.jamUntil;
-  const comboBonus = 1 + Math.min(stats.combo, 100) * 0.002;
-  stats.score += Math.round(st.score * comboBonus * (jamActive ? 2 : 1));
+  stats.score = Math.max(0, stats.score + st.score + st.jamBonus * stats.jamCount);
   const dmg = kind === "MISS" ? -(playMissDmg ?? DIFFS[settings.diff].missDmg) : st.life;
   stats.life = Math.max(0, Math.min(100, stats.life + dmg));
-  if (!jamActive && st.jam){
-    stats.jam = Math.min(100, stats.jam + st.jam);
-    if (stats.jam >= 100) stats.jamUntil = songTime() + 8;
+  if (kind === "BAD" || kind === "MISS"){
+    stats.jam = 0; stats.jamCount = 0;           /* JAM chain broken */
+  } else {
+    stats.jam += st.jam;
+    while (stats.jam >= 100){                    /* gauge full: one more JAM, refill */
+      stats.jam -= 100; stats.jamCount++;
+      stats.maxJam = Math.max(stats.maxJam, stats.jamCount);
+      stats.jamAt = performance.now();
+    }
   }
+  if (kind === "COOL"){
+    if (++stats.coolRun >= PILL_RUN){
+      stats.coolRun = 0;
+      if (stats.pills < PILL_MAX){ stats.pills++; stats.pillAt = performance.now(); }
+    }
+  } else stats.coolRun = 0;
   judgeFx = { kind, at: performance.now() };
   if (stats.life <= 0){
     stats.lifeZero = true;
     if (settings.death && state === "playing") finishGame(true);
   }
 }
-function pressLane(lane){
+/* Judgement uses the moment the key/touch actually went down
+   (event.timeStamp), not the moment this handler got to run: a busy
+   frame (decode, GC, layout) can delay handlers by several ms, which
+   used to shift the judgement by the same amount. */
+function eventJudgeTime(ts){
+  const t = judgeTime();
+  if (ts == null || !isFinite(ts)) return t;
+  const lag = (performance.now() - ts) / 1000;
+  return t - Math.max(0, Math.min(0.1, lag));
+}
+function pressLane(lane, ts){
   laneDown[lane] = true;
   if (state !== "playing") return;
   /* autoplay already plays and judges every note: a manual press would
      sound the same keysound a second time (heard as an echo) */
   if (settings.autoPlay) return;
-  const t = judgeTime();
+  const t = eventJudgeTime(ts);
   let best = null, bestAbs = Infinity;
   let nextInLane = null;
   for (const n of chart){
-    if (n.time - t > JUDGE.BAD){
+    if (n.time - t > JW.BAD){
       /* past the window: remember the lane's upcoming note for an empty press, then stop */
       if (!nextInLane && n.lane === lane && n.state === "pending") nextInLane = n;
       if (nextInLane || n.time - t > 2) break;
@@ -318,23 +405,23 @@ function pressLane(lane){
     const dt = Math.abs(n.time - t);
     if (dt < bestAbs){ bestAbs = dt; best = n; }
   }
-  if (!best || bestAbs > JUDGE.BAD){
+  if (!best || bestAbs > JW.BAD){
     /* O2Jam behaviour: an empty press still sounds the lane's next keysound (no judgement) */
     if (nextInLane && nextInLane.sampleId != null && hasKeysounds(activeEntry()))
       playSample(nextInLane.sampleId, actx.currentTime, nextInLane.vol, nextInLane.pan, true);
     return;
   }
-  const kind = bestAbs <= JUDGE.COOL ? "COOL" : bestAbs <= JUDGE.GOOD ? "GOOD" : "BAD";
+  const kind = bestAbs <= JW.COOL ? "COOL" : bestAbs <= JW.GOOD ? "GOOD" : "BAD";
   if ((hasKeysounds(activeEntry())) && best.sampleId != null && !best.keyScheduled)
     playSample(best.sampleId, actx.currentTime, best.vol, best.pan, true);
   best.state = best.dur > 0 ? "holding" : "done";
   applyJudge(kind, lane);
 }
-function releaseLane(lane){
+function releaseLane(lane, ts){
   laneDown[lane] = false;
   if (state !== "playing") return;
   if (settings.autoPlay) return; /* autoplay holds its own long notes */
-  const t = judgeTime();
+  const t = eventJudgeTime(ts);
   for (const n of chart){
     if (n.lane === lane && n.state === "holding"){
       const done = t >= n.time + n.dur - 0.13;
@@ -366,7 +453,7 @@ function updateNotes(){
       autoBeamUntil[n.lane] = performance.now() + 150;
       applyJudge("COOL", n.lane);
       if (state !== "playing") return;
-    } else if (n.state === "pending" && t - n.time > JUDGE.BAD){
+    } else if (n.state === "pending" && t - n.time > JW.BAD){
       n.state = n.dur > 0 ? "broken" : "done";
       lastMissSongTime = songTime();
       applyJudge("MISS", n.lane);

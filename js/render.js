@@ -194,8 +194,19 @@ function draw(now){
 
   /* notes (original sprites, square / round) */
   const noteFrame = Math.floor(now / 110) % 3;
+  /* Hidden / Sudden / Dark: visibility by height (0 = top, 1 = judge line) */
+  const ringVis = (state === "playing" || state === "paused") ? settings.ringVis : "none";
+  const visAt = y => {
+    const f = y / Math.max(1, judgeY);
+    if (ringVis === "hidden") return f < 0.42 ? 1 : f > 0.66 ? 0 : 1 - (f - 0.42) / 0.24;
+    if (ringVis === "sudden") return f < 0.34 ? 0 : f > 0.56 ? 1 : (f - 0.34) / 0.22;
+    if (ringVis === "dark")   return f > 0.86 ? 1 : f > 0.74 ? 0.14 + 0.86 * (f - 0.74) / 0.12 : 0.14;
+    return 1;
+  };
   const drawNote = (lane, y, alpha) => {
     if (!imgReady(skin.main)) return;
+    alpha = (alpha == null ? 1 : alpha) * visAt(y);
+    if (alpha <= 0.01) return;
     const src = NOTE_SRC[LANE_TYPE[lane]];
     const v = (settings.noteStyle === 1 ? 171 : 142) + noteFrame * 8;
     const w = laneWidth(lane) * 0.98, h = Math.max(7, w * 0.17);
@@ -217,17 +228,29 @@ function draw(now){
         if (bot > top){
           const bx = laneLeft(n.lane) + laneWidth(n.lane) * 0.04;
           const bw = laneWidth(n.lane) * 0.92;
-          /* solid underlay so the body can never vanish while held */
-          g.globalAlpha = broken ? 0.45 : 0.9;
-          g.fillStyle = broken ? "#5a646e"
-            : ["#dfe6ec", "#2fb9e8", "#f2c53d"][LANE_TYPE[n.lane]];
-          g.fillRect(bx, top, bw, bot - top);
-          if (!broken && imgReady(skin.main)){
-            const src = NOTE_SRC[LANE_TYPE[n.lane]];
-            const v = (settings.noteStyle === 1 ? 174 : 143) + noteFrame * 8;
-            g.globalAlpha = n.state === "holding" ? 0.95 : 0.75;
-            g.drawImage(skin.main, src.u, v, src.w, settings.noteStyle === 1 ? 1 : 5,
-                        bx, top, bw, bot - top);
+          const src = NOTE_SRC[LANE_TYPE[n.lane]];
+          const v = (settings.noteStyle === 1 ? 174 : 143) + noteFrame * 8;
+          const body = (y0, y1, k) => {
+            /* solid underlay so the body can never vanish while held */
+            g.globalAlpha = (broken ? 0.45 : 0.9) * k;
+            g.fillStyle = broken ? "#5a646e"
+              : ["#dfe6ec", "#2fb9e8", "#f2c53d"][LANE_TYPE[n.lane]];
+            g.fillRect(bx, y0, bw, y1 - y0);
+            if (!broken && imgReady(skin.main)){
+              g.globalAlpha = (n.state === "holding" ? 0.95 : 0.75) * k;
+              g.drawImage(skin.main, src.u, v, src.w, settings.noteStyle === 1 ? 1 : 5,
+                          bx, y0, bw, y1 - y0);
+            }
+          };
+          if (ringVis === "none") body(top, bot, 1);
+          else {
+            /* Hidden/Sudden/Dark: body faded slice by slice like the heads */
+            const step = Math.max(6, judgeY / 40);
+            for (let y0 = top; y0 < bot; y0 += step){
+              const y1 = Math.min(bot, y0 + step + 0.5);
+              const k = visAt((y0 + y1) / 2);
+              if (k > 0.01) body(y0, y1, k);
+            }
           }
           g.globalAlpha = 1;
         }
@@ -277,20 +300,15 @@ function draw(now){
       g.globalCompositeOperation = "source-over";
       g.globalAlpha = 1;
     }
-    if (songTime() < stats.jamUntil){
-      g.textAlign = "center"; g.textBaseline = "middle";
-      g.font = "900 " + Math.max(13, laneAreaW * 0.052 * settings.judgeScale) + "px 'Noto Sans TC', sans-serif";
-      g.fillStyle = "#ffd95e";
-      g.shadowColor = "rgba(255,170,0,.9)"; g.shadowBlur = 16;
-      g.fillText("★ JAM TIME ×2 ★", cx, judgeY * 0.30);
-      g.shadowBlur = 0;
-    }
+    if (stats.jamCount > 0) drawJamCounter(cx, judgeY * 0.30, laneAreaW, stats.jamCount, now - stats.jamAt);
   }
 
   /* life strip (original equalizer column) */
   if (imgReady(skin.main2)){
     g.drawImage(skin.main2, 0, 0, 37, 213, lifeX, 0, lifeW, judgeY * 0.36);
     g.drawImage(skin.main2, 38, 0, 27, 345, lifeX, judgeY * 0.36, lifeW, H - judgeY * 0.36);
+    if (stats && (state === "playing" || state === "paused" || state === "finished"))
+      drawPills(lifeX, lifeW, judgeY * 0.36, stats, now);
   }
   const life = Math.max(0, Math.min(100, stats ? stats.life : 80));
   if (imgReady(skin.main)){
@@ -315,14 +333,10 @@ function draw(now){
                   laneX + s.x / 198 * laneAreaW, judgeY + 7 / 120 * kbH,
                   s.w / 198 * laneAreaW, s.h / 120 * kbH);
     }
-    const jamFrac = Math.max(0, Math.min(1, stats
-      ? (songTime() < stats.jamUntil
-          ? (stats.jamUntil - songTime()) / 8
-          : stats.jam / 100)
-      : 0));
+    const jamFrac = Math.max(0, Math.min(1, stats ? stats.jam / 100 : 0));
     drawJamBar(laneX + 6 / 204 * laneAreaW, judgeY + 56 / 120 * kbH,
                191 / 204 * laneAreaW, 12 / 120 * kbH, jamFrac,
-               !!stats && songTime() < stats.jamUntil, now);
+               !!stats && now - stats.jamAt < 450, now);
     /* Traditional label (baked-in simplified text removed from the sprite).
        On phones the full-width dashboard strip covers this score row, so
        skip it there instead of letting it ghost through the panel. */
@@ -675,4 +689,77 @@ function skinBgSource(style){
                                0, 0, c.width, c.height);
   skinBgCache[style] = { img, cvs: c };
   return c;
+}
+
+/* ---- pills: the five hatched slots at the top of the LIFE strip ----
+   Slot k (0 = top) sits at src x 1–24, y 2+31k … 29+31k of the 37×213
+   main2 top piece; pills fill from the bottom slot up, like the original. */
+function drawPills(lifeX, lifeW, topH, st, now){
+  const sx = lifeW / 37, sy = topH / 213;
+  const gained = now - st.pillAt, used = now - st.pillUsedAt;
+  for (let k = 0; k < PILL_MAX; k++){
+    const slot = PILL_MAX - 1 - k;                  /* k-th pill → slot from bottom */
+    const x = lifeX + 1.5 * sx, y = (2.5 + 31 * slot) * sy;
+    const w = 22.5 * sx, h = 26.5 * sy;
+    if (k >= st.pills){
+      if (k === st.pills && used < 320){            /* just consumed: white flash */
+        g.fillStyle = "rgba(255,255,255," + (0.7 * (1 - used / 320)).toFixed(3) + ")";
+        roundRectPath(x, y, w, h, Math.min(w, h) * 0.18); g.fill();
+      }
+      continue;
+    }
+    const isNew = k === st.pills - 1 && gained < 500;
+    const pop = isNew ? 1 + 0.35 * Math.sin(Math.min(1, gained / 500) * Math.PI) : 1;
+    g.save();
+    g.translate(x + w / 2, y + h / 2);
+    g.rotate(-0.62);
+    const L = Math.min(w, h) * 1.02 * pop, T = L * 0.44, r = T / 2;
+    g.fillStyle = "rgba(0,0,0,.35)";                 /* shadow */
+    roundRectPath(-L / 2 + 1, -T / 2 + 1.5, L, T, r); g.fill();
+    g.save();
+    roundRectPath(-L / 2, -T / 2, L, T, r); g.clip();
+    let gr = g.createLinearGradient(0, -T / 2, 0, T / 2);
+    gr.addColorStop(0, "#ff8a99"); gr.addColorStop(0.5, "#e8243f"); gr.addColorStop(1, "#9c0f24");
+    g.fillStyle = gr; g.fillRect(-L / 2, -T / 2, L / 2, T);
+    gr = g.createLinearGradient(0, -T / 2, 0, T / 2);
+    gr.addColorStop(0, "#ffffff"); gr.addColorStop(0.55, "#e9eef4"); gr.addColorStop(1, "#aab6c4");
+    g.fillStyle = gr; g.fillRect(0, -T / 2, L / 2, T);
+    g.fillStyle = "rgba(255,255,255,.55)";           /* gloss */
+    roundRectPath(-L / 2 + r * 0.5, -T / 2 + T * 0.12, L - r, T * 0.22, T * 0.11); g.fill();
+    g.restore();
+    g.strokeStyle = "rgba(40,10,20,.55)"; g.lineWidth = Math.max(1, T * 0.07);
+    roundRectPath(-L / 2, -T / 2, L, T, r); g.stroke();
+    g.restore();
+    if (isNew){
+      const gl = g.createRadialGradient(x + w / 2, y + h / 2, 0, x + w / 2, y + h / 2, w);
+      gl.addColorStop(0, "rgba(255,230,160," + (0.8 * (1 - gained / 500)).toFixed(3) + ")");
+      gl.addColorStop(1, "rgba(255,230,160,0)");
+      g.globalCompositeOperation = "lighter";
+      g.fillStyle = gl; g.fillRect(x - w / 2, y - h / 2, w * 2, h * 2);
+      g.globalCompositeOperation = "source-over";
+    }
+  }
+}
+/* ---- "×N JAM" counter above the combo (pops when a JAM is gained) ---- */
+function drawJamCounter(cx, cy, laneAreaW, n, age){
+  const pop = age < 260 ? 1 + 0.28 * (1 - age / 260) : 1;
+  const size = Math.max(14, laneAreaW * 0.085 * settings.judgeScale) * pop;
+  g.save();
+  g.textAlign = "center"; g.textBaseline = "middle";
+  g.font = "italic 900 " + size.toFixed(1) + "px 'Noto Sans TC', sans-serif";
+  const label = "×" + n + " JAM";
+  const gr = g.createLinearGradient(0, cy - size / 2, 0, cy + size / 2);
+  gr.addColorStop(0, "#fff7c2"); gr.addColorStop(0.45, "#ffd23f"); gr.addColorStop(1, "#ff8a1f");
+  g.lineJoin = "round";
+  g.lineWidth = Math.max(2, size * 0.14);
+  g.strokeStyle = "rgba(70,25,0,.9)";
+  g.strokeText(label, cx, cy);
+  g.fillStyle = gr;
+  g.fillText(label, cx, cy);
+  if (age < 260){
+    g.globalCompositeOperation = "lighter";
+    g.globalAlpha = 0.5 * (1 - age / 260);
+    g.fillStyle = "#fff3b0"; g.fillText(label, cx, cy);
+  }
+  g.restore();
 }

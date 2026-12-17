@@ -66,7 +66,11 @@ function decodeSample(sample){
   });
   return sample._decoding;
 }
-async function decodeSongSamples(entry, chart){
+async function decodeSongSamples(entry, chart, opts = {}){
+  /* opts.full: resolve only when every sample is decoded (game start —
+     no decoding left to compete with the first seconds of play).
+     opts.quiet: no loader text (background prefetch / preview).
+     opts.onProgress(done, total) */
   if (!entry.samples || !entry.samples.size){ entry.decoded = true; return; }
   if (entry.decoded && ![...entry.samples.values()].some(s => !s.buffer && !s._failed)) return;
   ensureAudio();
@@ -92,12 +96,13 @@ async function decodeSongSamples(entry, chart){
         try{ await decodeSample(sample); }catch(e){ failed++; }
         done++;
       }));
-      if (!released)
+      if (opts.onProgress) opts.onProgress(done, total);
+      if (!released && !opts.quiet)
         setLoaderInfo("解碼音源中… " + done + " / " + total, done / Math.max(1, total));
       const nextUse = i + 8 < list.length ? (firstUse.get(list[i + 8][0]) ?? 1e9) : 1e9;
-      if (!released && nextUse > 8){
+      if (!released && !opts.full && nextUse > 8){
         released = true;
-        setLoaderInfo("音源就緒（其餘 keysound 背景解碼中 " + done + " / " + total + "）", 1);
+        if (!opts.quiet) setLoaderInfo("音源就緒（其餘 keysound 背景解碼中 " + done + " / " + total + "）", 1);
         release();
       }
     }
@@ -111,8 +116,9 @@ async function decodeSongSamples(entry, chart){
     renderLibrary();
     if (!released){ released = true; release(); }
   })();
-  /* never block the start for more than ~20 s on a huge pack */
-  await Promise.race([gate, run, new Promise(r => setTimeout(r, 20000))]);
+  /* never block the start for more than ~20 s (60 s when waiting for all) */
+  await Promise.race([opts.full ? run : gate, run,
+                      new Promise(r => setTimeout(r, opts.full ? 60000 : 20000))]);
 }
 
 

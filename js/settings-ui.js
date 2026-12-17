@@ -293,6 +293,12 @@ function syncThumbGrids(){
   if (!fxPreviewHover) previewSelectedFx();
 }
 function applySettingsToUI(){
+  if ($("previewOn")) $("previewOn").checked = settings.preview !== false;
+  const segSel = (id, attr, val) => document.querySelectorAll("#" + id + " button").forEach(el =>
+    el.classList.toggle("selected", el.dataset[attr] === val));
+  segSel("judgeModeSeg", "jm", settings.judgeMode || "bpm");
+  segSel("ringLaneSeg", "ring", settings.ringLane || "none");
+  segSel("ringVisSeg", "vis", settings.ringVis || "none");
   if ($("show5k")) $("show5k").checked = !!settings.show5k;
   $("speedRange").value = settings.speed;
   $("speedVal").textContent = "×" + settings.speed.toFixed(1);

@@ -425,6 +425,7 @@ function selectEntry(entry, chartIdx){
   /* start reading this song's OJM while the player looks at it */
   if (entry.ojmItem && entry.ojmItem.parsed && entry.ojmItem.parsed.lazy)
     ensureOjmLoaded(entry).then(() => { if (selected && selected.entry === entry) renderLibrary(); });
+  schedulePreview(entry, selChart());
 }
 function rowTier(entry, chartIdx){
   if (entry.kind === "ojn") return DIFF_KEYS[chartIdx] || "normal";
@@ -557,6 +558,7 @@ function renderTableRows(){
         (favorites.has(r.key) ? '<span class="fav-star">★</span>' : "") +
         mediaTagsHtml(r.entry) +
         (r.keyMode === "5K" ? '<span class="keymode-tag" title="5K 譜面：音符在中間五軌 D F Space J K">5K</span>' : "") +
+        recordTagHtml(r.entry, r.chartIdx) +
         '<span class="title-clip"><span class="title-text' + marquee + '">' +
         escapeHtml(r.title) + "</span></span></span>" +
       '<span class="diff-' + r.tier + '">' + DIFFS[r.tier].name + "</span>" +

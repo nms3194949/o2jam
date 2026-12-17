@@ -9,8 +9,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/main.css?v=20261217-8">
-<link rel="stylesheet" href="css/skin-sprites.css?v=20261217-8">
+<link rel="stylesheet" href="css/main.css?v=20261217-9">
+<link rel="stylesheet" href="css/skin-sprites.css?v=20261217-9">
 </head>
 </head>
 <body>
@@ -99,6 +99,7 @@
         <div class="result-grade" id="resultGrade">S</div>
         <div class="result-score" id="resultScore">0</div>
         <p class="sub" id="resultSong" style="margin-bottom:0"></p>
+        <p class="result-record" id="resultRecord"></p>
         <div class="result-grid">
           <div class="cell"><span>準確率</span><b id="rAcc">0%</b></div>
           <div class="cell"><span>MAX COMBO</span><b id="rCombo">0</b></div>
@@ -235,6 +236,7 @@
           <label class="diff-check"><input type="checkbox" class="diff-filter" value="normal" checked>普通</label>
           <label class="diff-check"><input type="checkbox" class="diff-filter" value="hard" checked>困難</label>
           <label class="diff-check" title="DJMAX／BMS 的 5 鍵譜面"><input type="checkbox" id="show5k">顯示 5K</label>
+          <label class="diff-check" title="選到歌時播放一段音樂"><input type="checkbox" id="previewOn" checked>試聽</label>
           <input type="search" id="searchInput" placeholder="搜尋歌名 / 藝人 / 檔案" aria-label="搜尋歌單">
         </div>
         <div id="songCount"></div>
@@ -329,6 +331,25 @@
       <input type="range" id="offsetRange" min="-200" max="200" step="5" value="0" aria-label="判定偏移毫秒">
       <p class="hint">覺得判定總是偏早（明明按準卻像提早）就往正的方向調；偏晚往負的方向調。</p>
     </div>
+    <label style="margin-top:12px">判定範圍</label>
+    <div class="seg two" id="judgeModeSeg" role="group" aria-label="判定範圍">
+      <button data-jm="bpm" class="selected">依 BPM（原版）</button>
+      <button data-jm="fixed">固定毫秒</button>
+    </div>
+    <p class="hint">依 BPM：跟原版一樣用拍子長度算判定範圍，慢歌較寬、快歌較嚴（以 150 BPM 為基準，最多增減 35%）。固定毫秒：一律 COOL 50／GOOD 105／BAD 160 ms。</p>
+    <label style="margin-top:12px">戒指效果</label>
+    <div class="seg" id="ringLaneSeg" role="group" aria-label="軌道戒指">
+      <button data-ring="none" class="selected">無</button>
+      <button data-ring="mirror">Mirror 鏡像</button>
+      <button data-ring="random">Random 打亂</button>
+    </div>
+    <div class="seg four" id="ringVisSeg" role="group" aria-label="顯示戒指" style="margin-top:6px">
+      <button data-vis="none" class="selected">正常</button>
+      <button data-vis="hidden">Hidden</button>
+      <button data-vis="sudden">Sudden</button>
+      <button data-vis="dark">Dark</button>
+    </div>
+    <p class="hint">Mirror：軌道左右鏡像。Random：每次開局隨機打亂軌道。Hidden：音符接近判定線前消失。Sudden：音符落到一半才出現。Dark：音符一路很暗，到判定線附近才亮起。戒指不影響判定和分數。</p>
     <div class="slider-row">
       <div class="lab"><span>音樂偏移（正值 = 音樂提前，遊玩中 , / . 微調）</span><b id="musicOffsetVal">0 ms</b></div>
       <input type="range" id="musicOffsetRange" min="-500" max="500" step="5" value="0" aria-label="音樂偏移毫秒，正值音樂提前">
@@ -452,25 +473,25 @@
   </aside>
 </div>
 
-<script src="js/assets-bg.js?v=20261217-8"></script>
-<script src="js/core.js?v=20261217-8"></script>
-<script src="js/assets-skin.js?v=20261217-8"></script>
-<script src="js/state.js?v=20261217-8"></script>
-<script src="js/audio.js?v=20261217-8"></script>
-<script src="js/encoding.js?v=20261217-8"></script>
-<script src="js/parsers/ojn.js?v=20261217-8"></script>
-<script src="js/parsers/bms.js?v=20261217-8"></script>
-<script src="js/gameplay.js?v=20261217-8"></script>
-<script src="js/render.js?v=20261217-8"></script>
-<script src="js/record.js?v=20261217-8"></script>
-<script src="js/loaders.js?v=20261217-8"></script>
-<script src="js/video.js?v=20261217-8"></script>
-<script src="js/parsers/pt.js?v=20261217-8"></script>
-<script src="js/songlist.js?v=20261217-8"></script>
-<script src="js/format-loaders.js?v=20261217-8"></script>
-<script src="js/organize.js?v=20261217-8"></script>
-<script src="js/settings-ui.js?v=20261217-8"></script>
-<script src="js/input.js?v=20261217-8"></script>
-<script src="js/main.js?v=20261217-8"></script>
+<script src="js/assets-bg.js?v=20261217-9"></script>
+<script src="js/core.js?v=20261217-9"></script>
+<script src="js/assets-skin.js?v=20261217-9"></script>
+<script src="js/state.js?v=20261217-9"></script> <script src="js/records.js?v=20261217-9"></script>
+<script src="js/audio.js?v=20261217-9"></script>
+<script src="js/encoding.js?v=20261217-9"></script>
+<script src="js/parsers/ojn.js?v=20261217-9"></script>
+<script src="js/parsers/bms.js?v=20261217-9"></script>
+<script src="js/gameplay.js?v=20261217-9"></script>
+<script src="js/render.js?v=20261217-9"></script>
+<script src="js/record.js?v=20261217-9"></script>
+<script src="js/loaders.js?v=20261217-9"></script>
+<script src="js/video.js?v=20261217-9"></script>
+<script src="js/parsers/pt.js?v=20261217-9"></script>
+<script src="js/songlist.js?v=20261217-9"></script> <script src="js/preview.js?v=20261217-9"></script>
+<script src="js/format-loaders.js?v=20261217-9"></script>
+<script src="js/organize.js?v=20261217-9"></script>
+<script src="js/settings-ui.js?v=20261217-9"></script>
+<script src="js/input.js?v=20261217-9"></script>
+<script src="js/main.js?v=20261217-9"></script>
 </body>
 </html>

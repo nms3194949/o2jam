@@ -432,6 +432,20 @@
     border:1px solid #d99a06;
   }
   .song-row.selected .keymode-tag{ color:#4d3000; }
+  .rec-tag{
+    display:inline-flex; align-items:center; gap:2px; flex:none; padding:0 5px; border-radius:5px;
+    font-size:10.5px; font-weight:900; line-height:15px; vertical-align:1px; color:#fff;
+    background:linear-gradient(180deg,#6b7b8c,#46525e); margin-right:2px;
+  }
+  .rec-tag b{ font-size:9px; color:#fff3a8; }
+  .rec-tag.grade-S{ background:linear-gradient(180deg,#ffd84a,#e89b00); color:#4a2a00; }
+  .rec-tag.grade-S b{ color:#7a1f00; }
+  .rec-tag.grade-A{ background:linear-gradient(180deg,#ff6fa8,#d6246b); }
+  .rec-tag.grade-B{ background:linear-gradient(180deg,#4fc3ff,#1f7fd6); }
+  .rec-tag.grade-C{ background:linear-gradient(180deg,#59d88a,#23955a); }
+  .rec-tag.grade-F{ background:linear-gradient(180deg,#8a8f96,#5b6067); }
+  .result-record{ min-height:1.2em; margin:4px 0 0; font-weight:800; color:#cfe8f7; letter-spacing:.04em; }
+  .result-record.new{ color:#ffe066; text-shadow:0 0 10px rgba(255,200,60,.7); }
   /* song media badges in the list: video BGA / image BGA / cover art */
   .media-tag{
     display:inline-block; flex:none; padding:0 4px; border-radius:5px;
@@ -489,6 +503,7 @@
 
   .seg{ display:grid; grid-template-columns:repeat(3,1fr); gap:6px; background:#062238; border:1.5px solid var(--line); border-radius:14px; padding:5px; }
   .seg.two{ grid-template-columns:repeat(2,1fr); }
+  .seg.four{ grid-template-columns:repeat(4,1fr); }
   .seg button{ border:none; border-radius:10px; background:transparent; color:var(--muted); font-weight:900; padding:9px 4px; }
   .seg button.selected{ background:linear-gradient(180deg,#2ea6d8,#0b6fa4); color:#fff; box-shadow:inset 0 1px 0 rgba(255,255,255,.5); }
 
