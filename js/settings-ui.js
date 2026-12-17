@@ -293,6 +293,7 @@ function syncThumbGrids(){
   if (!fxPreviewHover) previewSelectedFx();
 }
 function applySettingsToUI(){
+  if ($("show5k")) $("show5k").checked = !!settings.show5k;
   $("speedRange").value = settings.speed;
   $("speedVal").textContent = "×" + settings.speed.toFixed(1);
   $("speedHud").textContent = "速度 ×" + settings.speed.toFixed(1);

@@ -8,7 +8,7 @@ let settings = { diff:"normal", speed:1.0, offsetMs:0, musicOffsetMs:0, volume:0
                  bgaFit:"contain", bgaScale:1.0, /* contain=完整顯示, cover=填滿裁切 */
                  colWidths:null, /* song table column px widths, null=default */
                  autoRecord:false, recOverlay:true, recMarker:true,
-                 bgStyle:1, noteStyle:0, keys:DEFAULT_KEYS.slice() };
+                 bgStyle:1, noteStyle:0, show5k:false, keys:DEFAULT_KEYS.slice() };
 let library = [];               // unified song entries
 let selected = null;            // { entry, chartIdx }
 let custom = null;              // { name, buffer, duration, analysis, bpm, offset, chart }

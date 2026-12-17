@@ -301,6 +301,9 @@ function applyJudge(kind, lane){
 function pressLane(lane){
   laneDown[lane] = true;
   if (state !== "playing") return;
+  /* autoplay already plays and judges every note: a manual press would
+     sound the same keysound a second time (heard as an echo) */
+  if (settings.autoPlay) return;
   const t = judgeTime();
   let best = null, bestAbs = Infinity;
   let nextInLane = null;
@@ -322,7 +325,7 @@ function pressLane(lane){
     return;
   }
   const kind = bestAbs <= JUDGE.COOL ? "COOL" : bestAbs <= JUDGE.GOOD ? "GOOD" : "BAD";
-  if ((hasKeysounds(activeEntry())) && best.sampleId != null)
+  if ((hasKeysounds(activeEntry())) && best.sampleId != null && !best.keyScheduled)
     playSample(best.sampleId, actx.currentTime, best.vol, best.pan, true);
   best.state = best.dur > 0 ? "holding" : "done";
   applyJudge(kind, lane);
@@ -330,6 +333,7 @@ function pressLane(lane){
 function releaseLane(lane){
   laneDown[lane] = false;
   if (state !== "playing") return;
+  if (settings.autoPlay) return; /* autoplay holds its own long notes */
   const t = judgeTime();
   for (const n of chart){
     if (n.lane === lane && n.state === "holding"){

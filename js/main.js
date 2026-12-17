@@ -178,6 +178,11 @@ document.querySelectorAll(".scope-row button").forEach(b =>
     $("tableViewport").scrollTop = 0;
     renderLibrary(); b.blur();
   }));
+$("show5k").addEventListener("change", e => {
+  settings.show5k = e.target.checked;
+  renderLibrary();
+  e.target.blur();
+});
 document.querySelectorAll(".diff-filter").forEach(el =>
   el.addEventListener("change", () => { $("tableViewport").scrollTop = 0; renderLibrary(); }));
 $("tableHead").addEventListener("pointerdown", e => {
@@ -432,6 +437,7 @@ function applySettingsObject(s){
     if (Number.isInteger(s.bgStyle) && s.bgStyle >= 0 && s.bgStyle < 12) settings.bgStyle = s.bgStyle;
     if (TITLE_ENCODINGS.includes(s.titleEncoding)) settings.titleEncoding = s.titleEncoding;
     if (s.noteStyle === 0 || s.noteStyle === 1) settings.noteStyle = s.noteStyle;
+    if (typeof s.show5k === "boolean") settings.show5k = s.show5k;
     if (Array.isArray(s.keys) && s.keys.length === 7 &&
         s.keys.every(k => typeof k === "string" && k.length) &&
         new Set(s.keys).size === 7) settings.keys = s.keys.slice();

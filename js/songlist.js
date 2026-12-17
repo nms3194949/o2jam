@@ -468,6 +468,7 @@ function filteredRows(){
     if (songTab === "djmax" && r.entry.kind !== "djmax") return false;
     if (songScope === "fav" && !favorites.has(r.key)) return false;
     if (!tiers.has(r.tier)) return false;
+    if (!settings.show5k && chartKeyMode(r.entry, r.chart) === "5K") return false;
     if (query && !(r.title + " " + (r.entry.artist || "") + " " + r.noter + " " +
                    r.genre + " " + r.file).toLowerCase().includes(query)) return false;
     return true;
