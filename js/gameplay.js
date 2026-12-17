@@ -306,6 +306,7 @@ async function startGame(){
   $("latencyInfo").textContent = "目前偵測輸出延遲約 " +
     Math.round(audioLatency * 1000) + " ms，已自動補償。";
   stopAllSources();
+  stopPreview(true);
   playSession++; clearKeyVoices();
   /* run settings are fixed for the whole run */
   runKeyTiming = settings.keyTiming === "chart" ? "chart" : "press";

@@ -31,7 +31,7 @@ function stopPreview(fast){
 function schedulePreview(entry, ch){
   stopPreview(true);
   if (settings.preview === false || !entry || !ch) return;
-  if (state !== "idle" && state !== "finished") return;
+  if ((state !== "idle" && state !== "finished") || starting) return;
   const token = preview.token;
   /* wait a moment: scrolling through the list shouldn't start every song */
   preview.timer = setTimeout(() => startPreview(entry, ch, token), 450);
@@ -46,7 +46,7 @@ function previewSample(entry, id){
 
 async function startPreview(entry, ch, token){
   if (token !== preview.token) return;
-  if (state !== "idle" && state !== "finished") return;
+  if ((state !== "idle" && state !== "finished") || starting) return;
   ensureAudio();
   try{ if (actx.state === "suspended") await actx.resume(); }catch(e){}
   if (actx.state !== "running") return; /* no user gesture yet: stay silent */
@@ -73,7 +73,7 @@ async function startPreview(entry, ch, token){
   } else if (entry.kind === "custom" && custom && custom.buffer){
     plan.push({ time: 0, buffer: custom.buffer, vol: 1 });
   } else return; /* built-in synth demo songs: no preview */
-  if (token !== preview.token || (state !== "idle" && state !== "finished")) return;
+  if (token !== preview.token || (state !== "idle" && state !== "finished") || starting) return;
 
   const gn = actx.createGain();
   gn.connect(bgmGain || master);
