@@ -676,3 +676,19 @@
 .ptab-page[hidden]{ display:none; }
 .ptab-page > h2:first-child{ margin-top:14px; }
 @media (max-width:560px){ .ptabs button{ flex:1 1 30%; font-size:12px; padding:7px 6px; } }
+/* ---------- developer performance HUD (MOMO brand colours) ---------- */
+#perfHud{
+  position:fixed; left:8px; top:38px; z-index:40; width:316px; padding:8px;
+  background:rgba(10,18,33,.92); border:1px solid #C9A227; border-radius:10px;
+  color:#EDEFF5; font:11px/1.45 ui-monospace,Menlo,Consolas,monospace; pointer-events:auto;
+  box-shadow:0 8px 24px rgba(0,0,0,.45);
+}
+#perfHud[hidden]{ display:none; }
+#perfHud .perf-head{ display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; }
+#perfHud .perf-head b{ color:#E9D18A; letter-spacing:.14em; font-size:11px; }
+#perfHud .perf-head button{
+  background:#0C152A; color:#E9D18A; border:1px solid rgba(201,162,39,.6); border-radius:6px;
+  font:700 10px sans-serif; padding:2px 6px; margin-left:3px; cursor:pointer;
+}
+#perfHud canvas{ width:300px; height:70px; display:block; border-radius:6px; }
+#perfHud pre{ margin:6px 0 0; white-space:pre-wrap; color:#EDEFF5; font:inherit; }

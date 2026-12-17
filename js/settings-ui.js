@@ -301,6 +301,9 @@ function applySettingsToUI(){
   segSel("timingDispSeg", "td", settings.timingDisp || "gb");
   $("errorBarOn").checked = settings.errorBar !== false;
   $("audioCacheSelect").value = String(settings.audioCacheMB || 512);
+  $("perfHudOn").checked = !!settings.perfHud;
+  $("perfAutoOn").checked = !!settings.perfAutoReport;
+  if (typeof perfSetEnabled === "function" && perf.on !== !!settings.perfHud) perfSetEnabled(settings.perfHud);
   if (typeof updateAudioCacheUI === "function") updateAudioCacheUI();
   segSel("ringLaneSeg", "ring", settings.ringLane || "none");
   segSel("ringVisSeg", "vis", settings.ringVis || "none");

@@ -307,6 +307,12 @@ $("timingDispSeg").addEventListener("click", e => {
   applySettingsToUI(); b.blur();
 });
 $("errorBarOn").addEventListener("change", e => { settings.errorBar = e.target.checked; });
+$("perfHudOn").addEventListener("change", e => { settings.perfHud = e.target.checked; perfSetEnabled(settings.perfHud); });
+$("perfAutoOn").addEventListener("change", e => { settings.perfAutoReport = e.target.checked; });
+["perfJsonBtn", "perfJsonBtn2"].forEach(id => $(id).addEventListener("click", e => { perfExportJson(); e.currentTarget.blur(); }));
+["perfCsvBtn", "perfCsvBtn2"].forEach(id => $(id).addEventListener("click", e => { perfExportCsv(); e.currentTarget.blur(); }));
+$("perfResetBtn").addEventListener("click", e => { perfReset(); perf.meta = perfMeta(); e.currentTarget.blur(); });
+$("perfCloseBtn").addEventListener("click", e => { settings.perfHud = false; perfSetEnabled(false); applySettingsToUI(); e.currentTarget.blur(); });
 $("audioCacheSelect").addEventListener("change", e => {
   settings.audioCacheMB = parseInt(e.target.value, 10) || 512;
   enforceAudioBudget(); updateAudioCacheUI();

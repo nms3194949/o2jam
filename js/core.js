@@ -16,6 +16,8 @@ const stageWrap = $("stageWrap");
    both places, and Esc cancels too. Work is time-sliced through
    makeYielder so the UI never freezes and the cancel button stays
    clickable even when thousands of small files stream past. */
+/* per-frame iteration counters read by the performance HUD (cheap ints) */
+const perfScan = { update: 0, draw: 0, input: 0 };
 let activeJob = null; /* { kind, cancelled, finalizing, promptResolve, lastPaint } */
 const JOB_LABELS = {
   load:    { name: "載入歌曲",     cancel: "✕ 取消載入" },

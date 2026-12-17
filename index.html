@@ -37,6 +37,18 @@
     <div id="recHud" aria-live="polite"><span class="dot"></span><span id="recHudText">錄影中 00:00</span></div>
     <div id="speedHud" aria-live="polite">速度 ×1.0</div>
     <div id="fpsHud" aria-hidden="true">FPS: --</div>
+    <div id="perfHud" hidden>
+      <div class="perf-head"><b>PERFORMANCE</b>
+        <span>
+          <button type="button" id="perfJsonBtn" title="匯出 JSON 報告">JSON</button>
+          <button type="button" id="perfCsvBtn" title="匯出逐幀 CSV">CSV</button>
+          <button type="button" id="perfResetBtn" title="重設取樣">↺</button>
+          <button type="button" id="perfCloseBtn" title="關閉 HUD">✕</button>
+        </span>
+      </div>
+      <canvas id="perfGraph" width="300" height="70"></canvas>
+      <pre id="perfHudText">—</pre>
+    </div>
     <div id="toastHud" aria-live="polite"></div>
     <div id="jobBar" role="status" aria-live="polite">
       <div id="jobBarMain">
@@ -479,6 +491,14 @@
       <p class="hint">自動錄影時標記落在開局倒數，不影響演奏；手動錄影中途開始也會閃一下。</p>
     </div>
 
+    <h2>效能監測（開發者）</h2>
+    <label class="diff-check" style="display:flex"><input type="checkbox" id="perfHudOn">顯示效能 HUD（FPS、1% Low、frame time、判定/渲染耗時、音訊延誤、快取）</label>
+    <label class="diff-check" style="display:flex;margin-top:6px"><input type="checkbox" id="perfAutoOn">每首結束自動下載效能報告（JSON）</label>
+    <div class="btn-row" style="justify-content:flex-start;margin-top:8px">
+      <button class="regen-btn" id="perfJsonBtn2" type="button" style="width:auto;margin:0;padding:9px 16px">⬇ 匯出報告 JSON</button>
+      <button class="regen-btn" id="perfCsvBtn2" type="button" style="width:auto;margin:0;padding:9px 16px">⬇ 逐幀 CSV</button>
+    </div>
+    <p class="hint">開啟後每首歌開始時重新取樣，只記錄「遊玩中」的幀（暫停、載入、切到背景分開計）。報告只有時間與設定數據，不含歌曲路徑或音訊。玩完把 JSON 給 Claude 就能分析。</p>
     <h2>音訊記憶體</h2>
     <div class="field" style="margin-top:0">
       <label for="audioCacheSelect">已解碼音訊上限（超過時釋放最久沒玩的歌）</label>
@@ -544,6 +564,7 @@
 <script src="js/parsers/pt.js?v=20261217-13"></script>
 <script src="js/songlist.js?v=20261217-13"></script> <script src="js/preview.js?v=20261217-13"></script>
 <script src="js/audio-cache.js?v=20261217-13"></script>
+<script src="js/perf.js?v=20261217-13"></script>
 <script src="js/format-loaders.js?v=20261217-13"></script>
 <script src="js/organize.js?v=20261217-13"></script>
 <script src="js/settings-ui.js?v=20261217-13"></script>

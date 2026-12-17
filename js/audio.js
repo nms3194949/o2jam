@@ -165,7 +165,10 @@ function schedulerTick(){
   const ahead = actx.currentTime + 0.25;
   while (schedIdx < schedEvents.length && startAt + schedEvents[schedIdx].time < ahead){
     const ev = schedEvents[schedIdx++];
-    playEvent(ev, Math.max(startAt + ev.time, actx.currentTime));
+    const target = startAt + ev.time;
+    if (target < actx.currentTime && typeof perfNoteLateAudio === "function")
+      perfNoteLateAudio(actx.currentTime - target);
+    playEvent(ev, Math.max(target, actx.currentTime));
   }
 }
 function escapeHtml(s){

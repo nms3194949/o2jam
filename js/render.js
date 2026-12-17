@@ -116,7 +116,7 @@ function draw(now){
   for (let i = 0; i < 7; i++)
     beamOn[i] = laneDown[i] || now < autoBeamUntil[i];
   if (settings.autoPlay && (state === "playing" || state === "paused"))
-    for (const n of chart) if (n.state === "holding") beamOn[n.lane] = true;
+    for (const n of chart){ perfScan.draw++; if (n.state === "holding") beamOn[n.lane] = true; }
   if (beamPower > 0 && imgReady(skin.main)){
     for (let i = 0; i < 7; i++){
       if (!beamOn[i]) continue;
@@ -217,6 +217,7 @@ function draw(now){
   const holdingLanes = [];
   if (state === "playing" || state === "paused"){
     for (const n of chart){
+      perfScan.draw++;
       if (n.state === "done") continue;
       const headY = judgeY - (n.time - t) * pxPerSec;
       const tailY = n.dur ? judgeY - (n.time + n.dur - t) * pxPerSec : headY;
@@ -577,8 +578,13 @@ function showToast(msg){
 let fpsFrames = 0, fpsLast = performance.now();
 let recHudSecond = -1;
 function loop(now){
+  const p0 = performance.now();
+  perfScan.update = 0; perfScan.draw = 0;
   updateNotes();
+  const p1 = performance.now();
   draw(now);
+  const p2 = performance.now();
+  if (perf.on) perfFrame(now, p1 - p0, p2 - p1);
   if (recState && recState.mirror){
     const m = recState.mirror;
     m.ctx.drawImage(canvas, 0, 0, m.cvs.width, m.cvs.height);
