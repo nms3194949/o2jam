@@ -653,3 +653,6 @@
     .detail-btn{ margin-top:0; }
     #tableViewport{ height:280px; }
   }
+.result-err{margin:10px 0 4px}
+.result-err canvas{width:100%;height:92px;display:block;border-radius:8px;background:rgba(0,0,0,.25)}
+.result-err p{margin:6px 0 0;font-size:12px;line-height:1.5;color:#cfe6f5}

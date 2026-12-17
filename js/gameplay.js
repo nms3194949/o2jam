@@ -85,7 +85,7 @@ function setBgSource(mode){
 function freshStats(){
   return { score:0, combo:0, maxCombo:0, cool:0, good:0, bad:0, miss:0,
            judged:0, weight:0, life:80, jam:0, jamCount:0, maxJam:0, jamAt:-1e9,
-           pills:0, coolRun:0, pillAt:-1e9, pillUsedAt:-1e9, pillsUsed:0,
+           pills:0, coolRun:0, pillAt:-1e9, pillUsedAt:-1e9, pillsUsed:0, errs:[],
            failed:false, lifeZero:false };
 }
 function refreshMenu(){
@@ -292,6 +292,7 @@ function finishGame(failed){
       renderLibrary();
     }
   } else if (settings.autoPlay) recEl.textContent = "自動演奏不列入紀錄";
+  renderErrorSummary(stats.errs || []);
   $("rAcc").textContent = acc.toFixed(1) + "%";
   $("rCombo").textContent = stats.maxCombo;
   $("rNotes").textContent = chart.length;
@@ -356,7 +357,7 @@ const JUDGE_STYLE = {
   MISS:{ score:-10, jamBonus:0,  weight:0,   life:0,   jam:0 }
 };
 const PILL_MAX = 5, PILL_RUN = 15; /* 15 COOLs in a row earn a pill (max 5) */
-function applyJudge(kind, lane){
+function applyJudge(kind, lane, dt){
   /* pill: a BAD is rescued into a COOL while pills last */
   if (kind === "BAD" && stats.pills > 0){
     stats.pills--; stats.pillsUsed++;
@@ -390,7 +391,7 @@ function applyJudge(kind, lane){
       if (stats.pills < PILL_MAX){ stats.pills++; stats.pillAt = performance.now(); }
     }
   } else stats.coolRun = 0;
-  judgeFx = { kind, at: performance.now() };
+  judgeFx = { kind, at: performance.now(), dt: dt == null ? null : dt };
   if (stats.life <= 0){
     stats.lifeZero = true;
     if (settings.death && state === "playing") finishGame(true);
@@ -437,7 +438,9 @@ function pressLane(lane, ts){
   if ((hasKeysounds(activeEntry())) && best.sampleId != null && !best.keyScheduled)
     playSample(best.sampleId, actx.currentTime, best.vol, best.pan, true);
   best.state = best.dur > 0 ? "holding" : "done";
-  applyJudge(kind, lane);
+  const dtSigned = t - best.time;                /* + = pressed late */
+  stats.errs.push({ dt: dtSigned, k: kind });
+  applyJudge(kind, lane, dtSigned);
 }
 function releaseLane(lane, ts){
   laneDown[lane] = false;
@@ -492,3 +495,52 @@ function updateNotes(){
   if (songTime() > duration + 1.2) finishGame(false);
 }
 
+
+/* ---- result: whole-song hit-error distribution ---- */
+function renderErrorSummary(errs){
+  const box = $("resultErr");
+  if (settings.autoPlay || errs.length < 5){ box.hidden = true; return; }
+  box.hidden = false;
+  const n = errs.length;
+  let sum = 0; for (const e of errs) sum += e.dt;
+  const mean = sum / n;
+  let v = 0; for (const e of errs) v += (e.dt - mean) ** 2;
+  const sd = Math.sqrt(v / n);
+  const fast = errs.filter(e => e.dt < -JW.COOL).length, slow = errs.filter(e => e.dt > JW.COOL).length;
+  const c = $("errHist"), x = c.getContext("2d");
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const cw = c.clientWidth || 480, chh = 92;
+  c.width = Math.round(cw * dpr); c.height = Math.round(chh * dpr);
+  x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, cw, chh);
+  const win = JW.BAD, bins = 41, counts = new Array(bins).fill(0);
+  for (const e of errs){
+    const b = Math.round((Math.max(-1, Math.min(1, e.dt / win)) + 1) / 2 * (bins - 1));
+    counts[b]++;
+  }
+  const maxC = Math.max(1, ...counts), pad = 10, bw = (cw - pad * 2) / bins, base = chh - 20;
+  const px = s => pad + (s / win + 1) / 2 * (cw - pad * 2);
+  x.fillStyle = "rgba(255,176,77,.14)"; x.fillRect(pad, 6, cw - pad * 2, base - 6);
+  x.fillStyle = "rgba(94,224,138,.16)"; x.fillRect(px(-JW.GOOD), 6, px(JW.GOOD) - px(-JW.GOOD), base - 6);
+  x.fillStyle = "rgba(94,231,245,.18)"; x.fillRect(px(-JW.COOL), 6, px(JW.COOL) - px(-JW.COOL), base - 6);
+  for (let i = 0; i < bins; i++){
+    if (!counts[i]) continue;
+    const s = ((i / (bins - 1)) * 2 - 1) * win, a = Math.abs(s);
+    x.fillStyle = a <= JW.COOL ? "#5ee7f5" : a <= JW.GOOD ? "#5ee08a" : "#ffb04d";
+    const h = (base - 10) * counts[i] / maxC;
+    x.fillRect(pad + i * bw + 1, base - h, Math.max(1, bw - 2), h);
+  }
+  x.fillStyle = "#fff"; x.fillRect(Math.round(px(0)) - 1, 4, 2, base - 2);
+  const mx = px(Math.max(-win, Math.min(win, mean)));
+  x.fillStyle = "#ffd23f";
+  x.beginPath(); x.moveTo(mx, base + 2); x.lineTo(mx - 5, base + 10); x.lineTo(mx + 5, base + 10); x.closePath(); x.fill();
+  x.font = "700 11px 'Noto Sans TC', sans-serif"; x.textBaseline = "alphabetic";
+  x.fillStyle = "#5fc8ff"; x.textAlign = "left";  x.fillText("◀ FAST（早）", pad, chh - 3);
+  x.fillStyle = "#ff9d4d"; x.textAlign = "right"; x.fillText("SLOW（晚）▶", cw - pad, chh - 3);
+  const m = Math.round(mean * 1000);
+  const lean = Math.abs(m) < 6 ? "大致準時" : m > 0 ? "整體偏晚" : "整體偏早";
+  let tip = "";
+  if (Math.abs(m) >= 15)
+    tip = "　建議：「判定偏移校正」往" + (m > 0 ? "負" : "正") + "的方向調約 " + (Math.round(Math.abs(m) / 5) * 5) + " ms";
+  $("errText").textContent = "平均誤差 " + (m > 0 ? "+" : "") + m + " ms（" + lean + "）· 穩定度 ±" +
+    Math.round(sd * 1000) + " ms · FAST " + fast + "／SLOW " + slow + "（" + n + " 次擊中）" + tip;
+}

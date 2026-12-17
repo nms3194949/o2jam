@@ -298,6 +298,8 @@ function applySettingsToUI(){
     el.classList.toggle("selected", el.dataset[attr] === val));
   segSel("judgeModeSeg", "jm", settings.judgeMode || "bpm");
   segSel("keyTimingSeg", "kt", settings.keyTiming || "press");
+  segSel("timingDispSeg", "td", settings.timingDisp || "gb");
+  $("errorBarOn").checked = settings.errorBar !== false;
   segSel("ringLaneSeg", "ring", settings.ringLane || "none");
   segSel("ringVisSeg", "vis", settings.ringVis || "none");
   if ($("show5k")) $("show5k").checked = !!settings.show5k;

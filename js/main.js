@@ -301,6 +301,12 @@ $("keyTimingSeg").addEventListener("click", e => {
   showToast("按鍵音時機：" + (settings.keyTiming === "chart" ? "對齊譜面" : "按下時（原版）") +
             (state === "playing" ? "（下一個音符起生效）" : ""));
 });
+$("timingDispSeg").addEventListener("click", e => {
+  const b = e.target.closest("button[data-td]"); if (!b) return;
+  settings.timingDisp = ["off","gb","all"].includes(b.dataset.td) ? b.dataset.td : "gb";
+  applySettingsToUI(); b.blur();
+});
+$("errorBarOn").addEventListener("change", e => { settings.errorBar = e.target.checked; });
 $("ringLaneSeg").addEventListener("click", e => {
   const b = e.target.closest("button[data-ring]"); if (!b) return;
   settings.ringLane = b.dataset.ring;
@@ -473,6 +479,8 @@ function applySettingsObject(s){
     if (typeof s.show5k === "boolean") settings.show5k = s.show5k;
     if (s.judgeMode === "bpm" || s.judgeMode === "fixed") settings.judgeMode = s.judgeMode;
     if (s.keyTiming === "press" || s.keyTiming === "chart") settings.keyTiming = s.keyTiming;
+    if (["off","gb","all"].includes(s.timingDisp)) settings.timingDisp = s.timingDisp;
+    if (typeof s.errorBar === "boolean") settings.errorBar = s.errorBar;
     if (["none","mirror","random"].includes(s.ringLane)) settings.ringLane = s.ringLane;
     if (["none","hidden","sudden","dark"].includes(s.ringVis)) settings.ringVis = s.ringVis;
     if (typeof s.preview === "boolean") settings.preview = s.preview;

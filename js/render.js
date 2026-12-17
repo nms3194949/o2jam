@@ -300,6 +300,9 @@ function draw(now){
       g.globalCompositeOperation = "source-over";
       g.globalAlpha = 1;
     }
+    if (judgeFx.kind && judgeFx.dt != null && age < 520) drawFastSlow(cx, judgeY * 0.65 + laneAreaW * 0.68 * settings.judgeScale * 0.25, laneAreaW, judgeFx, age);
+    if (settings.errorBar !== false && stats.errs && (state === "playing" || state === "paused"))
+      drawErrorBar(cx, judgeY - Math.max(10, kbH * 0.07), laneAreaW * 0.62, stats, now);
     if (stats.jamCount > 0) drawJamCounter(cx, judgeY * 0.30, laneAreaW, stats.jamCount, now - stats.jamAt);
   }
 
@@ -351,10 +354,21 @@ function draw(now){
     /* key labels on the piano keys */
     g.textAlign = "center";
     g.font = "900 " + Math.max(9, kbH * 0.085) + "px 'Noto Sans TC', sans-serif";
+    g.textBaseline = "middle";
     for (let i = 0; i < 7; i++){
       g.fillStyle = LANE_TYPE[i] === 0 ? "rgba(10,60,90,.75)" : "rgba(255,255,255,.92)";
-      const keyCenters = [0.125,0.24,0.35,0.49,0.65,0.76,0.89];
-      g.fillText(keyLabel(settings.keys[i]), laneX + keyCenters[i] * laneAreaW, judgeY + kbH * 0.33);
+      /* centre each label on its own key sprite (same 198-unit space the
+         key-down sprites are drawn in), in the lower part of the key */
+      const s = KEYDOWN_SRC[i];
+      const kx = laneX + (s.x + s.w / 2) / 198 * laneAreaW;
+      const ky = judgeY + (7 + s.h * 0.72) / 120 * kbH;
+      const label = keyLabel(settings.keys[i]);
+      const maxW = s.w / 198 * laneAreaW * 0.92;
+      const tw = g.measureText(label).width;
+      if (tw > maxW){
+        g.save(); g.translate(kx, ky); g.scale(maxW / tw, 1);
+        g.fillText(label, 0, 0); g.restore();
+      } else g.fillText(label, kx, ky);
     }
     if (W >= 760){
       const acc = stats && stats.judged ? stats.weight / stats.judged * 100 : 100;
@@ -743,6 +757,55 @@ function drawPills(lifeX, lifeW, topH, st, now){
       g.globalCompositeOperation = "source-over";
     }
   }
+}
+/* ---- FAST / SLOW under the judgement (signed ms, + = late) ---- */
+function drawFastSlow(cx, cy, laneAreaW, fx, age){
+  const mode = settings.timingDisp || "gb";
+  if (mode === "off") return;
+  if (mode === "gb" && fx.kind === "COOL") return;
+  const ms = Math.round(fx.dt * 1000);
+  if (Math.abs(ms) < 3 && fx.kind === "COOL") return;
+  const late = ms > 0;
+  const size = Math.max(11, laneAreaW * 0.055 * settings.judgeScale);
+  g.save();
+  g.globalAlpha = age > 380 ? 1 - (age - 380) / 140 : 1;
+  g.textAlign = "center"; g.textBaseline = "middle";
+  g.font = "italic 900 " + size.toFixed(1) + "px 'Noto Sans TC', sans-serif";
+  const label = (late ? "SLOW +" : "FAST ") + (late ? ms : ms) + "ms";
+  g.lineJoin = "round"; g.lineWidth = Math.max(2, size * 0.18);
+  g.strokeStyle = "rgba(0,0,0,.85)"; g.strokeText(label, cx, cy);
+  g.fillStyle = late ? "#ff9d4d" : "#5fc8ff";
+  g.fillText(label, cx, cy);
+  g.restore();
+}
+/* ---- hit-error bar: last 24 hits as ticks + running mean ---- */
+const ERR_COLORS = { COOL:"#5ee7f5", GOOD:"#5ee08a", BAD:"#ffb04d" };
+function drawErrorBar(cx, cy, w, stats, now){
+  const win = JW.BAD;
+  const x0 = cx - w / 2, px = s => cx + Math.max(-1, Math.min(1, s / win)) * w / 2;
+  const h = 4;
+  g.save();
+  g.globalAlpha = 0.55;
+  g.fillStyle = "rgba(255,176,77,.55)"; g.fillRect(x0, cy - h / 2, w, h);
+  g.fillStyle = "rgba(94,224,138,.7)";  g.fillRect(px(-JW.GOOD), cy - h / 2, px(JW.GOOD) - px(-JW.GOOD), h);
+  g.fillStyle = "rgba(94,231,245,.85)"; g.fillRect(px(-JW.COOL), cy - h / 2, px(JW.COOL) - px(-JW.COOL), h);
+  g.globalAlpha = 1;
+  g.fillStyle = "#ffffff"; g.fillRect(Math.round(cx) - 1, cy - 7, 2, 14);
+  const errs = stats.errs, n = errs.length, from = Math.max(0, n - 24);
+  for (let i = from; i < n; i++){
+    const e = errs[i];
+    const fade = (i - from + 1) / (n - from);
+    g.globalAlpha = 0.25 + 0.75 * fade;
+    g.fillStyle = ERR_COLORS[e.k] || "#fff";
+    g.fillRect(Math.round(px(e.dt)) - 1, cy - 9, 2, 18);
+  }
+  if (n >= 5){
+    let sum = 0; for (const e of errs) sum += e.dt;
+    const mx = px(sum / n);
+    g.globalAlpha = 1; g.fillStyle = "#ffffff";
+    g.beginPath(); g.moveTo(mx, cy - 11); g.lineTo(mx - 5, cy - 18); g.lineTo(mx + 5, cy - 18); g.closePath(); g.fill();
+  }
+  g.restore();
 }
 /* ---- "×N JAM" counter above the combo (pops when a JAM is gained) ---- */
 function drawJamCounter(cx, cy, laneAreaW, n, age){
