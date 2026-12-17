@@ -2806,7 +2806,9 @@ function updateNotes(){
 /* ---------------- rendering (original skin layout) ---------------- */
 function resize(){
   const r = stageWrap.getBoundingClientRect();
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const MAX_PIXELS = 2400000; /* per-frame fill cost scales with backing pixels */
+  const dpr = Math.min(2, window.devicePixelRatio || 1,
+    Math.sqrt(MAX_PIXELS / Math.max(1, r.width * r.height)));
   canvas.width = Math.round(r.width * dpr);
   canvas.height = Math.round(r.height * dpr);
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -3344,6 +3346,10 @@ let recHudSecond = -1;
 function loop(now){
   updateNotes();
   draw(now);
+  if (recState && recState.mirror){
+    const m = recState.mirror;
+    m.ctx.drawImage(canvas, 0, 0, m.cvs.width, m.cvs.height);
+  }
   fpsFrames++;
   if (now - fpsLast >= 500){
     const fps = fpsFrames * 1000 / (now - fpsLast);
@@ -3404,10 +3410,19 @@ function startRecording(){
   ensureAudio();
   if (actx.state === "suspended") actx.resume();
   measureAudioLatency();
-  const mime = ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus",
+  const mime = ["video/webm;codecs=vp8,opus", "video/webm;codecs=vp9,opus",
                 "video/webm", "video/mp4"]
     .find(m => { try{ return MediaRecorder.isTypeSupported(m); }catch(e){ return false; } }) || "";
-  const videoStream = canvas.captureStream(60);
+  /* encode at most 1920 px wide: a 2.6K live encode competes with the game for CPU */
+  let mirror = null, videoStream;
+  const REC_MAX_W = 1920;
+  if (canvas.width > REC_MAX_W){
+    const mc = document.createElement("canvas");
+    mc.width = REC_MAX_W & ~1;
+    mc.height = Math.round(canvas.height * REC_MAX_W / canvas.width) & ~1;
+    mirror = { cvs: mc, ctx: mc.getContext("2d") };
+    videoStream = mc.captureStream(60);
+  } else videoStream = canvas.captureStream(60);
   const tracks = [...videoStream.getVideoTracks()];
   if (recDest) tracks.push(...recDest.stream.getAudioTracks());
   let recorder;
@@ -3428,7 +3443,7 @@ function startRecording(){
                DIFFS[settings.diff].name
   };
   const chunks = [];
-  const thisRec = { recorder, chunks, startedAt: performance.now(), meta,
+  const thisRec = { recorder, chunks, startedAt: performance.now(), meta, mirror,
                     mime: recorder.mimeType || mime,
                     videoTrack: videoStream.getVideoTracks()[0] || null,
                     hasAudio: tracks.some(t => t.kind === "audio") };
@@ -4488,6 +4503,37 @@ function bgaVisibleRegion(W, H){
   const barH = W < 760 ? 66 : Math.max(64, Math.min(layout.kbH * 0.86, 132));
   return { x, y: 0, w: Math.max(40, W - x), h: Math.max(40, H - barH) };
 }
+/* The blurred fill around a contained BGA used to run filter:blur(28px) over the
+   whole canvas every frame — the single most expensive thing in a frame. It is now
+   drawn into a 1/8-size offscreen canvas (blur 3.5px there ≈ 28px at full size),
+   rebuilt only when the picture changes (videos: ~8 times a second), then scaled up. */
+const bgaExt = { cvs:null, ctx:null, src:null, at:0, w:0, h:0 };
+function drawBgaExtension(src, sw, sh, W, H){
+  const now = performance.now();
+  const ew = Math.max(16, Math.round(W / 8)), eh = Math.max(16, Math.round(H / 8));
+  const isStill = typeof HTMLImageElement !== "undefined" && src instanceof HTMLImageElement;
+  if (!bgaExt.cvs){
+    bgaExt.cvs = document.createElement("canvas");
+    bgaExt.ctx = bgaExt.cvs.getContext("2d");
+  }
+  const stale = bgaExt.w !== ew || bgaExt.h !== eh ||
+    (isStill ? bgaExt.src !== src : (bgaExt.src !== "video" || now - bgaExt.at > 120));
+  if (stale){
+    const c = bgaExt.cvs, x = bgaExt.ctx;
+    if (c.width !== ew) c.width = ew;
+    if (c.height !== eh) c.height = eh;
+    x.save();
+    x.fillStyle = "#000"; x.fillRect(0, 0, ew, eh);
+    try{ x.filter = "blur(3.5px) brightness(0.55) saturate(1.2)"; }catch(e){}
+    const m = 6, s = Math.max((ew + 2*m) / sw, (eh + 2*m) / sh);
+    const cw = (ew + 2*m) / s, chh = (eh + 2*m) / s;
+    try{ x.drawImage(src, (sw - cw) / 2, (sh - chh) / 2, cw, chh, -m, -m, ew + 2*m, eh + 2*m); }catch(e){}
+    x.restore();
+    bgaExt.src = isStill ? src : "video"; bgaExt.at = now; bgaExt.w = ew; bgaExt.h = eh;
+  }
+  g.imageSmoothingEnabled = true;
+  g.drawImage(bgaExt.cvs, 0, 0, W, H);
+}
 function drawBgaSrc(src, sw, sh, W, H, alpha, extension){
   if (!sw || !sh) return false;
   g.save();
@@ -4496,11 +4542,7 @@ function drawBgaSrc(src, sw, sh, W, H, alpha, extension){
     drawCoverSrc(src, sw, sh, 0, 0, W, H);
   } else {
     if (extension !== false){
-      g.fillStyle = "#000";
-      g.fillRect(0, 0, W, H);
-      try{ g.filter = "blur(28px) brightness(0.55) saturate(1.2)"; }catch(e){}
-      drawCoverSrc(src, sw, sh, -48, -48, W + 96, H + 96);
-      try{ g.filter = "none"; }catch(e){}
+      drawBgaExtension(src, sw, sh, W, H);
       g.fillStyle = "rgba(0,0,0,0.28)";
       g.fillRect(0, 0, W, H);
     }
