@@ -300,6 +300,8 @@ function applySettingsToUI(){
   segSel("keyTimingSeg", "kt", settings.keyTiming || "press");
   segSel("timingDispSeg", "td", settings.timingDisp || "gb");
   $("errorBarOn").checked = settings.errorBar !== false;
+  $("audioCacheSelect").value = String(settings.audioCacheMB || 512);
+  if (typeof updateAudioCacheUI === "function") updateAudioCacheUI();
   segSel("ringLaneSeg", "ring", settings.ringLane || "none");
   segSel("ringVisSeg", "vis", settings.ringVis || "none");
   if ($("show5k")) $("show5k").checked = !!settings.show5k;

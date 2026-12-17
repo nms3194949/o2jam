@@ -174,6 +174,7 @@ async function startGame(){
   runKeyTiming = settings.keyTiming === "chart" ? "chart" : "press";
   chartData = ch;
   playEntry = entry; playMissDmg = DIFFS[settings.diff].missDmg;
+  if (typeof touchEntry === "function") touchEntry(entry);
   chart = ch.notes.map(n => ({ ...n, state:"pending" }));
   applyLaneRing(chart, chartKeyMode(entry, ch) === "5K");
   chart.sort((a, b) => a.time - b.time || a.lane - b.lane);

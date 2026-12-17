@@ -479,6 +479,21 @@
       <p class="hint">自動錄影時標記落在開局倒數，不影響演奏；手動錄影中途開始也會閃一下。</p>
     </div>
 
+    <h2>音訊記憶體</h2>
+    <div class="field" style="margin-top:0">
+      <label for="audioCacheSelect">已解碼音訊上限（超過時釋放最久沒玩的歌）</label>
+      <select id="audioCacheSelect">
+        <option value="256">256 MB（記憶體 8GB 以下）</option>
+        <option value="512" selected>512 MB（建議）</option>
+        <option value="1024">1 GB</option>
+        <option value="2048">2 GB（記憶體 16GB 以上）</option>
+      </select>
+      <p class="hint" id="audioCacheInfo"></p>
+      <div class="btn-row" style="justify-content:flex-start;margin-top:6px">
+        <button class="regen-btn" id="audioCacheClear" type="button" style="width:auto;margin:0;padding:9px 16px">🧹 清除音訊快取</button>
+      </div>
+      <p class="hint">正在玩、選中與試聽中的歌不會被釋放；被釋放的歌下次開始前會重新解碼（數秒）。這是解碼後音訊的估算，不是瀏覽器總記憶體。</p>
+    </div>
     <h2>標題編碼</h2>
     <div class="field" style="margin-top:0">
       <label for="titleEncodingSelect">標題編碼（歌名亂碼時切換）</label>
@@ -528,6 +543,7 @@
 <script src="js/video.js?v=20261217-13"></script>
 <script src="js/parsers/pt.js?v=20261217-13"></script>
 <script src="js/songlist.js?v=20261217-13"></script> <script src="js/preview.js?v=20261217-13"></script>
+<script src="js/audio-cache.js?v=20261217-13"></script>
 <script src="js/format-loaders.js?v=20261217-13"></script>
 <script src="js/organize.js?v=20261217-13"></script>
 <script src="js/settings-ui.js?v=20261217-13"></script>

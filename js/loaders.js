@@ -57,6 +57,7 @@ function decodeSample(sample){
         bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
     }
     sample.buffer = buf;
+    if (typeof scheduleAudioBudgetCheck === "function") scheduleAudioBudgetCheck();
     return buf;
   })();
   if (cacheKey) sampleBufferCache.set(cacheKey, sample._decoding);
@@ -72,6 +73,7 @@ async function decodeSongSamples(entry, chart, opts = {}){
      opts.quiet: no loader text (background prefetch / preview).
      opts.onProgress(done, total) */
   if (!entry.samples || !entry.samples.size){ entry.decoded = true; return; }
+  if (typeof touchEntry === "function") touchEntry(entry);
   if (entry.decoded && ![...entry.samples.values()].some(s => !s.buffer && !s._failed)) return;
   ensureAudio();
   const firstUse = new Map();
@@ -92,6 +94,7 @@ async function decodeSongSamples(entry, chart, opts = {}){
   const gate = new Promise(r => { release = r; });
   const run = (async () => {
     for (let i = 0; i < list.length; i += 8){
+      if (opts.isStale && opts.isStale()) break;   /* user moved on: stop adding batches */
       await Promise.all(list.slice(i, i + 8).map(async ([, sample]) => {
         try{ await decodeSample(sample); }catch(e){ failed++; }
         done++;

@@ -54,6 +54,7 @@ async function startPreview(entry, ch, token){
   const startPt = Math.max(0, Math.min(total * 0.33, total - PREVIEW_LEN));
   const endPt = startPt + PREVIEW_LEN;
   const plan = [];
+  if (typeof touchEntry === "function") touchEntry(entry);
   if (hasKeysounds(entry)){
     await ensureOjmLoaded(entry);
     if (token !== preview.token) return;
@@ -105,7 +106,8 @@ async function startPreview(entry, ch, token){
   }
   if (!started){ stopPreview(true); return; }
   /* afterwards: decode the rest so pressing Start is instant */
-  if (hasKeysounds(entry)) decodeSongSamples(entry, ch, { quiet: true }).catch(() => {});
+  if (hasKeysounds(entry)) decodeSongSamples(entry, ch, { quiet: true,
+    isStale: () => token !== preview.token && !(selected && selected.entry === entry) }).catch(() => {});
   preview.timer = setTimeout(() => { if (token === preview.token) stopPreview(); },
                              (PREVIEW_LEN + 0.3) * 1000);
 }

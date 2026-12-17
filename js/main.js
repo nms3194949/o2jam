@@ -307,6 +307,14 @@ $("timingDispSeg").addEventListener("click", e => {
   applySettingsToUI(); b.blur();
 });
 $("errorBarOn").addEventListener("change", e => { settings.errorBar = e.target.checked; });
+$("audioCacheSelect").addEventListener("change", e => {
+  settings.audioCacheMB = parseInt(e.target.value, 10) || 512;
+  enforceAudioBudget(); updateAudioCacheUI();
+});
+$("audioCacheClear").addEventListener("click", () => {
+  const n = clearAudioCache();
+  showToast(n ? "已釋放 " + n + " 首歌的解碼音訊" : "沒有可釋放的音訊（目前的歌會保留）");
+});
 $("ringLaneSeg").addEventListener("click", e => {
   const b = e.target.closest("button[data-ring]"); if (!b) return;
   settings.ringLane = b.dataset.ring;
@@ -481,6 +489,9 @@ function applySettingsObject(s){
     if (s.keyTiming === "press" || s.keyTiming === "chart") settings.keyTiming = s.keyTiming;
     if (["off","gb","all"].includes(s.timingDisp)) settings.timingDisp = s.timingDisp;
     if (typeof s.errorBar === "boolean") settings.errorBar = s.errorBar;
+    if ([256,512,1024,2048].includes(s.audioCacheMB)) settings.audioCacheMB = s.audioCacheMB;
+    if (typeof s.perfHud === "boolean") settings.perfHud = s.perfHud;
+    if (typeof s.perfAutoReport === "boolean") settings.perfAutoReport = s.perfAutoReport;
     if (["none","mirror","random"].includes(s.ringLane)) settings.ringLane = s.ringLane;
     if (["none","hidden","sudden","dark"].includes(s.ringVis)) settings.ringVis = s.ringVis;
     if (typeof s.preview === "boolean") settings.preview = s.preview;
