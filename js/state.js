@@ -2,7 +2,8 @@
 /* ---------------- state ---------------- */
 let settings = { diff:"normal", speed:1.0, offsetMs:0, musicOffsetMs:0, volume:0.8,
                  keyVol:1.0, bgmVol:1.0, judgeScale:1.0, mask:1.0,
-                 fxStyle:-1, fxPower:1.0, fxSize:1.0, beamPower:1.0, /* fxStyle -1 = follow background */
+                 fxStyle:-1, fxPower:1.0, fxSize:1.0, beamPower:1.0,
+                 clickDurMs:340, clickOffX:0, clickOffY:0, lnSize:1.0, lnPower:1.0, lnFrameMs:45, lnOffX:0, lnOffY:0, /* fxStyle -1 = follow background */
                  death:false, autoPlay:false, showFps:true, titleEncoding:"auto",
                  bgSource:"auto", coverDim:0.25, /* auto=BGA>cover>original */
                  bgaFit:"contain", bgaScale:1.0, /* contain=完整顯示, cover=填滿裁切 */

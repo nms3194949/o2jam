@@ -338,7 +338,8 @@ function applySettingsToUI(){
     String(settings.beamPower > 1 ? 1 + (settings.beamPower - 1) * 0.45 : 1));
   $("fxPowerRange").value = Math.round(settings.fxPower * 100);
   $("fxPowerVal").textContent = Math.round(settings.fxPower * 100) + "%";
-  $("fxSizeRange").value = Math.round(settings.fxSize * 100);
+  $("fxSizeRange").value = Math.max(50, Math.min(150, Math.round(settings.fxSize * 100)));
+  if (typeof fxLab !== "undefined" && fxLab.on) syncFxLabUI();
   $("fxSizeVal").textContent = Math.round(settings.fxSize * 100) + "%";
   syncThumbGrids();
   document.querySelectorAll("#deathSeg button").forEach(el =>

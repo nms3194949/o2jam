@@ -739,3 +739,24 @@
 .lib-row .lib-meta{ font-size:11px; color:#a9cde2; white-space:nowrap; }
 .lib-row button{ background:#0d3a5a; color:#cfe9f8; border:1px solid rgba(150,220,250,.45); border-radius:7px; padding:4px 9px; font:700 12px 'Noto Sans TC',sans-serif; cursor:pointer; }
 .lib-row button:hover{ background:#13507a; }
+/* ---------- Visual Fidelity Lab ---------- */
+#fxLabPanel{
+  position:absolute; right:10px; top:150px; z-index:30; width:min(420px,calc(100vw - 20px));
+  max-height:calc(100% - 170px); overflow:auto; padding:10px 12px; border-radius:12px;
+  background:rgba(10,18,33,.94); border:1px solid #C9A227; color:#EDEFF5;
+  font:12px/1.4 'Noto Sans TC',sans-serif; box-shadow:0 10px 26px rgba(0,0,0,.5);
+}
+#fxLabPanel[hidden]{ display:none; }
+#fxLabPanel .lab-head{ display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; }
+#fxLabPanel .lab-head b{ color:#E9D18A; letter-spacing:.14em; }
+#fxLabPanel .lab-row{ display:flex; flex-wrap:wrap; gap:4px; margin:6px 0; }
+#fxLabPanel button{
+  background:#0C152A; color:#E9D18A; border:1px solid rgba(201,162,39,.6); border-radius:7px;
+  padding:4px 8px; font:800 12px 'Noto Sans TC',sans-serif; cursor:pointer;
+}
+#fxLabPanel button.on{ background:#C9A227; color:#0A1221; }
+#fxLabPanel .lab-tip{ margin:2px 0 6px; color:#AAB2BF; font-size:11px; }
+#fxLabPanel .lab-grid{ display:grid; grid-template-columns:1fr; gap:4px; }
+#fxLabPanel .lab-grid label{ display:grid; grid-template-columns:86px 1fr 56px; align-items:center; gap:6px; font-weight:700; }
+#fxLabPanel .lab-grid input{ accent-color:#C9A227; min-width:0; }
+#fxLabPanel .lab-grid b{ text-align:right; font-variant-numeric:tabular-nums; color:#E9D18A; }

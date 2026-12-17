@@ -318,6 +318,8 @@ $("adCsv").addEventListener("click", e => { e.currentTarget.blur(); audioDebugEx
 $("adBgm").addEventListener("click", e => { e.currentTarget.blur(); audioDebugRender("bgm"); });
 $("adKeys").addEventListener("click", e => { e.currentTarget.blur(); audioDebugRender("keys"); });
 $("adFull").addEventListener("click", e => { e.currentTarget.blur(); audioDebugRender("full"); });
+$("fxLabBtn").addEventListener("click", e => { e.currentTarget.blur(); fxLabOpen(); });
+initFxLab();
 $("perfHudOn").addEventListener("change", e => { settings.perfHud = e.target.checked; perfSetEnabled(settings.perfHud); });
 $("perfAutoOn").addEventListener("change", e => { settings.perfAutoReport = e.target.checked; });
 ["perfJsonBtn", "perfJsonBtn2"].forEach(id => $(id).addEventListener("click", e => { perfExportJson(); e.currentTarget.blur(); }));
@@ -488,7 +490,10 @@ function applySettingsObject(s){
     if (Number.isInteger(s.fxStyle) && s.fxStyle >= -1 && s.fxStyle < 12) settings.fxStyle = s.fxStyle;
     if (typeof s.fxPower === "number") settings.fxPower = Math.max(0, Math.min(1.5, s.fxPower));
     if (typeof s.beamPower === "number") settings.beamPower = Math.max(0, Math.min(1.5, s.beamPower));
-    if (typeof s.fxSize === "number") settings.fxSize = Math.max(0.5, Math.min(1.5, s.fxSize));
+    if (typeof s.fxSize === "number") settings.fxSize = Math.max(0.3, Math.min(2, s.fxSize));
+    const num = (k, lo, hi) => { if (typeof s[k] === "number" && isFinite(s[k])) settings[k] = Math.max(lo, Math.min(hi, s[k])); };
+    num("clickDurMs", 60, 1200); num("clickOffX", -40, 40); num("clickOffY", -40, 40);
+    num("lnSize", 0.3, 2); num("lnPower", 0, 1.5); num("lnFrameMs", 10, 200); num("lnOffX", -40, 40); num("lnOffY", -40, 40);
     if (typeof s.death === "boolean") settings.death = s.death;
     if (typeof s.autoPlay === "boolean") settings.autoPlay = s.autoPlay;
     if (typeof s.autoRecord === "boolean") settings.autoRecord = s.autoRecord;

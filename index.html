@@ -9,8 +9,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/main.css?v=20261218-10">
-<link rel="stylesheet" href="css/skin-sprites.css?v=20261218-10">
+<link rel="stylesheet" href="css/main.css?v=20261218-11">
+<link rel="stylesheet" href="css/skin-sprites.css?v=20261218-11">
 </head>
 </head>
 <body>
@@ -87,6 +87,41 @@
     <button id="exitBtn" type="button" aria-label="離開演奏回到選曲">EXIT</button>
     <button id="reopenBtn" type="button" aria-label="重新顯示開始畫面">▶ 開始畫面</button>
 
+    <div id="fxLabPanel" hidden>
+      <div class="lab-head"><b>VISUAL FIDELITY LAB</b><button type="button" data-lab="close" title="關閉">✕</button></div>
+      <div class="lab-row">
+        <button type="button" data-lab="k0">1</button><button type="button" data-lab="k1">2</button><button type="button" data-lab="k2">3</button>
+        <button type="button" data-lab="k3">4</button><button type="button" data-lab="k4">5</button><button type="button" data-lab="k5">6</button>
+        <button type="button" data-lab="k6">7</button><button type="button" data-lab="chord">和弦</button><button type="button" data-lab="all">全部</button>
+      </div>
+      <div class="lab-row">
+        <button type="button" data-lab="ln" id="labLn">長音符：關</button>
+        <button type="button" data-lab="loop" id="labLoop">🔁 循環</button>
+        <button type="button" data-lab="pause" id="labPause">⏸ 暫停</button>
+        <button type="button" data-lab="prev">◀ 1 格</button>
+        <button type="button" data-lab="next">1 格 ▶</button>
+        <button type="button" data-lab="overlay" id="labOverlay">輔助線：開</button>
+      </div>
+      <p class="lab-tip">也可以直接按遊戲鍵位測試；長音符模式下按住不放 = 長音光。</p>
+      <div class="lab-grid">
+        <label>命中特效大小<input type="range" id="labClickSize" min="30" max="200" step="1"><b id="labClickSizeVal"></b></label>
+        <label>命中特效亮度<input type="range" id="labClickPower" min="0" max="150" step="5"><b id="labClickPowerVal"></b></label>
+        <label>命中動畫時間<input type="range" id="labClickDur" min="60" max="1200" step="10"><b id="labClickDurVal"></b></label>
+        <label>命中中心 X<input type="range" id="labClickOffX" min="-40" max="40" step="1"><b id="labClickOffXVal"></b></label>
+        <label>命中中心 Y<input type="range" id="labClickOffY" min="-40" max="40" step="1"><b id="labClickOffYVal"></b></label>
+        <label>長音光大小<input type="range" id="labLnSize" min="30" max="200" step="1"><b id="labLnSizeVal"></b></label>
+        <label>長音光亮度<input type="range" id="labLnPower" min="0" max="150" step="5"><b id="labLnPowerVal"></b></label>
+        <label>長音光每格<input type="range" id="labLnFrame" min="10" max="200" step="1"><b id="labLnFrameVal"></b></label>
+        <label>長音光中心 Y<input type="range" id="labLnOffY" min="-40" max="40" step="1"><b id="labLnOffYVal"></b></label>
+        <label>按鍵光條強度<input type="range" id="labBeam" min="0" max="150" step="5"><b id="labBeamVal"></b></label>
+      </div>
+      <div class="lab-row">
+        <button type="button" data-lab="export">⬇ 匯出 JSON</button>
+        <button type="button" data-lab="import">⬆ 匯入 JSON</button>
+        <button type="button" data-lab="reset">↺ 預設值</button>
+        <input type="file" id="labImportFile" accept=".json,application/json" hidden>
+      </div>
+    </div>
     <div class="overlay" id="menuOverlay">
       <div class="card">
         <button class="overlay-close" type="button" data-close-overlay="menuOverlay" aria-label="關閉開始畫面（可按鍵試光柱，之後可重新打開）" title="關閉（Esc）">✕</button>
@@ -511,6 +546,10 @@
       <div class="lab"><span>特效大小（命中特效 / 長條光）</span><b id="fxSizeVal">100%</b></div>
       <input type="range" id="fxSizeRange" min="50" max="150" step="10" value="100" aria-label="特效大小百分比">
     </div>
+    <p class="hint">特效大小 100% = 原始素材大小（命中特效 80×80、長音光 64×64）乘上目前畫面的 skin 縮放比例。尺寸、亮度、動畫時間與中心偏移可在實驗室裡逐項微調；目前預設值是起始校準，尚未用原版錄影量測確認。</p>
+    <div class="btn-row" style="justify-content:flex-start;margin-top:6px">
+      <button class="regen-btn" id="fxLabBtn" type="button" style="width:auto;margin:0;padding:9px 16px">🔬 打擊區視覺校準實驗室</button>
+    </div>
     </section>
     <section class="ptab-page" data-ptab="misc" hidden>
     <h2>鍵位（點一下再按新鍵）</h2>
@@ -616,29 +655,30 @@
 </aside>
 </div>
 
-<script src="js/assets-bg.js?v=20261218-10"></script>
-<script src="js/core.js?v=20261218-10"></script>
-<script src="js/assets-skin.js?v=20261218-10"></script>
-<script src="js/state.js?v=20261218-10"></script> <script src="js/records.js?v=20261218-10"></script>
-<script src="js/audio.js?v=20261218-10"></script>
-<script src="js/encoding.js?v=20261218-10"></script>
-<script src="js/parsers/ojn.js?v=20261218-10"></script>
-<script src="js/parsers/bms.js?v=20261218-10"></script>
-<script src="js/gameplay.js?v=20261218-10"></script>
-<script src="js/render.js?v=20261218-10"></script>
-<script src="js/record.js?v=20261218-10"></script>
-<script src="js/loaders.js?v=20261218-10"></script>
-<script src="js/video.js?v=20261218-10"></script>
-<script src="js/parsers/pt.js?v=20261218-10"></script>
-<script src="js/songlist.js?v=20261218-10"></script> <script src="js/preview.js?v=20261218-10"></script>
-<script src="js/audio-cache.js?v=20261218-10"></script>
-<script src="js/perf.js?v=20261218-10"></script>
-<script src="js/library-store.js?v=20261218-10"></script>
-<script src="js/audio-debug.js?v=20261218-10"></script>
-<script src="js/format-loaders.js?v=20261218-10"></script>
-<script src="js/organize.js?v=20261218-10"></script>
-<script src="js/settings-ui.js?v=20261218-10"></script>
-<script src="js/input.js?v=20261218-10"></script>
-<script src="js/main.js?v=20261218-10"></script>
+<script src="js/assets-bg.js?v=20261218-11"></script>
+<script src="js/core.js?v=20261218-11"></script>
+<script src="js/assets-skin.js?v=20261218-11"></script>
+<script src="js/state.js?v=20261218-11"></script> <script src="js/records.js?v=20261218-11"></script>
+<script src="js/audio.js?v=20261218-11"></script>
+<script src="js/encoding.js?v=20261218-11"></script>
+<script src="js/parsers/ojn.js?v=20261218-11"></script>
+<script src="js/parsers/bms.js?v=20261218-11"></script>
+<script src="js/gameplay.js?v=20261218-11"></script>
+<script src="js/render.js?v=20261218-11"></script>
+<script src="js/hitfx.js?v=20261218-11"></script>
+<script src="js/record.js?v=20261218-11"></script>
+<script src="js/loaders.js?v=20261218-11"></script>
+<script src="js/video.js?v=20261218-11"></script>
+<script src="js/parsers/pt.js?v=20261218-11"></script>
+<script src="js/songlist.js?v=20261218-11"></script> <script src="js/preview.js?v=20261218-11"></script>
+<script src="js/audio-cache.js?v=20261218-11"></script>
+<script src="js/perf.js?v=20261218-11"></script>
+<script src="js/library-store.js?v=20261218-11"></script>
+<script src="js/audio-debug.js?v=20261218-11"></script>
+<script src="js/format-loaders.js?v=20261218-11"></script>
+<script src="js/organize.js?v=20261218-11"></script>
+<script src="js/settings-ui.js?v=20261218-11"></script>
+<script src="js/input.js?v=20261218-11"></script>
+<script src="js/main.js?v=20261218-11"></script>
 </body>
 </html>

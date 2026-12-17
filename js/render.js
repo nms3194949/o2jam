@@ -118,21 +118,8 @@ function draw(now){
     beamOn[i] = laneDown[i] || now < autoBeamUntil[i];
   if (settings.autoPlay && (state === "playing" || state === "paused"))
     for (const n of chart){ perfScan.draw++; if (n.state === "holding") beamOn[n.lane] = true; }
-  if (beamPower > 0 && imgReady(skin.main)){
-    for (let i = 0; i < 7; i++){
-      if (!beamOn[i]) continue;
-      const src = CA_SRC[LANE_TYPE[i]];
-      g.globalAlpha = Math.min(1, beamPower);
-      g.drawImage(skin.main, src.u, 1, src.w, src.h, laneLeft(i), 0, laneWidth(i), judgeY);
-      if (beamPower > 1){ /* additive second pass = brighter than original */
-        g.globalCompositeOperation = "lighter";
-        g.globalAlpha = (beamPower - 1) * 0.85;
-        g.drawImage(skin.main, src.u, 1, src.w, src.h, laneLeft(i), 0, laneWidth(i), judgeY);
-        g.globalCompositeOperation = "source-over";
-      }
-      g.globalAlpha = 1;
-    }
-  }
+  if (fxLab.on && state !== "playing" && state !== "paused")
+    for (let i = 0; i < 7; i++) if (fxLab.hold[i]) beamOn[i] = true;
 
   /* beat / measure lines (original track bar) */
   if (t > -1 && imgReady(skin.main) && !beatTest){
@@ -263,7 +250,7 @@ function draw(now){
         drawNote(n.lane, headY, n.state === "broken" ? 0.4 : 1);
       if (n.state === "holding") holdingLanes.push(n.lane);
     }
-  } else if (!beatTest){
+  } else if (!beatTest && !fxLab.on){
     const et = (now - idleT0) / 1000;
     for (let i = 0; i < 7; i++){
       const speed = 0.14 + (i % 3) * 0.045;
@@ -271,6 +258,10 @@ function draw(now){
       drawNote(i, yy, 0.55);
     }
   }
+
+  /* key beams: foreground layer above the red check zone, judgement line
+     and notes (below the keyboard, judgement sprites and hit FX) */
+  drawKeyBeam(beamOn, beamPower);
 
   /* combo + judgement sprites (hidden during 節拍測試: autoplay judges itself) */
   if (stats && (state === "playing" || state === "paused") && !beatTest){
@@ -332,17 +323,25 @@ function draw(now){
 
   /* keyboard panel (original art) + JAM + score */
   if (imgReady(skin.main)){
-    g.drawImage(skin.main, 208, 366, 204, 120, laneX, judgeY, laneAreaW, kbH);
+    /* The panel sprite is 204 px wide but its keys sit at the SAME x as the
+       198-px playfield lanes (keys at 5/34/55/84/115/144/165 vs lanes at
+       5/33/55/83/115/143/165): it is the playfield plus a 6 px right rim.
+       It used to be squeezed into laneAreaW (204 → 198) while the key-down
+       sprites used /198, so a pressed key jumped right by up to ~5 px.
+       Both now use the lane scale k; the rim overhangs by 6·k. Key-down
+       sprite positions (x, y=7) were verified by overlaying each sprite on
+       the panel art (exact fit at y = 7). */
+    const k = layout.scale, ky = kbH / 120;
+    g.drawImage(skin.main, 208, 366, 204, 120, laneX, judgeY, 204 * k, kbH);
     for (let i = 0; i < 7; i++){
       if (!beamOn[i]) continue;
       const s = KEYDOWN_SRC[i];
       g.drawImage(skin.main, s.u, s.v, s.w, s.h,
-                  laneX + s.x / 198 * laneAreaW, judgeY + 7 / 120 * kbH,
-                  s.w / 198 * laneAreaW, s.h / 120 * kbH);
+                  laneX + s.x * k, judgeY + 7 * ky, s.w * k, s.h * ky);
     }
     const jamFrac = Math.max(0, Math.min(1, stats ? stats.jam / 100 : 0));
-    drawJamBar(laneX + 6 / 204 * laneAreaW, judgeY + 56 / 120 * kbH,
-               191 / 204 * laneAreaW, 12 / 120 * kbH, jamFrac,
+    drawJamBar(laneX + 6 * k, judgeY + 56 * ky,
+               191 * k, 12 * ky, jamFrac,
                !!stats && now - stats.jamAt < 450, now);
     /* Traditional label (baked-in simplified text removed from the sprite).
        On phones the full-width dashboard strip covers this score row, so
@@ -351,7 +350,7 @@ function draw(now){
       g.fillStyle = "#bdeaff";
       g.font = "900 " + Math.max(10, kbH * 0.10) + "px 'Noto Sans TC', sans-serif";
       g.textAlign = "left"; g.textBaseline = "middle";
-      g.fillText("總分", laneX + 16 / 204 * laneAreaW, judgeY + 97 / 120 * kbH);
+      g.fillText("總分", laneX + 16 * layout.scale, judgeY + 97 / 120 * kbH);
       drawScoreDigits(stats ? stats.score : 0, laneX + laneAreaW / 2,
                       judgeY + 97 / 120 * kbH, kbH * 0.20);
     }
@@ -364,7 +363,7 @@ function draw(now){
       /* centre each label on its own key sprite (same 198-unit space the
          key-down sprites are drawn in), in the lower part of the key */
       const s = KEYDOWN_SRC[i];
-      const kx = laneX + (s.x + s.w / 2) / 198 * laneAreaW;
+      const kx = laneX + (s.x + s.w / 2) * layout.scale;
       const ky = judgeY + (7 + s.h * 0.72) / 120 * kbH;
       const label = keyLabel(settings.keys[i]);
       const maxW = s.w / 198 * laneAreaW * 0.92;
@@ -516,42 +515,8 @@ function draw(now){
      the judgement line (judgeY), blooming at the note's hit point.
      Drawing these before the keyboard panel left only the top sliver
      visible above the keys. */
-  if (fxPower > 0 && imgReady(skin.longflare) && holdingLanes.length){
-    const frame = Math.floor(now / 45) % 14;
-    g.globalCompositeOperation = "lighter";
-    for (const lane of holdingLanes){
-      const s = laneWidth(lane) * 1.55 * fxSize;
-      g.globalAlpha = Math.min(1, fxPower);
-      g.drawImage(skin.longflare, frame * 64, 0, 64, 64,
-                  laneCenter(lane) - s / 2, judgeY - s / 2, s, s);
-      if (fxPower > 1){
-        g.globalAlpha = (fxPower - 1) * 0.85;
-        g.drawImage(skin.longflare, frame * 64, 0, 64, 64,
-                    laneCenter(lane) - s / 2, judgeY - s / 2, s, s);
-      }
-    }
-    g.globalAlpha = 1;
-    g.globalCompositeOperation = "source-over";
-  }
-  if (fxPower > 0 && imgReady(skin.click)){
-    flares = flares.filter(f => now - f.at < 340);
-    g.globalCompositeOperation = "lighter";
-    for (const f of flares){
-      const total = CLICK_FRAMES[fxStyle];
-      const frame = Math.min(total - 1, Math.floor((now - f.at) / 340 * total));
-      const s = laneWidth(f.lane) * 2.15 * fxSize;
-      g.globalAlpha = Math.min(1, 0.85 * fxPower);
-      g.drawImage(skin.click, frame * 80, fxStyle * 80, 80, 80,
-                  laneCenter(f.lane) - s / 2, judgeY - s / 2, s, s);
-      if (fxPower > 1){ /* second additive pass = brighter than original */
-        g.globalAlpha = (fxPower - 1) * 0.85;
-        g.drawImage(skin.click, frame * 80, fxStyle * 80, 80, 80,
-                    laneCenter(f.lane) - s / 2, judgeY - s / 2, s, s);
-      }
-      g.globalAlpha = 1;
-    }
-    g.globalCompositeOperation = "source-over";
-  }
+  drawHitFx(holdingLanes, fxStyle);
+  if (fxLab.on && fxLab.overlay && state !== "playing") drawFxLabOverlay(fxStyle);
 
   /* countdown */
   if (state === "playing" && t < 0){
