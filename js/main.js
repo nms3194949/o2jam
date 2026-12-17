@@ -497,6 +497,7 @@ function applySettingsObject(s){
     if (typeof s.errorBar === "boolean") settings.errorBar = s.errorBar;
     if ([256,512,1024,2048].includes(s.audioCacheMB)) settings.audioCacheMB = s.audioCacheMB;
     if (typeof s.perfHud === "boolean") settings.perfHud = s.perfHud;
+    if (typeof s.libAutoLoad === "boolean") settings.libAutoLoad = s.libAutoLoad;
     if (typeof s.perfAutoReport === "boolean") settings.perfAutoReport = s.perfAutoReport;
     if (["none","mirror","random"].includes(s.ringLane)) settings.ringLane = s.ringLane;
     if (["none","hidden","sudden","dark"].includes(s.ringVis)) settings.ringVis = s.ringVis;
@@ -734,3 +735,6 @@ document.querySelector(".ptabs").addEventListener("click", e => {
 });
 /* restore the last tab */
 try { showPanelTab(localStorage.getItem(PTAB_KEY) || "songs"); } catch (e) { showPanelTab("songs"); }
+
+/* remembered folders: list them and auto-load what the browser still allows */
+setTimeout(() => { libStartup().catch(e => console.warn("library", e)); }, 300);

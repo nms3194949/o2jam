@@ -302,6 +302,7 @@ function applySettingsToUI(){
   $("errorBarOn").checked = settings.errorBar !== false;
   $("audioCacheSelect").value = String(settings.audioCacheMB || 512);
   $("perfHudOn").checked = !!settings.perfHud;
+  $("libAutoOn").checked = settings.libAutoLoad !== false;
   $("perfAutoOn").checked = !!settings.perfAutoReport;
   if (typeof perfSetEnabled === "function" && perf.on !== !!settings.perfHud) perfSetEnabled(settings.perfHud);
   if (typeof updateAudioCacheUI === "function") updateAudioCacheUI();

@@ -692,3 +692,13 @@
 }
 #perfHud canvas{ width:300px; height:70px; display:block; border-radius:6px; }
 #perfHud pre{ margin:6px 0 0; white-space:pre-wrap; color:#EDEFF5; font:inherit; }
+.lib-box{ margin-top:12px; padding:10px 12px; border-radius:12px; background:rgba(0,20,40,.35); border:1px solid rgba(150,220,250,.35); text-align:left; }
+.lib-head{ display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; }
+.lib-head b{ color:#dff4ff; font-size:13px; }
+.lib-head .upload-btn{ padding:7px 12px; font-size:13px; }
+.lib-head .upload-btn:disabled{ opacity:.45; cursor:not-allowed; }
+.lib-row{ display:flex; align-items:center; gap:8px; margin-top:6px; padding:6px 8px; border-radius:8px; background:rgba(255,255,255,.06); }
+.lib-row .lib-name{ font-weight:800; color:#fff; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1 1 auto; min-width:0; }
+.lib-row .lib-meta{ font-size:11px; color:#a9cde2; white-space:nowrap; }
+.lib-row button{ background:#0d3a5a; color:#cfe9f8; border:1px solid rgba(150,220,250,.45); border-radius:7px; padding:4px 9px; font:700 12px 'Noto Sans TC',sans-serif; cursor:pointer; }
+.lib-row button:hover{ background:#13507a; }
