@@ -9,8 +9,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/main.css?v=20261218-4">
-<link rel="stylesheet" href="css/skin-sprites.css?v=20261218-4">
+<link rel="stylesheet" href="css/main.css?v=20261218-5">
+<link rel="stylesheet" href="css/skin-sprites.css?v=20261218-5">
 </head>
 </head>
 <body>
@@ -138,6 +138,7 @@
         <div class="result-err" id="resultErr" hidden>
           <canvas id="errHist" width="480" height="92"></canvas>
           <p id="errText"></p>
+          <button class="regen-btn" id="resultBeatApply" type="button" hidden style="width:auto;margin:6px 0 0;padding:8px 14px">✓ 套用建議值</button>
         </div>
         <div class="result-grid">
           <div class="cell"><span>準確率</span><b id="rAcc">0%</b></div>
@@ -378,6 +379,12 @@
       <p class="hint">音樂聽起來比音符慢、拍點晚到就往正調；音樂太早往負調。與下方判定偏移分開，互不影響。藍牙喇叭／耳機通常要 +100～+250 ms，建議用下方自動校正。<span id="latencyInfo"></span></p>
       <div class="btn-row" style="justify-content:flex-start;margin-top:6px">
         <button class="regen-btn" id="calibBtn" type="button" style="width:auto;margin:0;padding:9px 16px">🎧 自動校正音樂偏移</button>
+        <button class="regen-btn" id="beatTestBtn" type="button" style="width:auto;margin:0;padding:9px 16px">🥁 用選中的歌測節拍</button>
+      </div>
+      <p class="hint">節拍測試：播放歌單選中的歌（完整音樂、隱藏音符），你只要跟著節奏每一拍敲任一個鍵，敲 20 下以上最準。程式用這首歌自己的拍點（含變速）計算你敲早或敲晚多少，直接算出建議的音樂偏移。</p>
+      <p class="hint" id="beatTestInfo" style="color:#E9D18A"></p>
+      <div class="btn-row" style="justify-content:flex-start;margin-top:4px">
+        <button class="regen-btn" id="beatTestApply" type="button" hidden style="width:auto;margin:0;padding:9px 16px">✓ 套用建議值</button>
       </div>
     </div>
     <div class="slider-row">
@@ -587,28 +594,28 @@
 </aside>
 </div>
 
-<script src="js/assets-bg.js?v=20261218-4"></script>
-<script src="js/core.js?v=20261218-4"></script>
-<script src="js/assets-skin.js?v=20261218-4"></script>
-<script src="js/state.js?v=20261218-4"></script> <script src="js/records.js?v=20261218-4"></script>
-<script src="js/audio.js?v=20261218-4"></script>
-<script src="js/encoding.js?v=20261218-4"></script>
-<script src="js/parsers/ojn.js?v=20261218-4"></script>
-<script src="js/parsers/bms.js?v=20261218-4"></script>
-<script src="js/gameplay.js?v=20261218-4"></script>
-<script src="js/render.js?v=20261218-4"></script>
-<script src="js/record.js?v=20261218-4"></script>
-<script src="js/loaders.js?v=20261218-4"></script>
-<script src="js/video.js?v=20261218-4"></script>
-<script src="js/parsers/pt.js?v=20261218-4"></script>
-<script src="js/songlist.js?v=20261218-4"></script> <script src="js/preview.js?v=20261218-4"></script>
-<script src="js/audio-cache.js?v=20261218-4"></script>
-<script src="js/perf.js?v=20261218-4"></script>
-<script src="js/library-store.js?v=20261218-4"></script>
-<script src="js/format-loaders.js?v=20261218-4"></script>
-<script src="js/organize.js?v=20261218-4"></script>
-<script src="js/settings-ui.js?v=20261218-4"></script>
-<script src="js/input.js?v=20261218-4"></script>
-<script src="js/main.js?v=20261218-4"></script>
+<script src="js/assets-bg.js?v=20261218-5"></script>
+<script src="js/core.js?v=20261218-5"></script>
+<script src="js/assets-skin.js?v=20261218-5"></script>
+<script src="js/state.js?v=20261218-5"></script> <script src="js/records.js?v=20261218-5"></script>
+<script src="js/audio.js?v=20261218-5"></script>
+<script src="js/encoding.js?v=20261218-5"></script>
+<script src="js/parsers/ojn.js?v=20261218-5"></script>
+<script src="js/parsers/bms.js?v=20261218-5"></script>
+<script src="js/gameplay.js?v=20261218-5"></script>
+<script src="js/render.js?v=20261218-5"></script>
+<script src="js/record.js?v=20261218-5"></script>
+<script src="js/loaders.js?v=20261218-5"></script>
+<script src="js/video.js?v=20261218-5"></script>
+<script src="js/parsers/pt.js?v=20261218-5"></script>
+<script src="js/songlist.js?v=20261218-5"></script> <script src="js/preview.js?v=20261218-5"></script>
+<script src="js/audio-cache.js?v=20261218-5"></script>
+<script src="js/perf.js?v=20261218-5"></script>
+<script src="js/library-store.js?v=20261218-5"></script>
+<script src="js/format-loaders.js?v=20261218-5"></script>
+<script src="js/organize.js?v=20261218-5"></script>
+<script src="js/settings-ui.js?v=20261218-5"></script>
+<script src="js/input.js?v=20261218-5"></script>
+<script src="js/main.js?v=20261218-5"></script>
 </body>
 </html>

@@ -660,6 +660,9 @@ function finishCalibration(){
   $("calibApplyBtn").hidden = false;
 }
 $("calibBtn").addEventListener("click", e => { openCalibration(); e.currentTarget.blur(); });
+$("beatTestBtn").addEventListener("click", e => { e.currentTarget.blur(); closeMenus && closeMenus(); startBeatTest(); });
+$("beatTestApply").addEventListener("click", e => { e.currentTarget.blur(); applyBeatTest(); });
+$("resultBeatApply").addEventListener("click", e => { e.currentTarget.blur(); applyBeatTest(); e.currentTarget.hidden = true; });
 $("calibStartBtn").addEventListener("click", e => { e.currentTarget.blur(); startCalibration(); });
 $("calibRetryBtn").addEventListener("click", e => { e.currentTarget.blur(); openCalibration(); });
 $("calibApplyBtn").addEventListener("click", e => {

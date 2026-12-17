@@ -83,6 +83,68 @@ function setBgSource(mode){
                              original:"原版背景" }[settings.bgSource]);
 }
 let runKeyTiming = "press";
+/* ---- 節拍測試: play the selected song (autoplay = full music), hide the
+   notes, and tap ANY lane key on every beat you hear. Each tap is compared
+   with the nearest beat of the chart's own beat grid (follows BPM
+   changes). The median error is exactly how much the music offset should
+   move: tapping +x ms late means the music reaches you x ms late. */
+let beatTest = null, pendingBeatTest = false, lastBeatTest = null;
+function startBeatTest(){
+  if (!selEntry() || !selChart()){ showToast("請先在歌單選一首歌"); return; }
+  pendingBeatTest = true;
+  startGame();
+}
+function beatTestTap(ts){
+  const t = eventJudgeTime(ts) - settings.offsetMs / 1000;   /* music clock, judge offset excluded */
+  const beats = beatTest.beats;
+  if (!beats.length || t < beats[0] - 0.5) return;
+  let lo = 0, hi = beats.length - 1;
+  while (lo < hi){ const mid = (lo + hi) >> 1; if (beats[mid] < t) lo = mid + 1; else hi = mid; }
+  let i = lo; if (i > 0 && Math.abs(beats[i - 1] - t) < Math.abs(beats[i] - t)) i--;
+  const prevGap = i > 0 ? beats[i] - beats[i - 1] : 0.5, nextGap = i + 1 < beats.length ? beats[i + 1] - beats[i] : 0.5;
+  const err = t - beats[i];
+  if (Math.abs(err) > Math.min(prevGap, nextGap) * 0.45) return;     /* not near any beat */
+  beatTest.taps.push(err);
+  beatTest.lastAt = performance.now(); beatTest.last = err;
+}
+function beatTestStats(bt){
+  const taps = bt.taps.slice(4);                 /* first taps: still finding the beat */
+  if (taps.length < 6) return { n: bt.taps.length, ok: false };
+  const s = taps.slice().sort((a, b) => a - b);
+  const med = s[s.length >> 1];
+  const mad = s.map(v => Math.abs(v - med)).sort((a, b) => a - b)[s.length >> 1];
+  const kept = s.filter(v => Math.abs(v - med) <= Math.max(0.03, mad * 3));
+  const mean = kept.reduce((a, b) => a + b, 0) / kept.length;
+  const sd = Math.sqrt(kept.reduce((a, b) => a + (b - mean) ** 2, 0) / kept.length);
+  const suggest = Math.max(-500, Math.min(500, Math.round((settings.musicOffsetMs + mean * 1000) / 5) * 5));
+  return { n: bt.taps.length, ok: true, meanMs: Math.round(mean * 1000), sdMs: Math.round(sd * 1000), suggest, used: kept.length };
+}
+function endBeatTest(){
+  if (!beatTest) return;
+  settings.autoPlay = beatTest.prevAuto;
+  if (typeof applySettingsToUI === "function") applySettingsToUI();
+  lastBeatTest = beatTestStats(beatTest);
+  beatTest = null;
+  renderBeatTestInfo();
+}
+function renderBeatTestInfo(){
+  const el = $("beatTestInfo"), btn = $("beatTestApply"), rb = $("resultBeatApply");
+  const r = lastBeatTest;
+  if (!r){ el.textContent = ""; btn.hidden = true; return; }
+  if (!r.ok){ el.textContent = "上次測試只敲了 " + r.n + " 下，不夠判斷（至少 10 下）。"; btn.hidden = true; if (rb) rb.hidden = true; return; }
+  const dir = Math.abs(r.meanMs) < 10 ? "已經很準" : r.meanMs > 0 ? "你敲得比拍點晚 → 音樂晚到" : "你敲得比拍點早 → 音樂早到";
+  el.textContent = "上次節拍測試：" + r.used + " 下有效，平均 " + (r.meanMs > 0 ? "+" : "") + r.meanMs + " ms（" + dir +
+    "），穩定度 ±" + r.sdMs + " ms。建議音樂偏移 " + (r.suggest > 0 ? "+" : "") + r.suggest + " ms（目前 " + settings.musicOffsetMs + " ms）。";
+  btn.hidden = false; btn.textContent = "✓ 套用建議值 " + (r.suggest > 0 ? "+" : "") + r.suggest + " ms";
+}
+function applyBeatTest(){
+  if (!lastBeatTest || !lastBeatTest.ok) return;
+  settings.musicOffsetMs = lastBeatTest.suggest;
+  applySettingsToUI();
+  showToast("音樂偏移已設為 " + (lastBeatTest.suggest > 0 ? "+" : "") + lastBeatTest.suggest + " ms");
+  lastBeatTest = { ...lastBeatTest, applied: true };
+  renderBeatTestInfo();
+}
 /* ---- presses outside the BAD window (too early / too late) ---- */
 const OUT_RANGE = 0.6;                      /* seconds: farther than this is just a stray press */
 const laneMissedAt = new Array(7).fill(-1e9);
@@ -238,6 +300,13 @@ async function startGame(){
   JW = judgeWindowsFor(entry, ch);
   buildScrollMap(ch);
   for (const n of chart){ n.sp = scrollOf(n.time); n.sq = n.dur ? scrollOf(n.time + n.dur) : n.sp; }
+  if (beatTest) endBeatTest();
+  if (pendingBeatTest){
+    pendingBeatTest = false;
+    beatTest = { taps: [], beats: (ch.beatTimes || []).map(b => b.time).sort((a, b) => a - b),
+                 prevAuto: settings.autoPlay, lastAt: -1e9, last: 0 };
+    settings.autoPlay = true;            /* full music: every keysound plays itself */
+  }
   stats = freshStats();
   laneMissedAt.fill(-1e9); outFx = null;
   stats.usedAuto = !!settings.autoPlay;
@@ -318,6 +387,7 @@ function resumeGame(){
 }
 function quitToMenu(){
   playSession++;
+  if (beatTest){ endBeatTest(); if (lastBeatTest && lastBeatTest.ok) showToast("節拍測試結果在「同步・音效」分頁"); }
   if (settings.autoRecord && recState) stopRecording();
   stopBga();
   stopAllSources();
@@ -334,6 +404,8 @@ function finishGame(failed){
   if (state === "finished") return;
   state = "finished";
   playSession++;
+  const wasBeatTest = !!beatTest;
+  if (beatTest) endBeatTest();
   stats.failed = !!failed;
   pauseBga();
   stopAllSources();
@@ -368,6 +440,13 @@ function finishGame(failed){
     }
   } else if (settings.autoPlay || stats.usedAuto) recEl.textContent = "使用過自動演奏，不列入紀錄";
   renderErrorSummary(stats.errs || [], stats.outErrs || []);
+  const rb = $("resultBeatApply");
+  if (wasBeatTest && lastBeatTest){
+    $("resultErr").hidden = false;
+    $("errText").textContent = $("beatTestInfo").textContent;
+    rb.hidden = !lastBeatTest.ok; rb.textContent = $("beatTestApply").textContent;
+    $("resultRecord").textContent = "節拍測試（不列入紀錄）";
+  } else rb.hidden = true;
   if (typeof perfRunFinished === "function") perfRunFinished();
   $("rAcc").textContent = acc.toFixed(1) + "%";
   $("rCombo").textContent = stats.maxCombo;
@@ -492,6 +571,7 @@ function eventJudgeTime(ts){
 function pressLane(lane, ts){
   laneDown[lane] = true;
   if (state !== "playing") return;
+  if (beatTest){ beatTestTap(ts); return; }
   /* autoplay already plays and judges every note: a manual press would
      sound the same keysound a second time (heard as an echo) */
   if (settings.autoPlay) return;

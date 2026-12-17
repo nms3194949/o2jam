@@ -135,7 +135,7 @@ function draw(now){
   }
 
   /* beat / measure lines (original track bar) */
-  if (t > -1 && imgReady(skin.main)){
+  if (t > -1 && imgReady(skin.main) && !beatTest){
     const beats = chartData && chartData.beatTimes && chartData.beatTimes.length
       ? chartData.beatTimes : null;
     const drawLine = (bt, accent) => {
@@ -216,7 +216,7 @@ function draw(now){
     g.globalAlpha = 1;
   };
   const holdingLanes = [];
-  if (state === "playing" || state === "paused"){
+  if ((state === "playing" || state === "paused") && !beatTest){
     for (const n of chart){
       perfScan.draw++;
       if (n.state === "done") continue;
@@ -263,7 +263,7 @@ function draw(now){
         drawNote(n.lane, headY, n.state === "broken" ? 0.4 : 1);
       if (n.state === "holding") holdingLanes.push(n.lane);
     }
-  } else {
+  } else if (!beatTest){
     const et = (now - idleT0) / 1000;
     for (let i = 0; i < 7; i++){
       const speed = 0.14 + (i % 3) * 0.045;
@@ -272,8 +272,8 @@ function draw(now){
     }
   }
 
-  /* combo + judgement sprites */
-  if (stats && (state === "playing" || state === "paused")){
+  /* combo + judgement sprites (hidden during 節拍測試: autoplay judges itself) */
+  if (stats && (state === "playing" || state === "paused") && !beatTest){
     const cx = laneX + laneAreaW / 2;
     if (stats.combo >= 2 && imgReady(skin.combo)){
       /* original: digits only, height ~24% of lane width, centred mid-panel */
@@ -567,6 +567,7 @@ function draw(now){
     const pct = Math.round(Math.max(0, Math.min(100, t / duration * 100)) * 10) / 10;
     if (pct !== lastProgressPct){ lastProgressPct = pct; $("progress").style.width = pct + "%"; }
   }
+  if (beatTest && (state === "playing" || state === "paused")) drawBeatTestHud(now);
   drawRecOverlay(now);
 }
 let lastProgressPct = -1;
@@ -766,6 +767,36 @@ function drawPills(lifeX, lifeW, topH, st, now){
       g.globalCompositeOperation = "source-over";
     }
   }
+}
+/* ---- 節拍測試 HUD over the (empty) lanes ---- */
+function drawBeatTestHud(now){
+  const { laneX, laneAreaW, judgeY } = layout;
+  const cx = laneX + laneAreaW / 2;
+  const r = beatTestStats(beatTest);
+  g.save();
+  g.textAlign = "center"; g.textBaseline = "middle";
+  const fs = Math.max(12, laneAreaW * 0.045);
+  g.fillStyle = "rgba(5,20,40,.78)";
+  g.fillRect(laneX + 8, judgeY * 0.16, laneAreaW - 16, fs * 6.2);
+  g.fillStyle = "#E9D18A"; g.font = "900 " + (fs * 1.15).toFixed(1) + "px 'Noto Sans TC', sans-serif";
+  g.fillText("節拍測試：跟著音樂，每一拍敲一下任一鍵", cx, judgeY * 0.16 + fs * 1.1);
+  g.fillStyle = "#EDEFF5"; g.font = "800 " + fs.toFixed(1) + "px 'Noto Sans TC', sans-serif";
+  g.fillText("已敲 " + r.n + " 下" + (r.ok ? "　平均 " + (r.meanMs > 0 ? "+" : "") + r.meanMs + " ms　±" + r.sdMs + " ms" : "（敲滿 10 下開始計算）"),
+             cx, judgeY * 0.16 + fs * 2.7);
+  if (r.ok) g.fillText("建議音樂偏移 " + (r.suggest > 0 ? "+" : "") + r.suggest + " ms（目前 " + settings.musicOffsetMs + "）",
+                       cx, judgeY * 0.16 + fs * 4.2);
+  g.fillStyle = "#AAB2BF"; g.font = "700 " + (fs * 0.85).toFixed(1) + "px 'Noto Sans TC', sans-serif";
+  g.fillText("Esc 結束測試，結果會保留在設定裡", cx, judgeY * 0.16 + fs * 5.4);
+  /* last tap */
+  const age = now - beatTest.lastAt;
+  if (age < 600){
+    const ms = Math.round(beatTest.last * 1000);
+    g.globalAlpha = 1 - age / 600;
+    g.font = "italic 900 " + (fs * 1.6).toFixed(1) + "px 'Noto Sans TC', sans-serif";
+    g.fillStyle = Math.abs(ms) < 25 ? "#5ee7f5" : ms > 0 ? "#ff9d4d" : "#5fc8ff";
+    g.fillText((ms > 0 ? "+" : "") + ms + " ms", cx, judgeY * 0.62);
+  }
+  g.restore();
 }
 /* ---- press outside the judgement window: "太早 -230ms" / "太晚 +210ms" ---- */
 function drawOutOfWindow(cx, cy, laneAreaW, fx, age){
