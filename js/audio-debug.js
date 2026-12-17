@@ -56,20 +56,20 @@ function audioDebugExport(kind){
 }
 
 /* ---------- offline render ---------- */
+/* 32-bit float WAV: the raw mix routinely exceeds 0 dBFS (WilliamTell HX
+   peaks at +11 dB), so a 16-bit export would clip it and change the
+   waveform being compared. Float keeps every sample exactly. */
 function wavBlob(buf){
-  const nCh = buf.numberOfChannels, len = buf.length, sr = buf.sampleRate;
-  const out = new DataView(new ArrayBuffer(44 + len * nCh * 2));
+  const nCh = buf.numberOfChannels, len = buf.length, sr = buf.sampleRate, bps = 4;
+  const out = new DataView(new ArrayBuffer(44 + len * nCh * bps));
   const w = (o, s) => { for (let i = 0; i < s.length; i++) out.setUint8(o + i, s.charCodeAt(i)); };
-  w(0, "RIFF"); out.setUint32(4, 36 + len * nCh * 2, true); w(8, "WAVE"); w(12, "fmt ");
-  out.setUint32(16, 16, true); out.setUint16(20, 1, true); out.setUint16(22, nCh, true);
-  out.setUint32(24, sr, true); out.setUint32(28, sr * nCh * 2, true); out.setUint16(32, nCh * 2, true);
-  out.setUint16(34, 16, true); w(36, "data"); out.setUint32(40, len * nCh * 2, true);
+  w(0, "RIFF"); out.setUint32(4, 36 + len * nCh * bps, true); w(8, "WAVE"); w(12, "fmt ");
+  out.setUint32(16, 16, true); out.setUint16(20, 3, true); out.setUint16(22, nCh, true);
+  out.setUint32(24, sr, true); out.setUint32(28, sr * nCh * bps, true); out.setUint16(32, nCh * bps, true);
+  out.setUint16(34, 32, true); w(36, "data"); out.setUint32(40, len * nCh * bps, true);
   const chans = []; for (let c = 0; c < nCh; c++) chans.push(buf.getChannelData(c));
   let o = 44;
-  for (let i = 0; i < len; i++) for (let c = 0; c < nCh; c++){
-    const v = Math.max(-1, Math.min(1, chans[c][i]));
-    out.setInt16(o, v < 0 ? v * 0x8000 : v * 0x7FFF, true); o += 2;
-  }
+  for (let i = 0; i < len; i++) for (let c = 0; c < nCh; c++){ out.setFloat32(o, chans[c][i], true); o += 4; }
   return new Blob([out], { type: "audio/wav" });
 }
 function mixStats(buf){
@@ -126,8 +126,8 @@ async function audioDebugRender(mode){
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 5000);
     $("audioDebugInfo").textContent = "已渲染「" + r.title + " " + r.label + "」" + names[mode] + "：" + r.stats.played + "/" + r.stats.events +
-      " 個事件，找不到音源 " + r.stats.missing + " 個，峰值 " + r.stats.peakDb + " dBFS，RMS " + r.stats.rmsDb + " dBFS，削波 " + r.stats.clippedSamples +
-      " 個取樣（WAV 開頭含 0.5 秒前導）。";
+      " 個事件，找不到音源 " + r.stats.missing + " 個，峰值 " + r.stats.peakDb + " dBFS，RMS " + r.stats.rmsDb + " dBFS，超過 0 dBFS 的取樣 " + r.stats.clippedSamples +
+      " 個（32-bit 浮點 WAV 照存、不削波，開頭含 0.5 秒前導）。";
   }catch(e){
     showToast("離線渲染失敗：" + (e && e.message || e));
   }
