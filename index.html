@@ -9,8 +9,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/main.css?v=20261217-10">
-<link rel="stylesheet" href="css/skin-sprites.css?v=20261217-10">
+<link rel="stylesheet" href="css/main.css?v=20261217-11">
+<link rel="stylesheet" href="css/skin-sprites.css?v=20261217-11">
 </head>
 </head>
 <body>
@@ -331,6 +331,12 @@
       <input type="range" id="offsetRange" min="-200" max="200" step="5" value="0" aria-label="判定偏移毫秒">
       <p class="hint">覺得判定總是偏早（明明按準卻像提早）就往正的方向調；偏晚往負的方向調。</p>
     </div>
+    <label style="margin-top:12px">按鍵音時機</label>
+    <div class="seg two" id="keyTimingSeg" role="group" aria-label="按鍵音時機">
+      <button data-kt="press" class="selected">按下時（原版）</button>
+      <button data-kt="chart">對齊譜面</button>
+    </div>
+    <p class="hint">對齊譜面：按鍵音跟音樂一起排程，不管你早按晚按都準確落在拍點上，藍牙喇叭／耳機特別推薦。MISS 的音符會把聲音切掉，空按不會出聲。</p>
     <label style="margin-top:12px">判定範圍</label>
     <div class="seg two" id="judgeModeSeg" role="group" aria-label="判定範圍">
       <button data-jm="bpm" class="selected">依 BPM（原版）</button>
@@ -473,25 +479,25 @@
   </aside>
 </div>
 
-<script src="js/assets-bg.js?v=20261217-10"></script>
-<script src="js/core.js?v=20261217-10"></script>
-<script src="js/assets-skin.js?v=20261217-10"></script>
-<script src="js/state.js?v=20261217-10"></script> <script src="js/records.js?v=20261217-10"></script>
-<script src="js/audio.js?v=20261217-10"></script>
-<script src="js/encoding.js?v=20261217-10"></script>
-<script src="js/parsers/ojn.js?v=20261217-10"></script>
-<script src="js/parsers/bms.js?v=20261217-10"></script>
-<script src="js/gameplay.js?v=20261217-10"></script>
-<script src="js/render.js?v=20261217-10"></script>
-<script src="js/record.js?v=20261217-10"></script>
-<script src="js/loaders.js?v=20261217-10"></script>
-<script src="js/video.js?v=20261217-10"></script>
-<script src="js/parsers/pt.js?v=20261217-10"></script>
-<script src="js/songlist.js?v=20261217-10"></script> <script src="js/preview.js?v=20261217-10"></script>
-<script src="js/format-loaders.js?v=20261217-10"></script>
-<script src="js/organize.js?v=20261217-10"></script>
-<script src="js/settings-ui.js?v=20261217-10"></script>
-<script src="js/input.js?v=20261217-10"></script>
-<script src="js/main.js?v=20261217-10"></script>
+<script src="js/assets-bg.js?v=20261217-11"></script>
+<script src="js/core.js?v=20261217-11"></script>
+<script src="js/assets-skin.js?v=20261217-11"></script>
+<script src="js/state.js?v=20261217-11"></script> <script src="js/records.js?v=20261217-11"></script>
+<script src="js/audio.js?v=20261217-11"></script>
+<script src="js/encoding.js?v=20261217-11"></script>
+<script src="js/parsers/ojn.js?v=20261217-11"></script>
+<script src="js/parsers/bms.js?v=20261217-11"></script>
+<script src="js/gameplay.js?v=20261217-11"></script>
+<script src="js/render.js?v=20261217-11"></script>
+<script src="js/record.js?v=20261217-11"></script>
+<script src="js/loaders.js?v=20261217-11"></script>
+<script src="js/video.js?v=20261217-11"></script>
+<script src="js/parsers/pt.js?v=20261217-11"></script>
+<script src="js/songlist.js?v=20261217-11"></script> <script src="js/preview.js?v=20261217-11"></script>
+<script src="js/format-loaders.js?v=20261217-11"></script>
+<script src="js/organize.js?v=20261217-11"></script>
+<script src="js/settings-ui.js?v=20261217-11"></script>
+<script src="js/input.js?v=20261217-11"></script>
+<script src="js/main.js?v=20261217-11"></script>
 </body>
 </html>

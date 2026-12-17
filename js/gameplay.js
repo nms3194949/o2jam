@@ -428,7 +428,8 @@ function pressLane(lane, ts){
   }
   if (!best || bestAbs > JW.BAD){
     /* O2Jam behaviour: an empty press still sounds the lane's next keysound (no judgement) */
-    if (nextInLane && nextInLane.sampleId != null && hasKeysounds(activeEntry()))
+    if (settings.keyTiming !== "chart" &&
+        nextInLane && nextInLane.sampleId != null && hasKeysounds(activeEntry()))
       playSample(nextInLane.sampleId, actx.currentTime, nextInLane.vol, nextInLane.pan, true);
     return;
   }
@@ -460,12 +461,12 @@ function updateNotes(){
        like BGM events, so they are heard in sync with the music despite
        output latency; triggering them at judgement time would make them
        one latency late. (Manual presses can't be pre-scheduled.) */
-    if (settings.autoPlay && n.state === "pending" && !n.keyScheduled &&
+    if ((settings.autoPlay || settings.keyTiming === "chart") && n.state === "pending" && !n.keyScheduled &&
         rawT >= n.time - 0.25 &&
         (hasKeysounds(activeEntry())) && n.sampleId != null){
       n.keyScheduled = true;
-      playSample(n.sampleId, Math.max(startAt + n.time, actx.currentTime),
-                 n.vol, n.pan, true);
+      n.keyHandle = playSample(n.sampleId, Math.max(startAt + n.time, actx.currentTime),
+                               n.vol, n.pan, true) || null;
     }
     if (settings.autoPlay && n.state === "pending" && t >= n.time){
       if (!n.keyScheduled && (hasKeysounds(activeEntry())) && n.sampleId != null)
@@ -476,6 +477,9 @@ function updateNotes(){
       if (state !== "playing") return;
     } else if (n.state === "pending" && t - n.time > JW.BAD){
       n.state = n.dur > 0 ? "broken" : "done";
+      /* 對齊譜面 mode: the keysound was pre-scheduled with the music; a
+         missed note cuts it so a miss is still audible */
+      if (n.keyHandle){ fadeKeysound(n.keyHandle); n.keyHandle = null; }
       lastMissSongTime = songTime();
       applyJudge("MISS", n.lane);
       if (state !== "playing") return;

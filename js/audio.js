@@ -85,7 +85,30 @@ function playSample(sampleId, when, vol, pan, isKey){
     gn.connect(p); p.connect(dest);
   } else gn.connect(dest);
   src.start(when); trackSource(src);
-  return true;
+  const handle = { src, gn, when, sampleId };
+  if (isKey) chokeKeysound(handle);
+  return handle;
+}
+/* Same-keysound choke (O2Jam / most BMS players): re-triggering a keysound
+   cuts the still-ringing previous copy of that sample. Without it long
+   samples (vocal phrases, pads) stacked on top of each other on every
+   press and the song sounded like it had an echo/surround effect. Copies
+   started within 30 ms of each other (chords) are left alone. */
+const keyVoices = new Map();
+function chokeKeysound(h){
+  const prev = keyVoices.get(h.sampleId);
+  if (prev && h.when - prev.when > 0.03) fadeKeysound(prev, h.when);
+  keyVoices.set(h.sampleId, h);
+  h.src.addEventListener("ended", () => { if (keyVoices.get(h.sampleId) === h) keyVoices.delete(h.sampleId); });
+}
+function fadeKeysound(h, at){
+  if (!h || !actx) return;
+  const t = Math.max(at == null ? 0 : at, actx.currentTime);
+  try {
+    h.gn.gain.cancelScheduledValues(t);
+    h.gn.gain.setTargetAtTime(0, t, 0.012);
+    h.src.stop(t + 0.08);
+  } catch (e) {}
 }
 function playEvent(ev, t){
   if (ev.kind === "sample"){ playSample(ev.sampleId, t, ev.vol, ev.pan); return; }
