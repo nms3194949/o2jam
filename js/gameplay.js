@@ -83,6 +83,7 @@ function setBgSource(mode){
                              original:"原版背景" }[settings.bgSource]);
 }
 let runKeyTiming = "press";
+let endFade = false, lastNoteEnd = 0;
 /* ---- 節拍測試: play the selected song (autoplay = full music), hide the
    notes, and tap ANY lane key on every beat you hear. Each tap is compared
    with the nearest beat of the chart's own beat grid (follows BPM
@@ -146,6 +147,24 @@ function applyBeatTest(){
   renderBeatTestInfo();
 }
 /* ---- presses outside the BAD window (too early / too late) ---- */
+/* press-mode keysounds: one voice per lane. A new press on a lane fades
+   the sound the previous press on that lane started (stray presses used to
+   leave long phrases ringing on top of the song), and a stray (empty)
+   press is capped to STRAY_MAX seconds. */
+const laneVoice = new Array(7).fill(null);
+const STRAY_MAX = 1.2;
+function playLaneSound(lane, n, stray){
+  const now = actx.currentTime;
+  if (laneVoice[lane]){ fadeKeysound(laneVoice[lane], now); laneVoice[lane] = null; }
+  const h = playSample(n.sampleId, now, n.vol, n.pan, true);
+  if (h){
+    laneVoice[lane] = h;
+    if (stray){
+      try{ h.gn.gain.setValueAtTime(h.gn.gain.value, now + STRAY_MAX - 0.15);
+           h.gn.gain.linearRampToValueAtTime(0, now + STRAY_MAX); h.src.stop(now + STRAY_MAX + 0.02); }catch(e){}
+    }
+  }
+}
 const OUT_RANGE = 0.6;                      /* seconds: farther than this is just a stray press */
 const laneMissedAt = new Array(7).fill(-1e9);
 let outFx = null;                           /* { dt, at } shown under the judgement */
@@ -308,7 +327,10 @@ async function startGame(){
     settings.autoPlay = true;            /* full music: every keysound plays itself */
   }
   stats = freshStats();
-  laneMissedAt.fill(-1e9); outFx = null;
+  laneMissedAt.fill(-1e9); outFx = null; laneVoice.fill(null);
+  endFade = false;
+  lastNoteEnd = chart.reduce((m, n) => Math.max(m, n.time + (n.dur || 0)), 0);
+  if (typeof applyVolumes === "function") applyVolumes();   /* undo a previous end fade */
   stats.usedAuto = !!settings.autoPlay;
   if (typeof perfRunStarted === "function") setTimeout(perfRunStarted, 0);
   stats.run = { keyTiming: runKeyTiming, judgeMode: settings.judgeMode || "bpm",
@@ -387,6 +409,8 @@ function resumeGame(){
 }
 function quitToMenu(){
   playSession++;
+  endFade = false;
+  if (typeof applyVolumes === "function") applyVolumes();
   if (beatTest){ endBeatTest(); if (lastBeatTest && lastBeatTest.ok) showToast("節拍測試結果在「同步・音效」分頁"); }
   if (settings.autoRecord && recState) stopRecording();
   stopBga();
@@ -409,6 +433,8 @@ function finishGame(failed){
   stats.failed = !!failed;
   pauseBga();
   stopAllSources();
+  endFade = false;
+  if (typeof applyVolumes === "function") applyVolumes();
   const acc = stats.judged ? stats.weight / stats.judged * 100 : 0;
   let grade = "D";
   if (!failed){
@@ -596,7 +622,7 @@ function pressLane(lane, ts){
     /* O2Jam behaviour: an empty press still sounds the lane's next keysound (no judgement) */
     if (runKeyTiming !== "chart" &&
         nextInLane && nextInLane.sampleId != null && hasKeysounds(activeEntry()))
-      playSample(nextInLane.sampleId, actx.currentTime, nextInLane.vol, nextInLane.pan, true);
+      playLaneSound(lane, nextInLane, true);
     return;
   }
   const kind = bestAbs <= JW.COOL ? "COOL" : bestAbs <= JW.GOOD ? "GOOD" : "BAD";
@@ -607,7 +633,7 @@ function pressLane(lane, ts){
       best.keyScheduled = true;
       best.keyHandle = playSample(best.sampleId, Math.max(startAt + best.time, actx.currentTime),
                                   best.vol, best.pan, true) || null;
-    } else playSample(best.sampleId, actx.currentTime, best.vol, best.pan, true);
+    } else playLaneSound(lane, best, false);
   }
   best.state = best.dur > 0 ? "holding" : "done";
   const dtSigned = t - best.time;                /* + = pressed late */
@@ -666,6 +692,18 @@ function updateNotes(){
     }
   }
   if (songTime() > duration + 1.2) finishGame(false);
+  else if (settings.endAfterLastNote !== false && !endFade && chart.length){
+    /* outro with no notes left: fade the music out and go to the result */
+    const last = lastNoteEnd;
+    if (songTime() > last + 2.0 && duration - last > 4 && !chart.some(n => n.state === "pending" || n.state === "holding")){
+      endFade = true;
+      const t0 = actx.currentTime;
+      for (const gn of [bgmGain, keyGain]) if (gn){
+        try{ gn.gain.cancelScheduledValues(t0); gn.gain.setValueAtTime(gn.gain.value, t0); gn.gain.linearRampToValueAtTime(0, t0 + 1.2); }catch(e){}
+      }
+      setTimeout(() => { if (state === "playing" && endFade) finishGame(false); }, 1250);
+    }
+  }
 }
 
 

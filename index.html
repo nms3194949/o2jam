@@ -9,8 +9,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/main.css?v=20261218-5">
-<link rel="stylesheet" href="css/skin-sprites.css?v=20261218-5">
+<link rel="stylesheet" href="css/main.css?v=20261218-6">
+<link rel="stylesheet" href="css/skin-sprites.css?v=20261218-6">
 </head>
 </head>
 <body>
@@ -336,6 +336,7 @@
       <button data-sm="constant">固定速度</button>
     </div>
     <p class="hint">跟隨 BPM：歌曲加速段音符跟著變快、減速段變慢，BMS 的 STOP 會讓音符停住，和原版一樣。固定速度：整首等速下落，比較好讀譜。判定時間兩者完全相同。</p>
+    <label class="diff-check" style="display:flex;margin-top:12px"><input type="checkbox" id="endAfterLastOn" checked>最後一個音符打完 2 秒後淡出結束（不等歌曲尾奏播完）</label>
     <label style="margin-top:12px">判定範圍</label>
     <div class="seg two" id="judgeModeSeg" role="group" aria-label="判定範圍">
       <button data-jm="bpm" class="selected">依 BPM（原版）</button>
@@ -594,28 +595,28 @@
 </aside>
 </div>
 
-<script src="js/assets-bg.js?v=20261218-5"></script>
-<script src="js/core.js?v=20261218-5"></script>
-<script src="js/assets-skin.js?v=20261218-5"></script>
-<script src="js/state.js?v=20261218-5"></script> <script src="js/records.js?v=20261218-5"></script>
-<script src="js/audio.js?v=20261218-5"></script>
-<script src="js/encoding.js?v=20261218-5"></script>
-<script src="js/parsers/ojn.js?v=20261218-5"></script>
-<script src="js/parsers/bms.js?v=20261218-5"></script>
-<script src="js/gameplay.js?v=20261218-5"></script>
-<script src="js/render.js?v=20261218-5"></script>
-<script src="js/record.js?v=20261218-5"></script>
-<script src="js/loaders.js?v=20261218-5"></script>
-<script src="js/video.js?v=20261218-5"></script>
-<script src="js/parsers/pt.js?v=20261218-5"></script>
-<script src="js/songlist.js?v=20261218-5"></script> <script src="js/preview.js?v=20261218-5"></script>
-<script src="js/audio-cache.js?v=20261218-5"></script>
-<script src="js/perf.js?v=20261218-5"></script>
-<script src="js/library-store.js?v=20261218-5"></script>
-<script src="js/format-loaders.js?v=20261218-5"></script>
-<script src="js/organize.js?v=20261218-5"></script>
-<script src="js/settings-ui.js?v=20261218-5"></script>
-<script src="js/input.js?v=20261218-5"></script>
-<script src="js/main.js?v=20261218-5"></script>
+<script src="js/assets-bg.js?v=20261218-6"></script>
+<script src="js/core.js?v=20261218-6"></script>
+<script src="js/assets-skin.js?v=20261218-6"></script>
+<script src="js/state.js?v=20261218-6"></script> <script src="js/records.js?v=20261218-6"></script>
+<script src="js/audio.js?v=20261218-6"></script>
+<script src="js/encoding.js?v=20261218-6"></script>
+<script src="js/parsers/ojn.js?v=20261218-6"></script>
+<script src="js/parsers/bms.js?v=20261218-6"></script>
+<script src="js/gameplay.js?v=20261218-6"></script>
+<script src="js/render.js?v=20261218-6"></script>
+<script src="js/record.js?v=20261218-6"></script>
+<script src="js/loaders.js?v=20261218-6"></script>
+<script src="js/video.js?v=20261218-6"></script>
+<script src="js/parsers/pt.js?v=20261218-6"></script>
+<script src="js/songlist.js?v=20261218-6"></script> <script src="js/preview.js?v=20261218-6"></script>
+<script src="js/audio-cache.js?v=20261218-6"></script>
+<script src="js/perf.js?v=20261218-6"></script>
+<script src="js/library-store.js?v=20261218-6"></script>
+<script src="js/format-loaders.js?v=20261218-6"></script>
+<script src="js/organize.js?v=20261218-6"></script>
+<script src="js/settings-ui.js?v=20261218-6"></script>
+<script src="js/input.js?v=20261218-6"></script>
+<script src="js/main.js?v=20261218-6"></script>
 </body>
 </html>

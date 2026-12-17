@@ -298,6 +298,7 @@ function applySettingsToUI(){
     el.classList.toggle("selected", el.dataset[attr] === val));
   segSel("judgeModeSeg", "jm", settings.judgeMode || "bpm");
   segSel("scrollModeSeg", "sm", settings.scrollMode || "bpm");
+  $("endAfterLastOn").checked = settings.endAfterLastNote !== false;
   segSel("keyTimingSeg", "kt", settings.keyTiming || "press");
   segSel("timingDispSeg", "td", settings.timingDisp || "gb");
   $("errorBarOn").checked = settings.errorBar !== false;
