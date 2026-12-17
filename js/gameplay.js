@@ -83,6 +83,21 @@ function setBgSource(mode){
                              original:"原版背景" }[settings.bgSource]);
 }
 let runKeyTiming = "press";
+/* ---- presses outside the BAD window (too early / too late) ---- */
+const OUT_RANGE = 0.6;                      /* seconds: farther than this is just a stray press */
+const laneMissedAt = new Array(7).fill(-1e9);
+let outFx = null;                           /* { dt, at } shown under the judgement */
+function noteOutOfWindow(lane, t, nextInLane){
+  if (!stats || settings.autoPlay) return;
+  let dt = null;
+  if (nextInLane && nextInLane.time - t <= OUT_RANGE) dt = t - nextInLane.time;     /* negative: early */
+  const late = t - laneMissedAt[lane];
+  if (late >= 0 && late <= OUT_RANGE && (dt == null || late < -dt)) dt = late;     /* positive: late */
+  if (dt == null) return;
+  if (!stats.outErrs) stats.outErrs = [];
+  stats.outErrs.push(dt);
+  outFx = { dt, at: performance.now() };
+}
 /* ---- BPM-relative scroll (變速) ----
    O2Jam / BMS / DJMAX scroll notes by beats: when the BPM rises the notes
    fall faster, a STOP freezes them. scrollOf(t) is the scroll position in
@@ -224,6 +239,7 @@ async function startGame(){
   buildScrollMap(ch);
   for (const n of chart){ n.sp = scrollOf(n.time); n.sq = n.dur ? scrollOf(n.time + n.dur) : n.sp; }
   stats = freshStats();
+  laneMissedAt.fill(-1e9); outFx = null;
   stats.usedAuto = !!settings.autoPlay;
   if (typeof perfRunStarted === "function") setTimeout(perfRunStarted, 0);
   stats.run = { keyTiming: runKeyTiming, judgeMode: settings.judgeMode || "bpm",
@@ -351,7 +367,7 @@ function finishGame(failed){
       renderLibrary();
     }
   } else if (settings.autoPlay || stats.usedAuto) recEl.textContent = "使用過自動演奏，不列入紀錄";
-  renderErrorSummary(stats.errs || []);
+  renderErrorSummary(stats.errs || [], stats.outErrs || []);
   if (typeof perfRunFinished === "function") perfRunFinished();
   $("rAcc").textContent = acc.toFixed(1) + "%";
   $("rCombo").textContent = stats.maxCombo;
@@ -494,6 +510,9 @@ function pressLane(lane, ts){
     if (dt < bestAbs){ bestAbs = dt; best = n; }
   }
   if (!best || bestAbs > JW.BAD){
+    /* out-of-window press: tell how far off it was (no judgement change),
+       so "I press with the music and it's always MISS" can be diagnosed */
+    noteOutOfWindow(lane, t, nextInLane);
     /* O2Jam behaviour: an empty press still sounds the lane's next keysound (no judgement) */
     if (runKeyTiming !== "chart" &&
         nextInLane && nextInLane.sampleId != null && hasKeysounds(activeEntry()))
@@ -557,6 +576,7 @@ function updateNotes(){
          missed note cuts it so a miss is still audible */
       if (n.keyHandle){ fadeKeysound(n.keyHandle); n.keyHandle = null; }
       lastMissSongTime = songTime();
+      laneMissedAt[n.lane] = n.time;
       applyJudge("MISS", n.lane);
       if (state !== "playing") return;
     } else if (n.state === "holding" && t >= n.time + n.dur){
@@ -570,9 +590,19 @@ function updateNotes(){
 
 
 /* ---- result: whole-song hit-error distribution ---- */
-function renderErrorSummary(errs){
+function renderErrorSummary(errs, outErrs){
   const box = $("resultErr");
-  if (settings.autoPlay || errs.length < 5){ box.hidden = true; return; }
+  outErrs = outErrs || [];
+  if (settings.autoPlay || (errs.length < 5 && outErrs.length < 3)){ box.hidden = true; return; }
+  if (errs.length < 5){
+    box.hidden = false;
+    const c = $("errHist"); c.getContext("2d").clearRect(0, 0, c.width, c.height);
+    const e = outErrs.filter(v => v < 0).length, l = outErrs.length - e;
+    const avg = Math.round(outErrs.reduce((a, b) => a + b, 0) / outErrs.length * 1000);
+    $("errText").textContent = "幾乎沒有落在判定範圍內的按鍵。判定外的按鍵 " + outErrs.length + " 次：太早 " + e + "／太晚 " + l +
+      "，平均 " + (avg > 0 ? "+" : "") + avg + " ms。";
+    return;
+  }
   box.hidden = false;
   const n = errs.length;
   let sum = 0; for (const e of errs) sum += e.dt;
@@ -614,6 +644,12 @@ function renderErrorSummary(errs){
   let tip = "";
   if (Math.abs(m) >= 15)
     tip = "　建議：「判定偏移校正」往" + (m > 0 ? "負" : "正") + "的方向調約 " + (Math.round(Math.abs(m) / 5) * 5) + " ms";
+  let outTxt = "";
+  if (outErrs.length){
+    const oe = outErrs.filter(v => v < 0).length, ol = outErrs.length - oe;
+    const oavg = Math.round(outErrs.reduce((a, b) => a + b, 0) / outErrs.length * 1000);
+    outTxt = "　判定外按鍵 " + outErrs.length + " 次（太早 " + oe + "／太晚 " + ol + "，平均 " + (oavg > 0 ? "+" : "") + oavg + " ms）";
+  }
   $("errText").textContent = "平均誤差 " + (m > 0 ? "+" : "") + m + " ms（" + lean + "）· 穩定度 ±" +
-    Math.round(sd * 1000) + " ms · FAST " + fast + "／SLOW " + slow + "（" + n + " 次擊中）" + tip;
+    Math.round(sd * 1000) + " ms · FAST " + fast + "／SLOW " + slow + "（" + n + " 次擊中）" + tip + outTxt;
 }

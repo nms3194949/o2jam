@@ -302,6 +302,8 @@ function draw(now){
       g.globalCompositeOperation = "source-over";
       g.globalAlpha = 1;
     }
+    if (outFx && now - outFx.at < 700 && settings.timingDisp !== "off")
+      drawOutOfWindow(cx, judgeY * 0.65 + laneAreaW * 0.68 * settings.judgeScale * 0.42, laneAreaW, outFx, now - outFx.at);
     if (judgeFx.kind && judgeFx.dt != null && age < 520) drawFastSlow(cx, judgeY * 0.65 + laneAreaW * 0.68 * settings.judgeScale * 0.25, laneAreaW, judgeFx, age);
     if (settings.errorBar !== false && stats.errs && (state === "playing" || state === "paused"))
       drawErrorBar(cx, judgeY - Math.max(10, kbH * 0.07), laneAreaW * 0.62, stats, now);
@@ -764,6 +766,21 @@ function drawPills(lifeX, lifeW, topH, st, now){
       g.globalCompositeOperation = "source-over";
     }
   }
+}
+/* ---- press outside the judgement window: "太早 -230ms" / "太晚 +210ms" ---- */
+function drawOutOfWindow(cx, cy, laneAreaW, fx, age){
+  const ms = Math.round(fx.dt * 1000), late = ms > 0;
+  const size = Math.max(11, laneAreaW * 0.05 * settings.judgeScale);
+  g.save();
+  g.globalAlpha = age > 500 ? 1 - (age - 500) / 200 : 1;
+  g.textAlign = "center"; g.textBaseline = "middle";
+  g.font = "900 " + size.toFixed(1) + "px 'Noto Sans TC', sans-serif";
+  const label = (late ? "太晚 +" : "太早 ") + ms + "ms（判定外）";
+  g.lineJoin = "round"; g.lineWidth = Math.max(2, size * 0.18);
+  g.strokeStyle = "rgba(0,0,0,.85)"; g.strokeText(label, cx, cy);
+  g.fillStyle = late ? "#ff7a59" : "#8fb8ff";
+  g.fillText(label, cx, cy);
+  g.restore();
 }
 /* ---- FAST / SLOW under the judgement (signed ms, + = late) ---- */
 function drawFastSlow(cx, cy, laneAreaW, fx, age){
