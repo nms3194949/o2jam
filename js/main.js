@@ -799,3 +799,4 @@ initCloudUI();
     $(id).addEventListener("change", e => { e.target.blur(); backToGame(); });
   });
 })();
+$("djBgaScanBtn").addEventListener("click", e => { e.currentTarget.blur(); djmaxBgaScan(); });

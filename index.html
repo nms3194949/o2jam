@@ -9,8 +9,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/main.css?v=20261218-18">
-<link rel="stylesheet" href="css/skin-sprites.css?v=20261218-18">
+<link rel="stylesheet" href="css/main.css?v=20261218-19">
+<link rel="stylesheet" href="css/skin-sprites.css?v=20261218-19">
 </head>
 </head>
 <body>
@@ -620,6 +620,12 @@
     </div>
     <p class="hint">離線渲染把歌單選中的譜面，用和遊戲相同的音源與混音方式（等同 Auto Play）直接算成 WAV，不經過喇叭、音量和限幅器，可以拿去和原版錄音逐段比對。</p>
     <p class="hint" id="audioDebugInfo" style="color:#E9D18A"></p>
+    <h2>DJMAX 動畫統計（開發者）</h2>
+    <div class="btn-row" style="justify-content:flex-start;margin-top:0">
+      <button class="regen-btn" id="djBgaScanBtn" type="button" style="width:auto;margin:0;padding:9px 16px">🎞 掃描 DJMAX 音效包（選 D:\Mania\DJMAX）</button>
+    </div>
+    <p class="hint">只讀取、不修改任何檔案。逐一打開每個 .pak，統計哪些歌帶有背景動畫（PNG 連續圖格＋.vce 動畫腳本＋.vcq 播放順序），完成後下載一份 CSV 清單。全部約 1 GB，需要一兩分鐘。</p>
+    <p class="hint" id="djBgaInfo" style="color:#E9D18A"></p>
     <h2>音訊記憶體</h2>
     <div class="field" style="margin-top:0">
       <label for="audioCacheSelect">已解碼音訊上限（超過時釋放最久沒玩的歌）</label>
@@ -669,31 +675,32 @@
 </aside>
 </div>
 
-<script src="js/assets-bg.js?v=20261218-18"></script>
-<script src="js/core.js?v=20261218-18"></script>
-<script src="js/assets-skin.js?v=20261218-18"></script>
-<script src="js/state.js?v=20261218-18"></script> <script src="js/records.js?v=20261218-18"></script>
-<script src="js/audio.js?v=20261218-18"></script>
-<script src="js/encoding.js?v=20261218-18"></script>
-<script src="js/parsers/ojn.js?v=20261218-18"></script>
-<script src="js/parsers/bms.js?v=20261218-18"></script>
-<script src="js/gameplay.js?v=20261218-18"></script>
-<script src="js/render.js?v=20261218-18"></script>
-<script src="js/hitfx.js?v=20261218-18"></script>
-<script src="js/record.js?v=20261218-18"></script>
-<script src="js/loaders.js?v=20261218-18"></script>
-<script src="js/video.js?v=20261218-18"></script>
-<script src="js/parsers/pt.js?v=20261218-18"></script>
-<script src="js/songlist.js?v=20261218-18"></script> <script src="js/preview.js?v=20261218-18"></script>
-<script src="js/audio-cache.js?v=20261218-18"></script>
-<script src="js/perf.js?v=20261218-18"></script>
-<script src="js/library-store.js?v=20261218-18"></script>
-<script src="js/cloud-library.js?v=20261218-18"></script>
-<script src="js/audio-debug.js?v=20261218-18"></script>
-<script src="js/format-loaders.js?v=20261218-18"></script>
-<script src="js/organize.js?v=20261218-18"></script>
-<script src="js/settings-ui.js?v=20261218-18"></script>
-<script src="js/input.js?v=20261218-18"></script>
-<script src="js/main.js?v=20261218-18"></script>
+<script src="js/assets-bg.js?v=20261218-19"></script>
+<script src="js/core.js?v=20261218-19"></script>
+<script src="js/assets-skin.js?v=20261218-19"></script>
+<script src="js/state.js?v=20261218-19"></script> <script src="js/records.js?v=20261218-19"></script>
+<script src="js/audio.js?v=20261218-19"></script>
+<script src="js/encoding.js?v=20261218-19"></script>
+<script src="js/parsers/ojn.js?v=20261218-19"></script>
+<script src="js/parsers/bms.js?v=20261218-19"></script>
+<script src="js/gameplay.js?v=20261218-19"></script>
+<script src="js/render.js?v=20261218-19"></script>
+<script src="js/hitfx.js?v=20261218-19"></script>
+<script src="js/record.js?v=20261218-19"></script>
+<script src="js/loaders.js?v=20261218-19"></script>
+<script src="js/video.js?v=20261218-19"></script>
+<script src="js/parsers/pt.js?v=20261218-19"></script>
+<script src="js/songlist.js?v=20261218-19"></script> <script src="js/preview.js?v=20261218-19"></script>
+<script src="js/audio-cache.js?v=20261218-19"></script>
+<script src="js/perf.js?v=20261218-19"></script>
+<script src="js/library-store.js?v=20261218-19"></script>
+<script src="js/cloud-library.js?v=20261218-19"></script>
+<script src="js/djmax-bga-scan.js?v=20261218-19"></script>
+<script src="js/audio-debug.js?v=20261218-19"></script>
+<script src="js/format-loaders.js?v=20261218-19"></script>
+<script src="js/organize.js?v=20261218-19"></script>
+<script src="js/settings-ui.js?v=20261218-19"></script>
+<script src="js/input.js?v=20261218-19"></script>
+<script src="js/main.js?v=20261218-19"></script>
 </body>
 </html>
