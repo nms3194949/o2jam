@@ -254,7 +254,14 @@ function parsePt(arrayBuffer, fileName){
     }
     return time + (tick - last) * 60 / (bpm * ticksPerBeat);
   };
-  const laneTracks = tracks.map(tr => {
+  /* 0.6-era files leave every track name empty; their layout is by
+     index: 3–7 = key lines 1–5, 10 / 11 = the two extra 7K keys
+     (scratch side / pedal side), 22+ = background */
+  const unnamed = !tracks.some(tr => /line|scratch|pedal/i.test(tr.name));
+  const laneTracks = tracks.map((tr, i) => {
+    if (unnamed){
+      return { ...tr, line: i >= 3 && i <= 7 ? i - 2 : 0, scratch: i === 10, pedal: i === 11 };
+    }
     const m = tr.name.match(/Line\s*(\d)/i);
     return { ...tr, line: m ? parseInt(m[1], 10) : 0,
              scratch: /scratch/i.test(tr.name), pedal: /pedal/i.test(tr.name) };
@@ -263,8 +270,21 @@ function parsePt(arrayBuffer, fileName){
   const useScratchPedal = laneTracks.some(tr => (tr.scratch || tr.pedal) && hasNotes(tr));
   const useLine67 = laneTracks.some(tr => tr.line >= 6 && hasNotes(tr));
   const stem = fileName.replace(/\.[^.]+$/, "");
-  const modeMatch = stem.match(/(5k|7k)(mx)?$/i);
-  const isMx = !!(modeMatch && modeMatch[2]) || /mx$/i.test(stem);
+  /* difficulty / level from the file name:
+       song_7khd10  song_5kez1  song_7k   song_5kmx
+       song_easy_5k_2  song_hard_7k_11  song_MX_5K  song_7k_MX */
+  const DIFF_TAG = { ez:"EZ", easy:"EZ", nm:"NM", normal:"NM", hd:"HD", hard:"HD", mx:"MX", sc:"SC" };
+  let nameMode = null, diffTag = "", nameLevel = 0, titleStem = stem;
+  let mm = stem.match(/^(.*?)_(5k|7k)(ez|nm|hd|mx)?(\d+)?$/i);
+  if (mm){ titleStem = mm[1]; nameMode = mm[2]; diffTag = DIFF_TAG[(mm[3] || "").toLowerCase()] || ""; nameLevel = parseInt(mm[4] || "0", 10); }
+  else if ((mm = stem.match(/^(.*?)_(easy|normal|hard|mx)_(5k|7k)(?:_(\d+))?$/i))){
+    titleStem = mm[1]; diffTag = DIFF_TAG[mm[2].toLowerCase()]; nameMode = mm[3]; nameLevel = parseInt(mm[4] || "0", 10);
+  } else if ((mm = stem.match(/^(.*?)_(5k|7k)_(mx|ez|nm|hd)$/i))){
+    titleStem = mm[1]; nameMode = mm[2]; diffTag = DIFF_TAG[mm[3].toLowerCase()];
+  }
+  const modeMatch = nameMode ? [null, nameMode] : stem.match(/(5k|7k)(mx)?$/i);
+  const isMx = diffTag === "MX" || !!(modeMatch && modeMatch[2]) || /mx$/i.test(stem);
+  if (isMx) diffTag = "MX";
   const mode = modeMatch ? modeMatch[1].toUpperCase()
     : useScratchPedal || useLine67 ? "7K" : "5K";
   const laneOf = tr => {
@@ -299,12 +319,12 @@ function parsePt(arrayBuffer, fileName){
   const lastEvent = Math.max(notes.length ? notes[notes.length-1].time + notes[notes.length-1].dur : 0,
                              autoplay.length ? autoplay[autoplay.length-1].time : 0);
   const duration = Math.max(playTime || 0, lastEvent + 1.5);
-  const titleBase = stem.replace(/_(5k|7k)(mx)?$/i, "").replace(/_/g, " ").trim();
-  const label = mode + (isMx ? " MX" : "");
+  const titleBase = (nameMode ? titleStem : stem.replace(/_(5k|7k)(mx)?$/i, "")).replace(/_+/g, " ").trim();
+  const label = mode + (diffTag ? " " + diffTag : "");
   return {
     title: titleBase ? titleBase.toUpperCase() : stem, label, mode, isMx,
     bpm: initialBpm, sounds, referencedIds: referenced, version,
-    charts: [{ label, level: 0, keyMode: mode, notes, autoplay, beatTimes, trimSec: 0,
+    charts: [{ label, level: nameLevel, keyMode: mode, notes, autoplay, beatTimes, trimSec: 0,
                tempo: bpmChanges.map(c => ({ time: timeOfTick(c.tick), bpm: c.bpm })),
                duration, headerDuration: duration }],
     undefinedIds: [...referenced].filter(id => !sounds.has(id)),

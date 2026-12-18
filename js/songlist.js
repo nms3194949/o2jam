@@ -451,8 +451,10 @@ function rowTier(entry, chartIdx){
     if (label === "HYPER" || label === "ANOTHER" || label === "INSANE") return "hard";
     return "normal";
   }
-  if (entry.kind === "djmax")
-    return /MX/.test((entry.charts[chartIdx] || {}).label || "") ? "hard" : "normal";
+  if (entry.kind === "djmax"){
+    const label = (entry.charts[chartIdx] || {}).label || "";
+    return /EZ/.test(label) ? "easy" : /HD|MX/.test(label) ? "hard" : "normal";
+  }
   return settings.diff;
 }
 function buildRows(){

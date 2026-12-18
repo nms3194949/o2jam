@@ -126,7 +126,7 @@ async function cloudConnect(){
     if (!idx || !Array.isArray(idx.songs)) throw new Error("索引格式不正確");
     cloud.index = idx;
     const added = cloudAddPlaceholders(idx);
-    cloud.status = "已連線：雲端 O2Jam " + idx.songs.length + " 首、BMS " + (idx.bms || []).length + " 譜，新增 " + added + " 首到歌單（本機已有的不重複列出）";
+    cloud.status = "已連線：雲端 O2Jam " + idx.songs.length + " 首、DJMAX " + (idx.djmax || []).length + " 譜、BMS " + (idx.bms || []).length + " 譜，新增 " + added + " 首到歌單（本機已有的不重複列出）";
     renderLibrary(); refreshMenu();
   }catch(e){
     cloud.status = "無法連線（" + (e && e.message || e) + "）。如果還沒登入，先按「登入」，登入後再按「連線」。";
@@ -154,6 +154,21 @@ function cloudAddPlaceholders(idx){
     n++;
   }
   const unhex = s => new Uint8Array((s.match(/../g) || []).map(x => parseInt(x, 16)));
+  const haveDj = [...have].filter(id => id.startsWith("djmax:"));
+  for (const d of idx.djmax || []){
+    const ptName = d.pt.split("/").pop().toLowerCase();
+    if (haveDj.some(id => id.endsWith("/" + ptName) || id === "djmax:" + ptName)) continue;
+    library.push({
+      id: "cloud:" + d.pt, kind: "djmax", cloudPending: true, cloudDj: d,
+      title: d.title || ptName, artist: "DJMAX", noter: "DJMAX PT", bpm: d.bpm || 0, genre: "DJMAX",
+      fileName: "☁ " + d.pt, samples: new Map(), missingSamples: [], referencedCount: 0,
+      pakName: d.pak ? d.pak.split("/").pop() : null, decoded: false, diagnostics: [],
+      charts: [{ label: d.label || "", level: d.level || 0, keyMode: d.mode || "", notes: [], autoplay: [],
+                 beatTimes: [], headerNoteCount: d.notes || 0 }],
+      addedAt: Date.now()
+    });
+    n++;
+  }
   for (const s of idx.songs){
     if (/^tutorial$/i.test(s.base)) continue;
     /* titles are re-decoded from the raw header bytes with the current
@@ -221,9 +236,50 @@ async function cloudMaterializeBms(ph){
   if (!real) throw new Error("載入後找不到這個譜面");
   return real;
 }
+/* a DJMAX song = its .pak + every .pt paired with that pak (sibling PTs
+   also fill sound-table gaps of MX charts); one download for the group */
+async function cloudMaterializeDj(ph){
+  const d = ph.cloudDj, group = (cloud.index.djmax || []).filter(x => x.pak && x.pak === d.pak);
+  const parts = d.pak ? group : [d];
+  const key = "dj:" + (d.pak || d.pt);
+  if (!cloud.pending.has(key)){
+    const p = (async () => {
+      const ids = library.filter(e => e.cloudPending && e.cloudDj &&
+        (d.pak ? e.cloudDj.pak === d.pak : e.cloudDj.pt === d.pt)).map(e => e.id);
+      const files = parts.map(x => ({ key: x.pt, size: x.ptSize || 0 }));
+      if (d.pak) files.push({ key: d.pak, size: d.pakSize || 0 });
+      const total = files.reduce((a, f) => a + f.size, 0) || 1, got = new Map();
+      try{
+        cloudSetProg(ids, 0, "下載中");
+        for (const f of files){
+          const buf = await cloudFetchFull(cloudUrl(f.key), n => {
+            got.set(f.key, n);
+            let s = 0; got.forEach(v => { s += v; });
+            cloudSetProg(ids, Math.min(1, s / total), "下載中");
+          });
+          f.size = buf.byteLength;
+        }
+        cloudSetProg(ids, 1, "載入中");
+        await cloudLoadQuiet(files.map(f => ({ file: new RemoteBlob(cloudUrl(f.key), f.size, f.key.split("/").pop()),
+                                               path: "cloud/" + f.key })));
+        library = library.filter(e => !(e.cloudPending && ids.includes(e.id)));
+      } finally { cloudClearProg(ids); }
+    })();
+    cloud.pending.set(key, p);
+    p.catch(() => {}).finally(() => cloud.pending.delete(key));
+  }
+  try { await cloud.pending.get(key); }
+  catch (e){ showToast("☁ 下載失敗：" + (e && e.message || e)); throw e; }
+  const want = "djmax:" + ("cloud/" + d.pt).toLowerCase(), ptName = d.pt.split("/").pop().toLowerCase();
+  const real = library.find(e => e.id === want)
+            || library.find(e => e.kind === "djmax" && !e.cloudPending && e.id.endsWith("/" + ptName));
+  if (!real) throw new Error("載入後找不到這個譜面");
+  return real;
+}
 async function cloudMaterialize(ph){
   if (!ph || !ph.cloudPending) return ph;
   if (ph.cloudBms) return cloudMaterializeBms(ph);
+  if (ph.cloudDj) return cloudMaterializeDj(ph);
   if (cloud.pending.has(ph.id)) return cloud.pending.get(ph.id);
   const s = ph.cloudSong, pre = cloudLocalPrefix(s.folder);
   const p = (async () => {
@@ -279,9 +335,12 @@ async function cloudBuildIndexFrom(root, onProgress){
         if (h2.kind === "directory" && n2.toLowerCase() === "music") folders.push({ tag: "jupiter", dir: h2 });
     }
   }
-  let bmsRoot = null;
-  for await (const [name, h] of root.entries())
-    if (h.kind === "directory" && /^bms/i.test(name)) { bmsRoot = h; break; }
+  let bmsRoot = null, djRoot = null;
+  for await (const [name, h] of root.entries()){
+    if (h.kind !== "directory") continue;
+    if (!bmsRoot && /^bms/i.test(name)) bmsRoot = h;
+    if (!djRoot && /^djmax$/i.test(name)) djRoot = h;
+  }
   const music = folders.find(f => f.tag === "Music");
   if (!music) throw new Error("這個資料夾裡找不到 Music 子資料夾，請選 D:\\Mania");
   const lists = {};
@@ -333,8 +392,10 @@ async function cloudBuildIndexFrom(root, onProgress){
     }
   }
   const bms = bmsRoot ? await cloudScanBms(bmsRoot, onProgress) : [];
-  return { version: 2, generated: new Date().toISOString(), songs, bms,
-           stats: { songs: songs.length, bmsCharts: bms.length,
+  const djmax = djRoot ? await cloudScanDjmax(djRoot, onProgress) : [];
+  return { version: 3, generated: new Date().toISOString(), songs, bms, djmax,
+           stats: { songs: songs.length, bmsCharts: bms.length, djmaxCharts: djmax.length,
+                    djmaxPaks: new Set(djmax.map(d => d.pak).filter(Boolean)).size,
                     bmsPacks: new Set(bms.map(b => b.pack)).size,
                     jupiterOjmUsingMusic: dupOjm, jupiterDuplicateCharts: dupSong } };
 }
@@ -363,6 +424,61 @@ async function cloudScanBms(bmsRoot, onProgress){
     if (h.kind === "directory") await walk(h, "", name);
   return out;
 }
+/* DJMAX folder (uploaded as DJMAX/<relative path>): pair every .pt with
+   the .pak that holds most of its sounds, exactly like the loader does */
+async function cloudScanDjmax(djRoot, onProgress){
+  const pts = [], paks = [];
+  const walk = async (dir, rel) => {
+    for await (const [name, h] of dir.entries()){
+      const r = rel ? rel + "/" + name : name;
+      if (h.kind === "directory"){ await walk(h, r); continue; }
+      if (/\.pt$/i.test(name)) pts.push({ rel: r, h });
+      else if (/\.pak$/i.test(name)) paks.push({ rel: r, h });
+    }
+  };
+  await walk(djRoot, "");
+  const parsed = [], union = new Map();
+  for (const it of pts){
+    try{
+      const file = await it.h.getFile();
+      const p = parsePt(await file.arrayBuffer(), file.name);
+      p.sounds.forEach((nm, id) => { if (!union.has(id)) union.set(id, nm); });
+      parsed.push({ it, size: file.size, p });
+      if (onProgress && parsed.length % 50 === 0) onProgress(parsed.length, "DJMAX 譜面");
+    }catch(e){ /* unreadable PT: skip */ }
+  }
+  const pakSets = [];
+  let k = 0;
+  for (const it of paks){
+    try{
+      const file = await it.h.getFile();
+      const pak = parsePak(new Uint8Array(await file.arrayBuffer()), file.name);
+      pakSets.push({ rel: it.rel, size: file.size, names: new Set(pak.byBase.keys()),
+                     dir: it.rel.split("/").slice(0, -1).join("/") });
+    }catch(e){ /* not a readable XIP pak */ }
+    if (onProgress && ++k % 10 === 0) onProgress(k, "DJMAX 音效包 /" + paks.length);
+  }
+  const out = [];
+  for (const { it, size, p } of parsed){
+    const dir = it.rel.split("/").slice(0, -1).join("/");
+    let best = null, bestScore = -1;
+    for (const pk of pakSets){
+      let hit = 0;
+      for (const id of p.referencedIds){
+        const nm = p.sounds.get(id) || union.get(id);
+        if (nm && pk.names.has(baseOf(nm).toLowerCase())) hit++;
+      }
+      const score = hit + (pk.dir === dir ? 100000 : 0) * (hit > 0 ? 1 : 0);
+      if (hit > 0 && score > bestScore){ bestScore = score; best = pk; }
+    }
+    out.push({ pt: "DJMAX/" + it.rel, ptSize: size,
+               pak: best ? "DJMAX/" + best.rel : null, pakSize: best ? best.size : 0,
+               title: p.title, label: p.label, mode: p.mode, level: (p.charts[0] || {}).level || 0,
+               bpm: Math.round((p.bpm || 0) * 100) / 100,
+               notes: (p.charts[0] && p.charts[0].notes || []).length });
+  }
+  return out;
+}
 async function cloudBuildIndex(){
   if (typeof window.showDirectoryPicker !== "function"){ showToast("產生索引需要 Chrome 或 Edge"); return; }
   let root;
@@ -370,10 +486,10 @@ async function cloudBuildIndex(){
   catch (e){ return; }
   $("cloudInfo").textContent = "掃描中…";
   try{
-    const idx = await cloudBuildIndexFrom(root, (d, t) => { $("cloudInfo").textContent = t === "BMS" ? "讀取 BMS 譜面 " + d : "讀取譜面 " + d + " / " + t; });
+    const idx = await cloudBuildIndexFrom(root, (d, t) => { $("cloudInfo").textContent = typeof t === "string" ? "讀取 " + t + " " + d : "讀取譜面 " + d + " / " + t; });
     const fh = await root.getFileHandle(CLOUD_INDEX, { create: true });
     const w = await fh.createWritable(); await w.write(JSON.stringify(idx)); await w.close();
-    $("cloudInfo").textContent = "索引完成：O2Jam " + idx.songs.length + " 首、BMS " + idx.stats.bmsPacks + " 首（" + idx.stats.bmsCharts + " 譜）（木星譜面改用 Music 音樂 " + idx.stats.jupiterOjmUsingMusic +
+    $("cloudInfo").textContent = "索引完成：O2Jam " + idx.songs.length + " 首、DJMAX " + idx.stats.djmaxPaks + " 首（" + idx.stats.djmaxCharts + " 譜）、BMS " + idx.stats.bmsPacks + " 首（" + idx.stats.bmsCharts + " 譜）（木星譜面改用 Music 音樂 " + idx.stats.jupiterOjmUsingMusic +
       " 首、與 Music 完全相同而略過 " + idx.stats.jupiterDuplicateCharts + " 首）。已存成 " + root.name + "\\" + CLOUD_INDEX +
       "，執行 3_upload_index.bat 上傳後按「連線」。";
   }catch(e){
