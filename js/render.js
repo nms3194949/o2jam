@@ -310,7 +310,7 @@ function draw(now){
     if (stats && (state === "playing" || state === "paused" || state === "finished"))
       drawPills(lifeX, lifeW, judgeY * 0.36, stats, now);
   }
-  const life = Math.max(0, Math.min(100, stats ? stats.life : 80));
+  const life = Math.max(0, Math.min(100, stats ? stats.life : 100));
   if (imgReady(skin.main)){
     /* LIFE groove inner rect inside the main2 strip drawn above:
        src x 39–47 of 38+27, src y 36–336 of 345, segment top judgeY*0.36 */

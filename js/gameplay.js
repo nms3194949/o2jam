@@ -225,7 +225,7 @@ function scrollOf(t){
 }
 function freshStats(){
   return { score:0, combo:0, maxCombo:0, cool:0, good:0, bad:0, miss:0,
-           judged:0, weight:0, life:80, jam:0, jamCount:0, maxJam:0, jamAt:-1e9,
+           judged:0, weight:0, life:100, jam:0, jamCount:0, maxJam:0, jamAt:-1e9,
            pills:0, coolRun:0, pillAt:-1e9, pillUsedAt:-1e9, pillsUsed:0, errs:[],
            usedAuto:false,
            failed:false, lifeZero:false };
