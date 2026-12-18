@@ -751,6 +751,7 @@ function showPanelTab(name){
   });
   document.querySelectorAll(".ptab-page").forEach(s => { s.hidden = s.dataset.ptab !== name; });
   try { localStorage.setItem(PTAB_KEY, name); } catch (e) {}
+  if (typeof syncJobUI === "function") syncJobUI();
   $("panel").scrollTop = 0;
   /* the song table is virtualised: re-measure once it is visible again */
   if (name === "songs"){

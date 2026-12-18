@@ -86,7 +86,10 @@ function cancelActiveJob(){
 }
 function syncJobUI(){
   const job = activeJob;
-  $("jobBar").classList.toggle("show", !!job);
+  /* the 匯入 tab already shows this load's progress: no second bar */
+  const loadTab = document.querySelector('.ptab-page[data-ptab="load"]');
+  const loadVisible = !!(loadTab && !loadTab.hidden && loadTab.offsetParent !== null);
+  $("jobBar").classList.toggle("show", !!job && !(job.kind === "load" && loadVisible));
   $("loadCancelRow").classList.toggle("show",
     !!job && job.kind === "load" && !job.promptResolve);
   $("packCancelRow").classList.toggle("show", !!job && job.kind !== "load");

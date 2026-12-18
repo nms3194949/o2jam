@@ -73,29 +73,18 @@ function noiseHit(t, dur, vol, filterType, freq){
 }
 /* Sample lookup. OJN ids < 1000 are WAV/"codec 5" slots, >= 1000 are OGG
    slots (type % 8 > 3 adds 1000; M30 codec 0 stores 1000 + ref). Earlier
-   versions fell back to the other bank whenever an id was missing — but
-   charts often reference ids that simply do not exist (O2Mania plays
-   nothing there), and the fallback then played an unrelated sample from
-   the other bank: in WilliamTell an empty BGM event at 0:00 (id 2) turned
-   into will-03.ogg, the song's third section, layered over the intro.
-   The other bank is used only when this OJM has NO samples at all in the
-   referenced bank (a chart/OJM pair with a systematic +1000 mismatch). */
-function sampleBanks(entry){
-  if (entry._banks && entry._banks.size === (entry.samples ? entry.samples.size : 0)) return entry._banks;
-  let low = 0, high = 0;
-  if (entry.samples) for (const k of entry.samples.keys()) if (typeof k === "number"){ if (k >= 1000) high++; else low++; }
-  entry._banks = { low, high, size: entry.samples ? entry.samples.size : 0 };
-  return entry._banks;
-}
+   versions fell back to the other bank whenever an id was missing; charts
+   often reference ids that do not exist (O2Mania plays nothing there), so
+   the fallback played unrelated samples (WilliamTell: will-03.ogg at 0:00). */
+/* Exact lookup only: an id the OJM does not contain is silent, as in
+   O2Mania. Even the "other bank is empty" fallback was wrong: o2ma1093
+   (公主新娘) is one 163 s OGG (id 1000) played as BGM, and its 1,700+
+   notes reference ids 0–3 / 9 that do not exist. The fallback turned
+   every note into another copy of the whole song (preview = noise, play
+   = a wall of overlapping copies). */
 function resolveSample(entry, id){
   if (!entry || !entry.samples || id == null) return null;
-  const s = entry.samples.get(id);
-  if (s) return s;
-  if (typeof id !== "number") return null;
-  const b = sampleBanks(entry);
-  if (id >= 1000 && b.high === 0) return entry.samples.get(id - 1000) || null;
-  if (id < 1000 && b.low === 0) return entry.samples.get(id + 1000) || null;
-  return null;
+  return entry.samples.get(id) || null;
 }
 function playSample(sampleId, when, vol, pan, isKey, source){
   const entry = activeEntry();
