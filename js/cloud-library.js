@@ -158,6 +158,15 @@ function cloudAddPlaceholders(idx){
   for (const d of idx.djmax || []){
     const ptName = d.pt.split("/").pop().toLowerCase();
     if (haveDj.some(id => id.endsWith("/" + ptName) || id === "djmax:" + ptName)) continue;
+    /* title / difficulty from the file name with the current rules, so
+       naming fixes apply to an older index too */
+    if (typeof djmaxNameInfo === "function"){
+      const ni = djmaxNameInfo(d.pt);
+      d.title = ni.title;
+      const mode = ni.mode || d.mode || "";
+      d.label = (mode + (ni.diffTag ? " " + ni.diffTag : "")).trim() || d.label;
+      d.mode = mode || d.mode; d.level = ni.level || d.level || 0;
+    }
     library.push({
       id: "cloud:" + d.pt, kind: "djmax", cloudPending: true, cloudDj: d,
       title: d.title || ptName, artist: "DJMAX", noter: "DJMAX PT", bpm: d.bpm || 0, genre: "DJMAX",

@@ -187,6 +187,35 @@ function extractPakFile(pak, rec){
   return out;
 }
 
+/* DJMAX file name → title / key mode / difficulty / level, token by token
+   so the many hand-named files work: song_7khd10  song_5kez1
+   song_easy_5k_2  song_MX_7k  song_5k_MX.pt.pt  "song_7k_MX "  song_5k_10
+   song_5kh  song_7ksc  song_hardl_5k_7  song_hard_7k_ */
+function djmaxNameInfo(fileName){
+  const stem = String(fileName).split("/").pop()
+    .replace(/(\.pt)+\s*$/i, "").replace(/\.[^.]+$/, "").replace(/[\s_]+$/, "");
+  const DIFF_TAG = { ez:"EZ", easy:"EZ", nm:"NM", normal:"NM", hd:"HD", h:"HD", hard:"HD", hardl:"HD", mx:"MX", sc:"SC" };
+  let mode = null, diffTag = "", level = 0, titleStem = stem;
+  const toks = stem.split(/[_\s]+/);
+  let first = -1;
+  toks.forEach((tok, i) => {
+    const m = tok.match(/^(5k|7k)(ez|nm|hd|mx|sc|h)?(\d+)?$/i);
+    if (m){
+      if (first < 0) first = i;
+      mode = m[1].toUpperCase();
+      if (m[2]) diffTag = DIFF_TAG[m[2].toLowerCase()];
+      if (m[3]) level = parseInt(m[3], 10);
+    } else if (i > 0 && DIFF_TAG[tok.toLowerCase()] && (first >= 0 || toks.slice(i + 1).some(x => /^(5k|7k)/i.test(x)))){
+      if (first < 0) first = i;
+      diffTag = DIFF_TAG[tok.toLowerCase()];
+    } else if (first >= 0 && /^\d+$/.test(tok)) level = parseInt(tok, 10);
+  });
+  if (first > 0) titleStem = toks.slice(0, first).join(" ");
+  else mode = null;
+  if (!mode && /mx$/i.test(stem)) diffTag = "MX";
+  const title = (mode ? titleStem : stem.replace(/_(5k|7k)(mx)?$/i, "")).replace(/_+/g, " ").trim().toUpperCase() || stem;
+  return { stem, title, mode, diffTag, level };
+}
 function parsePt(arrayBuffer, fileName){
   const bytes = new Uint8Array(arrayBuffer);
   if (!detectPtHeader(bytes)) throw new Error("不是 DJMAX .pt 譜面（檔頭不是 PTFF）");
@@ -269,19 +298,10 @@ function parsePt(arrayBuffer, fileName){
   const hasNotes = tr => tr.events.length > 0;
   const useScratchPedal = laneTracks.some(tr => (tr.scratch || tr.pedal) && hasNotes(tr));
   const useLine67 = laneTracks.some(tr => tr.line >= 6 && hasNotes(tr));
-  const stem = fileName.replace(/\.[^.]+$/, "");
-  /* difficulty / level from the file name:
-       song_7khd10  song_5kez1  song_7k   song_5kmx
-       song_easy_5k_2  song_hard_7k_11  song_MX_5K  song_7k_MX */
-  const DIFF_TAG = { ez:"EZ", easy:"EZ", nm:"NM", normal:"NM", hd:"HD", hard:"HD", mx:"MX", sc:"SC" };
-  let nameMode = null, diffTag = "", nameLevel = 0, titleStem = stem;
-  let mm = stem.match(/^(.*?)_(5k|7k)(ez|nm|hd|mx)?(\d+)?$/i);
-  if (mm){ titleStem = mm[1]; nameMode = mm[2]; diffTag = DIFF_TAG[(mm[3] || "").toLowerCase()] || ""; nameLevel = parseInt(mm[4] || "0", 10); }
-  else if ((mm = stem.match(/^(.*?)_(easy|normal|hard|mx)_(5k|7k)(?:_(\d+))?$/i))){
-    titleStem = mm[1]; diffTag = DIFF_TAG[mm[2].toLowerCase()]; nameMode = mm[3]; nameLevel = parseInt(mm[4] || "0", 10);
-  } else if ((mm = stem.match(/^(.*?)_(5k|7k)_(mx|ez|nm|hd)$/i))){
-    titleStem = mm[1]; nameMode = mm[2]; diffTag = DIFF_TAG[mm[3].toLowerCase()];
-  }
+  const ni = djmaxNameInfo(fileName);
+  const stem = ni.stem;
+  let nameMode = ni.mode, diffTag = ni.diffTag;
+  const nameLevel = ni.level;
   const modeMatch = nameMode ? [null, nameMode] : stem.match(/(5k|7k)(mx)?$/i);
   const isMx = diffTag === "MX" || !!(modeMatch && modeMatch[2]) || /mx$/i.test(stem);
   if (isMx) diffTag = "MX";
@@ -319,10 +339,10 @@ function parsePt(arrayBuffer, fileName){
   const lastEvent = Math.max(notes.length ? notes[notes.length-1].time + notes[notes.length-1].dur : 0,
                              autoplay.length ? autoplay[autoplay.length-1].time : 0);
   const duration = Math.max(playTime || 0, lastEvent + 1.5);
-  const titleBase = (nameMode ? titleStem : stem.replace(/_(5k|7k)(mx)?$/i, "")).replace(/_+/g, " ").trim();
+  const titleBase = ni.title;
   const label = mode + (diffTag ? " " + diffTag : "");
   return {
-    title: titleBase ? titleBase.toUpperCase() : stem, label, mode, isMx,
+    title: titleBase || stem, label, mode, isMx,
     bpm: initialBpm, sounds, referencedIds: referenced, version,
     charts: [{ label, level: nameLevel, keyMode: mode, notes, autoplay, beatTimes, trimSec: 0,
                tempo: bpmChanges.map(c => ({ time: timeOfTick(c.tick), bpm: c.bpm })),
