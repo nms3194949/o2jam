@@ -193,7 +193,7 @@ $("tableHead").addEventListener("pointerdown", e => {
   const col = parseInt(handle.dataset.col, 10);
   const buttons = [...document.querySelectorAll("#tableHead button")];
   const widths = buttons.map(b => b.clientWidth);
-  const mins = [90, 34, 28, 36, 36, 0];
+  const mins = [90, 34, 28, 0];
   const startX = e.clientX, startW = widths[col];
   handle.setPointerCapture(e.pointerId);
   const move = ev => {
@@ -508,7 +508,7 @@ function applySettingsObject(s){
     if (s.bgaFit === "contain" || s.bgaFit === "cover") settings.bgaFit = s.bgaFit;
     if (typeof s.bgaScale === "number")
       settings.bgaScale = Math.max(0.5, Math.min(1.5, s.bgaScale));
-    if (Array.isArray(s.colWidths) && s.colWidths.length === 6 &&
+    if (Array.isArray(s.colWidths) && s.colWidths.length === 4 &&
         s.colWidths.every(w => typeof w === "number" && w >= 0 && w <= 900))
       settings.colWidths = s.colWidths.slice();
     if (Number.isInteger(s.bgStyle) && s.bgStyle >= 0 && s.bgStyle < 12) settings.bgStyle = s.bgStyle;

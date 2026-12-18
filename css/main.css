@@ -400,13 +400,13 @@
     background:#f2f6fa; box-shadow:0 10px 26px rgba(0,12,26,.4);
   }
   .table-scroll{ overflow:auto; }
-  .table-inner{ min-width:442px; }
+  .table-inner{ min-width:338px; }
   .trow{
     display:grid; align-items:center;
-    /* title gets the room; file/genre/noter stay narrow. Dragging a
+    /* title gets the room; difficulty/level/file stay narrow. Dragging a
        header edge sets --col-template to explicit px widths. */
     grid-template-columns:var(--col-template,
-      minmax(180px,2.6fr) 40px 34px 52px 56px 64px);
+      minmax(180px,3fr) 40px 34px 84px);
   }
   .thead{
     background:linear-gradient(180deg,#eef4f9,#c3d2de); border-bottom:2px solid #9fb2c3;

@@ -97,6 +97,8 @@ async function rebuildOjnEntries(job){
   // pass 2: duplicate-download suffix, e.g. o2ma1007(1).ojm -> o2ma1007.ojn
   for (const [base, item] of pendingOjn){
     await tick();
+    /* the client's built-in 新手教學 chart: not a song, never listed */
+    if (/^tutorial$/i.test(base)){ library = library.filter(e => e.id !== "ojn:" + base); continue; }
     if (assignment.has(base)) continue;
     claim(base, stripDupSuffix(base));
     if (!assignment.has(base)){
@@ -521,7 +523,7 @@ function measureTitleText(text){
   return titleMeasureCtx.measureText(text).width;
 }
 function applyColWidths(){
-  if (Array.isArray(settings.colWidths) && settings.colWidths.length === 6)
+  if (Array.isArray(settings.colWidths) && settings.colWidths.length === 4)
     document.documentElement.style.setProperty("--col-template",
       settings.colWidths.map(w => Math.round(w) + "px").join(" "));
   else
@@ -582,8 +584,6 @@ function renderTableRows(){
       '<span class="c-level"' +
         (!r.level && r.entry.kind === "bms" ? ' title="未標等級（#PLAYLEVEL 為 0 或缺失）"' : "") +
         ">" + (r.level || "—") + "</span>" +
-      '<span title="' + escapeHtml(r.genre) + '">' + escapeHtml(r.genre) + "</span>" +
-      '<span title="' + escapeHtml(r.noter) + '">' + escapeHtml(r.noter) + "</span>" +
       '<span title="' + escapeHtml(r.file) + '">' + escapeHtml(r.file) + "</span></div>";
   }
   spacer.innerHTML = html;

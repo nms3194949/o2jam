@@ -155,6 +155,7 @@ function cloudAddPlaceholders(idx){
   }
   const unhex = s => new Uint8Array((s.match(/../g) || []).map(x => parseInt(x, 16)));
   for (const s of idx.songs){
+    if (/^tutorial$/i.test(s.base)) continue;
     /* titles are re-decoded from the raw header bytes with the current
        encoding detector / manual setting, so detector fixes apply
        without rebuilding the index */
@@ -307,6 +308,7 @@ async function cloudBuildIndexFrom(root, onProgress){
       if (!it.name.toLowerCase().endsWith(".ojn")) continue;
       done++; if (onProgress && done % 25 === 0) onProgress(done, total);
       const base = it.name.replace(/\.ojn$/i, "");
+      if (/^tutorial$/i.test(base)) continue;            /* 新手教學, not a song */
       if (f.tag === "jupiter" && await identicalInMusic(it)){ dupSong++; continue; }
       let parsed;
       try { parsed = parseOjn(await it.file.arrayBuffer(), settings.titleEncoding); }
