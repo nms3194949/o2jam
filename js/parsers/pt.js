@@ -352,3 +352,41 @@ function parsePt(arrayBuffer, fileName){
   };
 }
 
+
+/* ---------------- DJMAX add-on sound paks ----------------
+   DJMAX Online keeps a song's main pak (AI.pak) and later add-on paks
+   next to it (ai_0001.pak, ai_0002.pak …). An add-on fills the same
+   internal folder (song/ai/SND/…) with sounds that charts added later
+   use, and has no animation of its own. A song = its main pak plus its
+   add-ons; the main pak's files win when a name is in both. */
+const DJ_ADDON_RE = /_(\d{4})\.pak\s*$/i;
+function djIsAddonPak(name){ return DJ_ADDON_RE.test(String(name || "")); }
+function djAddonNo(name){ const m = String(name || "").match(DJ_ADDON_RE); return m ? parseInt(m[1], 10) : 0; }
+/* lower-case song ids from the pak's internal paths (song/<id>/…) */
+function djPakSongIds(files){
+  const ids = new Set();
+  for (const f of files || []){
+    const m = String(f.path || f).replace(/\\/g, "/").match(/^song\/([^/]+)\//i);
+    if (m) ids.add(m[1].toLowerCase());
+  }
+  return [...ids];
+}
+/* items: [{ name, dir, ids:[…] }]. Returns Map(main item -> add-on items,
+   lowest number first). Each add-on goes to the main pak with the same
+   song id (same folder first), else the one whose file name matches
+   without the _000x; an add-on with no main pak becomes a main itself. */
+function djGroupPaks(items){
+  const mains = items.filter(it => !djIsAddonPak(it.name));
+  const groups = new Map(mains.map(m => [m, []]));
+  const stem = n => String(n).trim().replace(/\.pak\s*$/i, "").replace(/_\d{4}$/, "").toLowerCase();
+  const addons = items.filter(it => djIsAddonPak(it.name))
+    .sort((a, b) => djAddonNo(a.name) - djAddonNo(b.name));
+  for (const ad of addons){
+    const byId = mains.filter(m => (m.ids || []).some(id => (ad.ids || []).includes(id)));
+    const pool = byId.length ? byId : mains.filter(m => stem(m.name) === stem(ad.name));
+    const main = pool.find(m => m.dir === ad.dir) || pool[0];
+    if (main) groups.get(main).push(ad);
+    else { mains.push(ad); groups.set(ad, []); }
+  }
+  return groups;
+}

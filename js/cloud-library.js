@@ -257,6 +257,8 @@ async function cloudMaterializeDj(ph){
         (d.pak ? e.cloudDj.pak === d.pak : e.cloudDj.pt === d.pt)).map(e => e.id);
       const files = parts.map(x => ({ key: x.pt, size: x.ptSize || 0 }));
       if (d.pak) files.push({ key: d.pak, size: d.pakSize || 0 });
+      /* add-on paks of the song (ai_0001.pak …), in indexes built from 20261218-26 on */
+      (d.pakAddons || []).forEach(a => files.push({ key: a.key, size: a.size || 0 }));
       const total = files.reduce((a, f) => a + f.size, 0) || 1, got = new Map();
       try{
         cloudSetProg(ids, 0, "下載中");
@@ -463,17 +465,28 @@ async function cloudScanDjmax(djRoot, onProgress){
     try{
       const file = await it.h.getFile();
       const pak = parsePak(new Uint8Array(await file.arrayBuffer()), file.name);
-      pakSets.push({ rel: it.rel, size: file.size, names: new Set(pak.byBase.keys()),
+      pakSets.push({ rel: it.rel, name: file.name, size: file.size, names: new Set(pak.byBase.keys()),
+                     ids: djPakSongIds(pak.files),
                      anim: pak.files.some(f => /\.vcq$/i.test(f.name)) ? pak.files.filter(f => /\.vce$/i.test(f.name)).length : 0,
                      dir: it.rel.split("/").slice(0, -1).join("/") });
     }catch(e){ /* not a readable XIP pak */ }
     if (onProgress && ++k % 10 === 0) onProgress(k, "DJMAX 音效包 /" + paks.length);
   }
+  /* a main pak and its add-on paks (ai_0001.pak …) count as one sound set,
+     exactly like the loader */
+  const groups = djGroupPaks(pakSets), mains = [...groups.keys()];
+  for (const m of mains){
+    m.addons = groups.get(m);
+    if (m.addons.length){
+      m.names = new Set(m.names);
+      m.addons.forEach(a => a.names.forEach(n => m.names.add(n)));
+    }
+  }
   const out = [];
   for (const { it, size, p } of parsed){
     const dir = it.rel.split("/").slice(0, -1).join("/");
     let best = null, bestScore = -1;
-    for (const pk of pakSets){
+    for (const pk of mains){
       let hit = 0;
       for (const id of p.referencedIds){
         const nm = p.sounds.get(id) || union.get(id);
@@ -484,6 +497,7 @@ async function cloudScanDjmax(djRoot, onProgress){
     }
     out.push({ pt: "DJMAX/" + it.rel, ptSize: size,
                pak: best ? "DJMAX/" + best.rel : null, pakSize: best ? best.size : 0, anim: best ? best.anim : 0,
+               pakAddons: best && best.addons.length ? best.addons.map(a => ({ key: "DJMAX/" + a.rel, size: a.size })) : undefined,
                title: p.title, label: p.label, mode: p.mode, level: (p.charts[0] || {}).level || 0,
                bpm: Math.round((p.bpm || 0) * 100) / 100,
                notes: (p.charts[0] && p.charts[0].notes || []).length });

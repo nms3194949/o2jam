@@ -322,22 +322,45 @@ async function rebuildDjmaxEntries(job, onlyPaths){
     item.parsed.sounds.forEach((name, id) => {
       if (!unionSounds.has(id)) unionSounds.set(id, name);
     });
+  /* main pak + its add-on paks (ai_0001.pak …) form one sound set */
+  const pakItems = [...pendingPak.values()];
+  pakItems.forEach(p => {
+    if (!p.ids){ p.ids = djPakSongIds(p.pak.files); p.name = p.fileName; }
+  });
+  const groups = djGroupPaks(pakItems);
+  for (const [main, addons] of groups){
+    const sig = addons.map(a => a.dir + "/" + a.fileName).join("|");
+    if (main._addonSig === sig && main._combo) { main._addons = addons; continue; }
+    main._addons = addons; main._addonSig = sig;
+    /* name -> { pak, rec }: main pak first, add-ons only fill names it lacks */
+    const combo = new Map(), norm = new Map();
+    for (const part of [main].concat(addons)){
+      part.pak.files.forEach(f => {
+        const k = f.name.toLowerCase();
+        if (!combo.has(k)) combo.set(k, { pak: part.pak, rec: f, addon: part !== main });
+        const nk = normalizeFileName(f.name), st = "stem:" + stemOf(f.name);
+        if (!norm.has(nk)) norm.set(nk, { pak: part.pak, rec: f, addon: part !== main });
+        if (!norm.has(st)) norm.set(st, { pak: part.pak, rec: f, addon: part !== main });
+      });
+    }
+    main._combo = combo; main._comboNorm = norm;
+  }
   for (const [path, item] of pendingPt){
     await tick();
     if (onlyPaths && !onlyPaths.has(path)) continue;
     const { parsed } = item;
     let best = null, bestScore = -1;
-    for (const pakItem of pendingPak.values()){
+    for (const pakItem of groups.keys()){
       /* hit counts are cached: re-pairing after each batch used to
          rescan every PT x PAK x sample combination from scratch */
       const cacheKey = path + "|" + pakItem.dir + "/" + pakItem.fileName +
-                       "|" + pendingPt.size;
+                       "|" + pakItem._addonSig + "|" + pendingPt.size;
       let hit = djmaxScoreCache.get(cacheKey);
       if (hit === undefined){
         hit = 0;
         for (const id of parsed.referencedIds){
           const name = parsed.sounds.get(id) || unionSounds.get(id);
-          if (name && pakItem.pak.byBase.has(baseOf(name).toLowerCase())) hit++;
+          if (name && pakItem._combo.has(baseOf(name).toLowerCase())) hit++;
         }
         djmaxScoreCache.set(cacheKey, hit);
       }
@@ -345,25 +368,20 @@ async function rebuildDjmaxEntries(job, onlyPaths){
       if (score > bestScore){ bestScore = score; best = pakItem; }
     }
     const samples = new Map(), missing = [];
+    let fromAddon = 0;
     if (best){
       usedPaks.add(best);
-      if (!best._pakNorm){
-        const pakNorm = new Map();
-        best.pak.files.forEach(f => {
-          if (!pakNorm.has(normalizeFileName(f.name))) pakNorm.set(normalizeFileName(f.name), f);
-          const st = stemOf(f.name);
-          if (!pakNorm.has("stem:" + st)) pakNorm.set("stem:" + st, f);
-        });
-        best._pakNorm = pakNorm;
-      }
-      const pakNorm = best._pakNorm;
+      best._addons.forEach(a => usedPaks.add(a));
       for (const id of parsed.referencedIds){
         const name = parsed.sounds.get(id) || unionSounds.get(id);
         if (!name){ missing.push("sample #" + id + "（PT 未定義）"); continue; }
-        const rec = best.pak.byBase.get(baseOf(name).toLowerCase()) ||
-                    pakNorm.get(normalizeFileName(name)) ||
-                    pakNorm.get("stem:" + stemOf(name));
-        if (rec) samples.set(id, { kind:"pak", pak: best.pak, pakRec: rec, name });
+        const hitRec = best._combo.get(baseOf(name).toLowerCase()) ||
+                       best._comboNorm.get(normalizeFileName(name)) ||
+                       best._comboNorm.get("stem:" + stemOf(name));
+        if (hitRec){
+          samples.set(id, { kind:"pak", pak: hitRec.pak, pakRec: hitRec.rec, name });
+          if (hitRec.addon) fromAddon++;
+        }
         else missing.push(name);
       }
     }
@@ -375,6 +393,7 @@ async function rebuildDjmaxEntries(job, onlyPaths){
       charts: parsed.charts, samples, decoded: false,
       referencedCount: parsed.referencedIds.size,
       missingSamples: missing, pakName: best ? best.fileName : null,
+      pakAddons: best ? best._addons.map(a => a.fileName) : [], addonSamples: fromAddon,
       coverUrl: prev ? prev.coverUrl : null, bga: prev ? prev.bga : null,
       bgaLabel: prev ? prev.bgaLabel : "",
       baseDiagnostics: parsed.diagnostics, diagnostics: parsed.diagnostics.slice()
@@ -415,8 +434,10 @@ async function rebuildDjmaxEntries(job, onlyPaths){
     orphanPaks = [...pendingPak.values()]
       .filter(p => !usedPaks.has(p)).map(p => p.fileName);
   } else {
-    const usedNames = new Set(library
-      .filter(e => e.kind === "djmax" && e.pakName).map(e => e.pakName));
+    const usedNames = new Set();
+    library.filter(e => e.kind === "djmax" && e.pakName).forEach(e => {
+      usedNames.add(e.pakName); (e.pakAddons || []).forEach(n => usedNames.add(n));
+    });
     orphanPaks = [...pendingPak.values()]
       .filter(p => !usedNames.has(p.fileName)).map(p => p.fileName);
   }
@@ -616,7 +637,8 @@ function renderDetail(){
         (entry.missingSamples && entry.missingSamples.length ? "（缺 " + entry.missingSamples.length + "）" : "")
       : entry.kind === "djmax"
         ? "音效：" + entry.samples.size + " / " + (entry.referencedCount || 0) +
-          (entry.pakName ? "（" + escapeHtml(entry.pakName) + "）" : "（缺 .pak）") +
+          (entry.pakName ? "（" + escapeHtml(entry.pakName) +
+            (entry.pakAddons && entry.pakAddons.length ? "＋附加包 " + entry.pakAddons.length + " 個" : "") + "）" : "（缺 .pak）") +
           (entry.missingSamples && entry.missingSamples.length ? "（缺 " + entry.missingSamples.length + "）" : "")
         : "";
   const media = entryMedia(entry);

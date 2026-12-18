@@ -82,10 +82,15 @@ async function djmaxBgaScan(){
    Pick the current DJMAX folder, then the folder with the new files.
    Every new .pak / .pt is classified against the current set:
      完全相同      byte-identical to a current file (size + SHA-1) → skip it
-     同一首不同版本 a pak whose internal song folder (song/<id>/…) matches a
-                   current pak, or a .pt with the same name, but different bytes
+     附加音效包     xxx_0001.pak / _0002 … : extra sounds for a song's main
+                   pak (same internal song/<id>/ folder, different file
+                   name, no animation). Never replaces the main pak → add it
+     同一首不同版本 a main pak whose internal song folder matches a current
+                   main pak, or a .pt with the same name, but different bytes
      新歌 / 新譜面  nothing matches
-   and each pak is checked for the DJMAX animation (.vcq + .vce). Read only. */
+   Each new .pt is paired with a main pak + its add-on paks, the way the
+   game loads them, and the CSV says how many of its sounds it finds and
+   how many of those only the add-on paks hold. Read only. */
 async function djSha1(buf){
   const h = await crypto.subtle.digest("SHA-1", buf);
   return [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, "0")).join("");
@@ -106,15 +111,12 @@ async function djListFolder(root){
 async function djPakInfo(file){
   const buf = new Uint8Array(await file.arrayBuffer());
   const pak = parsePak(buf, file.name);
-  const ids = new Set();
-  for (const f of pak.files){
-    const m = f.path.replace(/\\/g, "/").match(/^song\/([^/]+)\//i);
-    if (m) ids.add(m[1].toLowerCase());
-  }
   const vce = pak.files.filter(f => /\.vce$/i.test(f.name)).length;
   const vcq = pak.files.some(f => /\.vcq$/i.test(f.name));
-  return { ids: [...ids], anim: vcq && vce > 0 ? vce : 0, sounds: new Set(pak.byBase.keys()) };
+  return { ids: djPakSongIds(pak.files), anim: vcq && vce > 0 ? vce : 0, sounds: new Set(pak.byBase.keys()),
+           addon: djIsAddonPak(file.name) };
 }
+const djAnimText = n => n ? "有（" + n + " 段）" : "沒有";
 /* the browser only opens a folder picker straight from a click, so the two
    folders are picked with two separate buttons */
 const djCmp = { oldRoot: null };
@@ -143,14 +145,152 @@ async function djmaxComparePickNew(){
   try { await djmaxCompare(djCmp.oldRoot, newRoot); }
   catch (e){ info.textContent = "比對中斷：" + (e && e.message || e); }
 }
+/* the classification itself, separate from the folder walking so it can be
+   tested: oldFiles / newFiles are [{ rel, name, size, pak?, pt?, same? }]
+   (pak = djPakInfo result, pt = parsePt result, same = the identical
+   current file, if any) */
+function djmaxClassify(oldFiles, newFiles){
+  const low = it => it.name.trim().toLowerCase();
+  const isPak = it => /\.pak$/.test(low(it));
+  const oldMainById = new Map(), oldPakByName = new Map(), oldPtByName = new Map();
+  for (const it of oldFiles){
+    if (isPak(it)){
+      oldPakByName.set(low(it), it);
+      if (it.pak && !it.pak.addon) it.pak.ids.forEach(id => { if (!oldMainById.has(id)) oldMainById.set(id, it); });
+    } else oldPtByName.set(low(it).replace(/(\.pt)+\s*$/, ""), it);
+  }
+  const newMainById = new Map();
+  for (const it of newFiles)
+    if (isPak(it) && it.pak && !it.pak.addon)
+      it.pak.ids.forEach(id => { if (!newMainById.has(id)) newMainById.set(id, it); });
+  const rows = [];
+  for (const it of newFiles){
+    const pak = isPak(it);
+    const row = { file: it.rel, type: pak ? "PAK" : "PT", MB: Math.round((it.size || 0) / 1048576 * 100) / 100,
+                  status: "", same_as: "", anim_new: "", anim_current: "", song_id: "", pak_for_pt: "",
+                  sounds: "", from_addon: "", note: "" };
+    const same = it.same || null;
+    if (pak){
+      const p = it.pak;
+      if (!p) row.note = "不是可讀的 DJMAX .pak";
+      else row.song_id = p.ids.join(" ");
+      const byName = oldPakByName.get(low(it));
+      if (p && p.addon){
+        /* add-on sound pak: find its main pak (current first, then new) */
+        const mainOld = p.ids.map(id => oldMainById.get(id)).find(Boolean);
+        const mainNew = p.ids.map(id => newMainById.get(id)).find(Boolean);
+        const main = mainOld || mainNew;
+        row.anim_new = p.anim ? "附加包（自己有 " + p.anim + " 段動畫）" : main ? "附加包（動畫在主包）" : "附加包（沒有動畫）";
+        if (main){
+          row.same_as = (mainOld ? "主包：" : "主包（新）：") + main.rel;
+          row.anim_current = "主包" + djAnimText(main.pak.anim);
+        }
+        if (same){
+          row.status = "完全相同（可略過）";
+          if (low(same) !== low(it)) row.note = "內容和目前的 " + same.rel + " 一樣，只是檔名不同";
+        } else if (byName){
+          row.status = "同名附加包、內容不同";
+          row.note = "目前已有同名的 " + byName.rel + "，直接複製會覆蓋它；主包不受影響";
+        } else if (main){
+          row.status = "附加音效包（直接加入）";
+          row.note = "檔名和主包不同，不會蓋掉主包；遊戲會把它跟主包一起載入";
+        } else {
+          row.status = "附加音效包（找不到主包）";
+          row.note = "目前和新檔案裡都沒有同一首的主包，單獨放進去用不到";
+        }
+      } else {
+        if (p) row.anim_new = djAnimText(p.anim);
+        const byId = p && p.ids.map(id => oldMainById.get(id)).find(Boolean);
+        const other = same || byId || byName;
+        if (other){
+          row.same_as = other.rel;
+          row.anim_current = other.pak ? djAnimText(other.pak.anim) : "";
+        }
+        const nameClash = byName && byName !== same && !(byId && byId === byName);
+        if (same){
+          row.status = "完全相同（可略過）";
+          if (low(same) !== low(it)) row.note = "內容和目前的 " + same.rel + " 一樣，只是檔名不同";
+        } else if (byId){
+          row.status = "同一首不同版本";
+          row.same_as = byId.rel;
+          row.anim_current = djAnimText(byId.pak.anim);
+          if (p.anim && !byId.pak.anim) row.note = "新版有動畫、目前沒有 → 建議換新";
+          else if (!p.anim && byId.pak.anim) row.note = "目前的有動畫、新版沒有 → 建議保留目前的";
+        } else if (byName){
+          row.status = "新歌（檔名撞名）";
+          row.same_as = byName.rel;
+          row.anim_current = byName.pak ? djAnimText(byName.pak.anim) : "";
+        } else row.status = "新歌";
+        if (nameClash) row.note = (row.note ? row.note + "；" : "") +
+          "注意：目前已有同名的 " + byName.rel + "（" + ((byName.pak && byName.pak.ids.join(" ")) || "內容不同") + "），直接複製會覆蓋，請先改名";
+      }
+    } else {
+      const stemName = low(it).replace(/(\.pt)+\s*$/, "");
+      const byName = oldPtByName.get(stemName);
+      if (same){ row.status = "完全相同（可略過）"; row.same_as = same.rel; }
+      else if (byName){ row.status = "同名譜面、內容不同"; row.same_as = byName.rel; }
+      else row.status = "新譜面";
+      const warn = same && byName && byName !== same
+        ? "內容和目前的 " + same.rel + " 一樣；但目前另有同名的 " + byName.rel + "（內容不同），直接複製會覆蓋"
+        : same && low(same) !== low(it) ? "內容和目前的 " + same.rel + " 一樣，只是檔名不同"
+        : byName && !same ? "直接複製會覆蓋目前的同名檔" : "";
+      row.note = it.pt ? (it.pt.charts[0] ? it.pt.charts[0].notes.length : 0) + " 個音符・" + it.pt.label
+                       : "不是可讀的 .pt";
+      if (warn) row.note += "；" + warn;
+    }
+    rows.push(row);
+  }
+  /* which sound set each new pt would play with: a main pak plus its
+     add-on paks, current and new together (new main paks first on ties) */
+  const pool = [];
+  const addPool = (it, isNew) => { if (it.pak) pool.push({ rel: it.rel, name: it.name, dir: "", ids: it.pak.ids, sounds: it.pak.sounds, anim: it.pak.anim, isNew }); };
+  newFiles.filter(isPak).forEach(it => addPool(it, true));
+  oldFiles.filter(isPak).forEach(it => addPool(it, false));
+  const groups = djGroupPaks(pool);
+  const sets = [...groups].map(([main, addons]) => ({ main, addons,
+    addonOnly: new Set([].concat(...addons.map(a => [...a.sounds])).filter(n => !main.sounds.has(n))) }));
+  for (const row of rows){
+    if (row.type !== "PT") continue;
+    const it = newFiles.find(f => f.rel === row.file);
+    if (!it || !it.pt) continue;
+    const names = [];
+    for (const id of it.pt.referencedIds){
+      const nm = it.pt.sounds.get(id);
+      if (nm) names.push(baseOf(nm).toLowerCase());
+    }
+    let best = null, bestHit = 0, bestAdd = 0;
+    for (const g of sets){
+      let hit = 0, add = 0;
+      for (const n of names){
+        if (g.main.sounds.has(n)) hit++;
+        else if (g.addonOnly.has(n)){ hit++; add++; }
+      }
+      if (hit > bestHit || (hit === bestHit && hit > 0 && g.main.isNew && best && !best.main.isNew)){
+        bestHit = hit; bestAdd = add; best = g;
+      }
+    }
+    if (best){
+      row.pak_for_pt = (best.main.isNew ? "新：" : "目前：") + best.main.rel +
+        (best.addons.length ? "＋附加包 " + best.addons.length + " 個" : "");
+      row.anim_new = djAnimText(best.main.anim);
+      row.sounds = bestHit + " / " + it.pt.referencedIds.size;
+      row.from_addon = bestAdd;
+      if (bestHit < it.pt.referencedIds.size)
+        row.note += "；缺 " + (it.pt.referencedIds.size - bestHit) + " 個音效（那幾個音不會出聲）";
+    } else {
+      row.pak_for_pt = "找不到對應的 .pak（無法發聲）";
+      row.sounds = "0 / " + it.pt.referencedIds.size;
+    }
+  }
+  return rows;
+}
 async function djmaxCompare(oldRoot, newRoot){
   const info = $("djCmpInfo");
   const tick = () => new Promise(r => setTimeout(r, 0));
   info.textContent = "列出檔案…";
   const oldFiles = await djListFolder(oldRoot), newFiles = await djListFolder(newRoot);
   if (!newFiles.length){ info.textContent = "「" + newRoot.name + "」（含子資料夾）裡沒有 .pak 或 .pt 檔。如果新檔案還是 zip／rar 壓縮檔，請先解壓縮。"; return; }
-  /* current set: sizes (+ hash on demand), pak song ids, pt names */
-  const oldBySize = new Map(), oldPakById = new Map(), oldPtByName = new Map(), oldPakByName = new Map();
+  const oldBySize = new Map();
   const hashCache = new Map();
   const hashOf = async it => {
     if (!hashCache.has(it)) hashCache.set(it, await djSha1(await (await it.h.getFile()).arrayBuffer()));
@@ -163,120 +303,50 @@ async function djmaxCompare(oldRoot, newRoot){
     it.size = file.size;
     if (!oldBySize.has(it.size)) oldBySize.set(it.size, []);
     oldBySize.get(it.size).push(it);
-    const low = it.name.trim().toLowerCase();
-    if (/\.pak$/.test(low)){
-      oldPakByName.set(low, it);
-      try{
-        it.pak = await djPakInfo(file);
-        it.pak.ids.forEach(id => { if (!oldPakById.has(id)) oldPakById.set(id, it); });
-      }catch(e){ it.pak = null; }
+    if (/\.pak$/i.test(it.name.trim())){
+      try { it.pak = await djPakInfo(file); }catch(e){ it.pak = null; }
       if (k % 5 === 0){ info.textContent = "讀取目前的音效包 " + k + " / " + oldFiles.length; await tick(); }
-    } else oldPtByName.set(low.replace(/(\.pt)+\s*$/, ""), it);
+    }
   }
-  const identicalTo = async it => {
-    for (const o of oldBySize.get(it.size) || [])
-      if (await hashOf(o) === await hashOf(it)) return o;
-    return null;
-  };
-  const rows = [];
-  const newPaks = [];
   k = 0;
   for (const it of newFiles){
     k++;
-    info.textContent = "比對新檔案 " + k + " / " + newFiles.length + "：" + it.rel;
+    info.textContent = "讀取新檔案 " + k + " / " + newFiles.length + "：" + it.rel;
     await tick();
     const file = await it.h.getFile();
     it.size = file.size;
-    const low = it.name.trim().toLowerCase(), isPak = /\.pak$/.test(low);
-    const row = { file: it.rel, type: isPak ? "PAK" : "PT", MB: Math.round(file.size / 1048576 * 100) / 100,
-                  status: "", same_as: "", anim_new: "", anim_current: "", song_id: "", pak_for_pt: "", note: "" };
-    const same = await identicalTo(it);
-    if (isPak){
-      let p = null;
-      try { p = await djPakInfo(file); }catch(e){ row.note = "不是可讀的 DJMAX .pak"; }
-      if (p){
-        newPaks.push({ it, p });
-        row.song_id = p.ids.join(" ");
-        row.anim_new = p.anim ? "有（" + p.anim + " 段）" : "沒有";
-      }
-      const byId = p && p.ids.map(id => oldPakById.get(id)).find(Boolean);
-      const byName = oldPakByName.get(low);
-      const other = same || byId || byName;
-      if (other){
-        row.same_as = other.rel;
-        row.anim_current = other.pak ? (other.pak.anim ? "有（" + other.pak.anim + " 段）" : "沒有") : "";
-      }
-      const nameClash = byName && byName !== same && !(byId && byId === byName);
-      if (same){
-        row.status = "完全相同（可略過）";
-        if (same.name.trim().toLowerCase() !== low) row.note = "內容和目前的 " + same.rel + " 一樣，只是檔名不同";
-      } else if (byId){
-        row.status = "同一首不同版本";
-        row.same_as = byId.rel;
-        row.anim_current = byId.pak.anim ? "有（" + byId.pak.anim + " 段）" : "沒有";
-        if (p.anim && !byId.pak.anim) row.note = "新版有動畫、目前沒有 → 建議換新";
-        else if (!p.anim && byId.pak.anim) row.note = "目前的有動畫、新版沒有 → 建議保留目前的";
-      } else if (byName){
-        row.status = "新歌（檔名撞名）";
-        row.same_as = byName.rel;
-        row.anim_current = byName.pak ? (byName.pak.anim ? "有（" + byName.pak.anim + " 段）" : "沒有") : "";
-      } else row.status = "新歌";
-      if (nameClash) row.note = (row.note ? row.note + "；" : "") +
-        "注意：目前已有同名的 " + byName.rel + "（" + ((byName.pak && byName.pak.ids.join(" ")) || "內容不同") + "），直接複製會覆蓋，請先改名";
+    for (const o of oldBySize.get(it.size) || [])
+      if (await hashOf(o) === await hashOf(it)){ it.same = o; break; }
+    if (/\.pak$/i.test(it.name.trim())){
+      try { it.pak = await djPakInfo(file); }catch(e){ it.pak = null; }
     } else {
-      const stemName = low.replace(/(\.pt)+\s*$/, "");
-      const byName = oldPtByName.get(stemName);
-      if (same){ row.status = "完全相同（可略過）"; row.same_as = same.rel; }
-      else if (byName){ row.status = "同名譜面、內容不同"; row.same_as = byName.rel; }
-      else row.status = "新譜面";
-      const warn = same && byName && byName !== same
-        ? "內容和目前的 " + same.rel + " 一樣；但目前另有同名的 " + byName.rel + "（內容不同），直接複製會覆蓋"
-        : same && same.name.trim().toLowerCase() !== low ? "內容和目前的 " + same.rel + " 一樣，只是檔名不同"
-        : byName && !same ? "直接複製會覆蓋目前的同名檔" : "";
-      try{
-        const pt = parsePt(await file.arrayBuffer(), it.name);
-        it.pt = pt;
-        row.note = (pt.charts[0] ? pt.charts[0].notes.length : 0) + " 個音符・" + pt.label;
-      }catch(e){ row.note = "不是可讀的 .pt"; }
-      if (warn) row.note += "；" + warn;
+      try { it.pt = parsePt(await file.arrayBuffer(), it.name); }catch(e){ it.pt = null; }
     }
-    rows.push(row);
   }
-  /* which pak each new pt would play with (new paks first, then current) */
-  const pakPool = newPaks.map(x => ({ rel: x.it.rel, sounds: x.p.sounds, anim: x.p.anim, isNew: true }))
-    .concat(oldFiles.filter(o => o.pak).map(o => ({ rel: o.rel, sounds: o.pak.sounds, anim: o.pak.anim, isNew: false })));
-  for (const row of rows){
-    if (row.type !== "PT") continue;
-    const it = newFiles.find(f => f.rel === row.file);
-    if (!it || !it.pt) continue;
-    let best = null, bestHit = 0;
-    for (const pk of pakPool){
-      let hit = 0;
-      for (const id of it.pt.referencedIds){
-        const nm = it.pt.sounds.get(id);
-        if (nm && pk.sounds.has(baseOf(nm).toLowerCase())) hit++;
-      }
-      if (hit > bestHit || (hit === bestHit && hit > 0 && pk.isNew && best && !best.isNew)){ bestHit = hit; best = pk; }
-    }
-    if (best){
-      row.pak_for_pt = (best.isNew ? "新：" : "目前：") + best.rel;
-      row.anim_new = best.anim ? "有（" + best.anim + " 段）" : "沒有";
-    } else row.pak_for_pt = "找不到對應的 .pak（無法發聲）";
-  }
+  const rows = djmaxClassify(oldFiles, newFiles);
   const count = s => rows.filter(r => r.status === s).length;
   const pakRows = rows.filter(r => r.type === "PAK"), ptRows = rows.filter(r => r.type === "PT");
+  const addonRows = pakRows.filter(r => /附加/.test(r.status) && !/^完全相同/.test(r.status));
+  const ptAddon = ptRows.filter(r => r.from_addon > 0 && r.status !== "完全相同（可略過）");
+  const ptShort = ptRows.filter(r => /缺 \d+ 個音效/.test(r.note) && r.status !== "完全相同（可略過）");
   info.innerHTML =
     "新檔案 " + rows.length + " 個（音效包 " + pakRows.length + "、譜面 " + ptRows.length + "）：<br>" +
     "・<b>完全相同，可略過</b>：" + count("完全相同（可略過）") + " 個<br>" +
+    (addonRows.length ? "・<b>附加音效包</b>（_0001、_0002…）：" + addonRows.length +
+      " 個，檔名和主包不同、不會蓋掉主包，直接加入（遊戲會跟主包一起載入）" +
+      (count("附加音效包（找不到主包）") ? "，其中 " + count("附加音效包（找不到主包）") + " 個找不到主包" : "") + "<br>" : "") +
     "・<b>同一首不同版本</b>：" + count("同一首不同版本") + " 個音效包、同名譜面內容不同 " + count("同名譜面、內容不同") + " 個<br>" +
     "・<b>新歌</b>：" + (count("新歌") + count("新歌（檔名撞名）")) + " 個音效包（其中有動畫 " +
       pakRows.filter(r => /^新歌/.test(r.status) && /^有/.test(r.anim_new)).length + " 個）、新譜面 " + count("新譜面") + " 個<br>" +
+    (ptAddon.length ? "・<b>會用到附加包音效的新譜面</b>：" + ptAddon.length + " 張（沒放附加包，這些音就不會出聲）<br>" : "") +
+    (ptShort.length ? "・<b>音效不齊的新譜面</b>：" + ptShort.length + " 張（缺的音見 CSV 的 sounds 欄）<br>" : "") +
     (rows.some(r => /會覆蓋/.test(r.note)) ? "・<b style=\"color:#ff9b7a\">會覆蓋目前檔案的</b>：" + rows.filter(r => /會覆蓋/.test(r.note)).length + " 個（檔名相同但內容不同，複製前請先改名，見 CSV 的 note 欄）<br>" : "") +
     (ptRows.some(r => /找不到/.test(r.pak_for_pt)) ? "・<b>找不到音效包的譜面</b>：" + ptRows.filter(r => /找不到/.test(r.pak_for_pt)).length + " 個（放進去也不會有聲音）<br>" : "") +
-    "完整清單 CSV 已下載（每個新檔案的判斷、對應的目前檔案、有沒有動畫）。";
-  const head = ["file", "type", "MB", "status", "same_as", "anim_new", "anim_current", "song_id", "pak_for_pt", "note"];
+    "完整清單 CSV 已下載（每個新檔案的判斷、對應的目前檔案、有沒有動畫、譜面找到幾個音效）。";
+  const head = ["file", "type", "MB", "status", "same_as", "anim_new", "anim_current", "song_id", "pak_for_pt", "sounds", "from_addon", "note"];
   const esc = v => { const s = String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-  const order = { "完全相同（可略過）": 3, "同一首不同版本": 1, "同名譜面、內容不同": 1, "新歌（檔名撞名）": 0, "新歌": 0, "新譜面": 2 };
+  const order = { "新歌（檔名撞名）": 0, "新歌": 0, "同一首不同版本": 1, "同名譜面、內容不同": 1, "同名附加包、內容不同": 1,
+                  "附加音效包（直接加入）": 2, "附加音效包（找不到主包）": 2, "新譜面": 2, "完全相同（可略過）": 3 };
   rows.sort((a, b) => (a.type === b.type ? 0 : a.type === "PAK" ? -1 : 1) || (order[a.status] - order[b.status]) || a.file.localeCompare(b.file));
   const csv = "\ufeff" + [head.join(",")].concat(rows.map(r => head.map(h => esc(r[h])).join(","))).join("\n");
   const a = document.createElement("a");
