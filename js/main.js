@@ -24,11 +24,11 @@ function menuItems(name){
       { label:"開始 / 重新開始", sc:"F6", act:startGame },
       { label: state === "paused" ? "繼續演奏" : "暫停", sc:"Esc",
         act:() => state === "playing" ? pauseGame() : resumeGame() },
-      { label:"離開演奏", act:quitToMenu },
+      { label:"結束播放", sc:"F7", act:() => quitToMenu(true) },
       { label:"開始畫面", chk:chk(!$("menuOverlay").hidden), act:reopenOverlay },
       { sep:true },
       { label: recState ? "停止錄影並下載" : "開始錄影", sc:"F8", act:toggleRecording },
-      { label:"自動演奏", sc:"F5", chk:chk(settings.autoPlay), act:toggleAutoPlay },
+      { label:"自動演奏", chk:chk(settings.autoPlay), act:toggleAutoPlay },
       { label:"速度 −0.5", sc:"F1 / [", act:() => setSpeed(settings.speed - 0.5, true) },
       { label:"速度 +0.5", sc:"F2 / ]", act:() => setSpeed(settings.speed + 0.5, true) }
     ];
@@ -114,7 +114,7 @@ document.addEventListener("click", e => {
   if (!e.target.closest(".menubar")) closeMenus();
 });
 $("exitBtn").addEventListener("click", e => {
-  if (state === "playing" || state === "paused" || state === "finished") quitToMenu();
+  if (state === "playing" || state === "paused" || state === "finished") quitToMenu(true);
   else openPanelMobile();
   e.currentTarget.blur();
 });
@@ -144,9 +144,9 @@ $("pauseBtn").addEventListener("click", e => {
 });
 $("resumeBtn").addEventListener("click", e => { resumeGame(); e.currentTarget.blur(); });
 $("restartBtn").addEventListener("click", e => { startGame(); e.currentTarget.blur(); });
-$("quitBtn").addEventListener("click", quitToMenu);
+$("quitBtn").addEventListener("click", () => quitToMenu(true));
 $("againBtn").addEventListener("click", e => { startGame(); e.currentTarget.blur(); });
-$("backBtn").addEventListener("click", quitToMenu);
+$("backBtn").addEventListener("click", () => quitToMenu(true));
 $("packPreviewBtn").addEventListener("click", e => { renderPackPreview(); e.currentTarget.blur(); });
 $("packExportBtn").addEventListener("click", e => { exportLibraryPack(); e.currentTarget.blur(); });
 for (const id of ["loadCancelBtn", "packCancelBtn", "jobCancelBtn"])
@@ -354,6 +354,9 @@ $("ringVisSeg").addEventListener("click", e => {
   settings.ringVis = b.dataset.vis;
   applySettingsToUI(); b.blur();
   showToast("戒指：" + { none:"正常顯示", hidden:"Hidden", sudden:"Sudden", dark:"Dark" }[settings.ringVis]);
+});
+$("autoPlayOn").addEventListener("change", e => {
+  if (!!settings.autoPlay !== e.target.checked) toggleAutoPlay();
 });
 $("previewOn").addEventListener("change", e => {
   settings.preview = e.target.checked;

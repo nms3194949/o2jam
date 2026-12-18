@@ -294,6 +294,7 @@ function syncThumbGrids(){
 }
 function applySettingsToUI(){
   if ($("previewOn")) $("previewOn").checked = settings.preview !== false;
+  if ($("autoPlayOn")) $("autoPlayOn").checked = !!settings.autoPlay;
   const segSel = (id, attr, val) => document.querySelectorAll("#" + id + " button").forEach(el =>
     el.classList.toggle("selected", el.dataset[attr] === val));
   segSel("judgeModeSeg", "jm", settings.judgeMode || "bpm");

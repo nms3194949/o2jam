@@ -20,13 +20,14 @@ window.addEventListener("keydown", e => {
      the browser lets the page see the key at all. Match e.key as well
      as e.code for keyboards/drivers that report only one of them. */
   const isFn = name => e.code === name || e.key === name;
-  if (isFn("F1") || isFn("F2") || isFn("F5") || isFn("F6") || isFn("F8") || isFn("F9") || isFn("F11")){
+  if (isFn("F1") || isFn("F2") || isFn("F5") || isFn("F6") || isFn("F7") || isFn("F8") || isFn("F9") || isFn("F11")){
     e.preventDefault();
     if (isFn("F1")) setSpeed(settings.speed - 0.5, true);
     else if (isFn("F2")) setSpeed(settings.speed + 0.5, true);
     else if (!e.repeat){
-      if (isFn("F5")) toggleAutoPlay();
-      else if (isFn("F6")) startGame();
+      /* F5 only blocks the browser reload; autoplay is a checkbox now */
+      if (isFn("F6")) startGame();
+      else if (isFn("F7")){ if (state === "playing" || state === "paused" || state === "finished") quitToMenu(true); }
       else if (isFn("F8")) toggleRecording();
       else if (isFn("F9")) cycleBg();
       else if (isFn("F11")) toggleFullscreen();
@@ -101,7 +102,7 @@ window.addEventListener("keydown", e => {
     for (const id of ["pauseOverlay","resultOverlay","menuOverlay"])
       if (!$(id).hidden){ dismissOverlay(id); return; }
     if (state === "playing") pauseGame();
-    else if (state === "paused" || state === "finished") quitToMenu();
+    else if (state === "paused" || state === "finished") quitToMenu(true);
     else reopenOverlay(); /* idle + dismissed: Esc toggles the card back */
     return;
   }
@@ -112,6 +113,9 @@ window.addEventListener("keydown", e => {
   }
   if (e.code === "KeyR" && (state === "playing" || state === "paused" || state === "finished")){
     startGame(); return;
+  }
+  if ((e.code === "Enter" || e.code === "NumpadEnter") && state === "paused"){
+    resumeGame(); return;
   }
   if (e.code === "Enter" && (state === "idle" || state === "finished")){
     startGame(); return;

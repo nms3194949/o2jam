@@ -211,7 +211,9 @@ function draw(now){
       const tailY = n.dur ? judgeY - ((n.sq ?? n.time + n.dur) - ts) * pxPerSec : headY;
       if (n.state !== "holding" && (headY < -50 || tailY > judgeY + 30)) continue;
       if (n.dur > 0){
-        const broken = n.state === "broken";
+        /* a missed / released long note keeps falling exactly like a live
+           one (original behaviour): no grey-out, no fade */
+        const broken = false;
         const top = Math.max(0, tailY);
         const bot = n.state === "holding" ? judgeY : Math.min(headY, judgeY + 24);
         if (bot > top){
@@ -247,7 +249,7 @@ function draw(now){
       }
       if (n.state === "holding") drawNote(n.lane, judgeY);
       else if (headY > -30 && headY < judgeY + 24)
-        drawNote(n.lane, headY, n.state === "broken" ? 0.4 : 1);
+        drawNote(n.lane, headY, 1);
       if (n.state === "holding") holdingLanes.push(n.lane);
     }
   } else if (!beatTest && !fxLab.on){

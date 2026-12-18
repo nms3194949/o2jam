@@ -9,8 +9,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/main.css?v=20261218-22">
-<link rel="stylesheet" href="css/skin-sprites.css?v=20261218-22">
+<link rel="stylesheet" href="css/main.css?v=20261218-23">
+<link rel="stylesheet" href="css/skin-sprites.css?v=20261218-23">
 </head>
 </head>
 <body>
@@ -129,9 +129,9 @@
         <h1 id="menuTitle">霓虹高速公路</h1>
         <p class="sub" id="menuSub"></p>
         <div class="keys-guide" id="keysGuide" aria-hidden="true"></div>
-        <p class="tips">音符到判定線按下，長條按住不放；手機可直接點軌道。<br><b>F1／F2</b> 調速　<b>F5</b> 自動演奏　<b>F6</b> 開始／重開　<b>Esc</b> 關閉此卡片</p>
+        <p class="tips">音符到判定線按下，長條按住不放；手機可直接點軌道。<br><b>F1／F2</b> 調速　<b>F6</b> 開始　<b>F7</b> 結束　<b>Esc</b> 關閉此卡片</p>
         <button class="big-btn" id="startBtn">▶ 開始演奏</button>
-        <button class="ghost-btn" id="menuRecBtn">⏺ 開始錄影（F8）</button>
+        <button class="ghost-btn" id="menuRecBtn" hidden>⏺ 開始錄影（F8）</button>
         <button class="ghost-btn" id="menuSettingsBtn">選曲 / 載入譜面 / 設定</button>
       </div>
     </div>
@@ -142,7 +142,7 @@
         <div class="kicker">PAUSED</div>
         <h1>暫停中</h1>
         <p class="sub">休息一下，節奏不會跑掉。</p>
-        <button class="big-btn" id="resumeBtn">▶ 繼續演奏</button>
+        <button class="big-btn" id="resumeBtn">▶ 繼續演奏（Enter）</button>
         <button class="ghost-btn" id="restartBtn">↻ 重新開始（F6）</button>
         <button class="ghost-btn" id="quitBtn">回到選曲（Esc）</button>
       </div>
@@ -198,7 +198,9 @@
         <table class="help-table">
           <tr><td>S D F 空白 J K L</td><td>七軌演奏（可在設定自訂鍵位）</td></tr>
           <tr><td>F1 / F2（備用 [ / ]、- / =）</td><td>下落速度 −0.5 / +0.5（×0.5–×8.0），選歌與遊玩中都有效</td></tr>
-          <tr><td>F5</td><td>自動演奏開關</td></tr>
+          <tr><td>F6</td><td>開始播放（播放中為重新開始）</td></tr>
+          <tr><td>F7</td><td>結束播放，回到歌曲清單</td></tr>
+          <tr><td>Enter</td><td>暫停中：繼續演奏；選曲時：開始</td></tr>
           <tr><td>F6</td><td>開始 / 重新開始</td></tr>
           <tr><td>F8</td><td>開始 / 停止錄影（停止後自動下載影片）</td></tr>
           <tr><td>F9</td><td>切換背景風格（12 種）</td></tr>
@@ -267,6 +269,7 @@
           <label class="diff-check"><input type="checkbox" class="diff-filter" value="hard" checked>困難</label>
           <label class="diff-check" title="DJMAX／BMS 的 5 鍵譜面"><input type="checkbox" id="show5k">顯示 5K</label>
           <label class="diff-check" title="選到歌時播放一段音樂"><input type="checkbox" id="previewOn" checked>試聽</label>
+          <label class="diff-check" title="勾選後由電腦自動演奏（不列入成績）"><input type="checkbox" id="autoPlayOn">自動演奏</label>
           <input type="search" id="searchInput" placeholder="搜尋歌名 / 藝人 / 檔案" aria-label="搜尋歌單">
         </div>
         <div id="songCount"></div>
@@ -414,7 +417,7 @@
       <p class="hint">關閉時血量歸零不中斷，繼續演奏到結尾，結算會標示血量曾歸零。</p>
     </div>
     <div class="field" style="margin-top:10px">
-      <label>自動演奏（F5）</label>
+      <label>自動演奏（歌曲清單下方也可勾選）</label>
       <div class="seg two" id="autoSeg" role="group" aria-label="自動演奏開關">
         <button data-auto="0" class="selected">關閉</button>
         <button data-auto="1">開啟</button>
@@ -669,39 +672,39 @@
       <li><b>長條音符</b>按下後要持續按住到尾巴，提早放開會斷 Combo。</li>
       <li>判定分 <b>COOL / GOOD / BAD / MISS</b>，MISS 會扣血；<b>死亡判定預設關閉</b>，血量歸零也會繼續演奏到結尾（可在「遊玩」分頁開啟）。</li>
       <li><b>JAM 槽</b>集滿進入 JAM TIME，8 秒內分數加倍。</li>
-      <li>原版快捷鍵：<b>F1／F2</b> 調速（×0.5–×8.0，瀏覽器攔截 F1 時改按 <b>[／]</b> 或 <b>-／=</b>）、<b>F5</b> 自動演奏、<b>F6</b> 開始／重開、<b>F8</b> 錄影（停止後自動下載，可在設定開「開局自動錄影」）、<b>F9</b> 切換背景、<b>F11</b> 全螢幕、<b>Esc</b> 暫停／離開、<b>4／Shift+4</b> Keysound 音量、<b>5／Shift+5</b> BGM 音量。選歌時<b>上下鍵</b>移動、<b>Enter</b> 開始；切換視窗會自動暫停。完整一覽在上方「幫助(H)」。</li>
+      <li>原版快捷鍵：<b>F1／F2</b> 調速（×0.5–×8.0，瀏覽器攔截 F1 時改按 <b>[／]</b> 或 <b>-／=</b>）、<b>F6</b> 開始／重開、<b>F7</b> 結束播放、<b>F8</b> 錄影（停止後自動下載，可在設定開「開局自動錄影」）、<b>F9</b> 切換背景、<b>F11</b> 全螢幕、<b>Esc</b> 暫停／離開、<b>4／Shift+4</b> Keysound 音量、<b>5／Shift+5</b> BGM 音量。選歌時<b>上下鍵</b>移動、<b>Enter</b> 開始；切換視窗會自動暫停。完整一覽在上方「幫助(H)」。</li>
     </ul>
     </section>
 </aside>
 </div>
 
-<script src="js/assets-bg.js?v=20261218-22"></script>
-<script src="js/core.js?v=20261218-22"></script>
-<script src="js/assets-skin.js?v=20261218-22"></script>
-<script src="js/state.js?v=20261218-22"></script> <script src="js/records.js?v=20261218-22"></script>
-<script src="js/audio.js?v=20261218-22"></script>
-<script src="js/encoding.js?v=20261218-22"></script>
-<script src="js/parsers/ojn.js?v=20261218-22"></script>
-<script src="js/parsers/bms.js?v=20261218-22"></script>
-<script src="js/gameplay.js?v=20261218-22"></script>
-<script src="js/render.js?v=20261218-22"></script>
-<script src="js/hitfx.js?v=20261218-22"></script>
-<script src="js/record.js?v=20261218-22"></script>
-<script src="js/loaders.js?v=20261218-22"></script>
-<script src="js/video.js?v=20261218-22"></script>
-<script src="js/djmax-bga.js?v=20261218-22"></script>
-<script src="js/parsers/pt.js?v=20261218-22"></script>
-<script src="js/songlist.js?v=20261218-22"></script> <script src="js/preview.js?v=20261218-22"></script>
-<script src="js/audio-cache.js?v=20261218-22"></script>
-<script src="js/perf.js?v=20261218-22"></script>
-<script src="js/library-store.js?v=20261218-22"></script>
-<script src="js/cloud-library.js?v=20261218-22"></script>
-<script src="js/djmax-bga-scan.js?v=20261218-22"></script>
-<script src="js/audio-debug.js?v=20261218-22"></script>
-<script src="js/format-loaders.js?v=20261218-22"></script>
-<script src="js/organize.js?v=20261218-22"></script>
-<script src="js/settings-ui.js?v=20261218-22"></script>
-<script src="js/input.js?v=20261218-22"></script>
-<script src="js/main.js?v=20261218-22"></script>
+<script src="js/assets-bg.js?v=20261218-23"></script>
+<script src="js/core.js?v=20261218-23"></script>
+<script src="js/assets-skin.js?v=20261218-23"></script>
+<script src="js/state.js?v=20261218-23"></script> <script src="js/records.js?v=20261218-23"></script>
+<script src="js/audio.js?v=20261218-23"></script>
+<script src="js/encoding.js?v=20261218-23"></script>
+<script src="js/parsers/ojn.js?v=20261218-23"></script>
+<script src="js/parsers/bms.js?v=20261218-23"></script>
+<script src="js/gameplay.js?v=20261218-23"></script>
+<script src="js/render.js?v=20261218-23"></script>
+<script src="js/hitfx.js?v=20261218-23"></script>
+<script src="js/record.js?v=20261218-23"></script>
+<script src="js/loaders.js?v=20261218-23"></script>
+<script src="js/video.js?v=20261218-23"></script>
+<script src="js/djmax-bga.js?v=20261218-23"></script>
+<script src="js/parsers/pt.js?v=20261218-23"></script>
+<script src="js/songlist.js?v=20261218-23"></script> <script src="js/preview.js?v=20261218-23"></script>
+<script src="js/audio-cache.js?v=20261218-23"></script>
+<script src="js/perf.js?v=20261218-23"></script>
+<script src="js/library-store.js?v=20261218-23"></script>
+<script src="js/cloud-library.js?v=20261218-23"></script>
+<script src="js/djmax-bga-scan.js?v=20261218-23"></script>
+<script src="js/audio-debug.js?v=20261218-23"></script>
+<script src="js/format-loaders.js?v=20261218-23"></script>
+<script src="js/organize.js?v=20261218-23"></script>
+<script src="js/settings-ui.js?v=20261218-23"></script>
+<script src="js/input.js?v=20261218-23"></script>
+<script src="js/main.js?v=20261218-23"></script>
 </body>
 </html>

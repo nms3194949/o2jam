@@ -422,7 +422,10 @@ function resumeGame(){
   if (actx) actx.resume();
   resumeBga();
 }
-function quitToMenu(){
+/* toList: the player asked to leave (回到選曲 / Esc / F7 / EXIT) → show the
+   song list; otherwise (a new song was picked) show that song's start card */
+function quitToMenu(toList){
+  toList = toList === true;
   playSession++;
   endFade = false;
   if (typeof applyVolumes === "function") applyVolumes();
@@ -435,8 +438,12 @@ function quitToMenu(){
   playEntry = null;
   setOverlayHidden("pauseOverlay", true);
   setOverlayHidden("resultOverlay", true);
-  setOverlayHidden("menuOverlay", false);
+  setOverlayHidden("menuOverlay", toList);
   refreshMenu();
+  if (toList){
+    if (typeof showPanelTab === "function") showPanelTab("songs");
+    if (typeof openPanelMobile === "function") openPanelMobile();
+  }
 }
 function finishGame(failed){
   if (state === "finished") return;
