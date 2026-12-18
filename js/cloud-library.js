@@ -405,6 +405,7 @@ async function cloudBuildIndexFrom(root, onProgress){
   return { version: 3, generated: new Date().toISOString(), songs, bms, djmax,
            stats: { songs: songs.length, bmsCharts: bms.length, djmaxCharts: djmax.length,
                     djmaxPaks: new Set(djmax.map(d => d.pak).filter(Boolean)).size,
+                    djmaxAnimPaks: new Set(djmax.filter(d => d.anim > 0).map(d => d.pak)).size,
                     bmsPacks: new Set(bms.map(b => b.pack)).size,
                     jupiterOjmUsingMusic: dupOjm, jupiterDuplicateCharts: dupSong } };
 }
