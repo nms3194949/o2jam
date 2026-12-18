@@ -153,7 +153,18 @@ function cloudAddPlaceholders(idx){
     });
     n++;
   }
+  const unhex = s => new Uint8Array((s.match(/../g) || []).map(x => parseInt(x, 16)));
   for (const s of idx.songs){
+    /* titles are re-decoded from the raw header bytes with the current
+       encoding detector / manual setting, so detector fixes apply
+       without rebuilding the index */
+    if (s.raw){
+      try{
+        const d = decodeTextGroup({ title: unhex(s.raw[0]), artist: unhex(s.raw[1]), noter: unhex(s.raw[2]) },
+                                  settings.titleEncoding);
+        s.title = d.title || s.title; s.artist = d.artist; s.noter = d.noter;
+      }catch(e){}
+    }
     const localId = "ojn:" + (cloudLocalPrefix(s.folder) + s.base).toLowerCase();
     if (have.has(localId) || have.has("ojn:" + s.base.toLowerCase()) && s.folder === "Music") continue;
     library.push({
@@ -309,8 +320,10 @@ async function cloudBuildIndexFrom(root, onProgress){
         if (same){ ojm = "Music/" + same.name; ojmSize = same.file.size; dupOjm++; }
         else { ojm = f.tag + "/" + ojmIt.name; ojmSize = ojmIt.file.size; }
       }
+      const hex = u => [...(u || [])].map(b => b.toString(16).padStart(2, "0")).join("");
       songs.push({
         folder: f.tag, base, ojn: f.tag + "/" + it.name, ojnSize: it.file.size, ojm, ojmSize,
+        raw: h.rawText ? [hex(h.rawText.title), hex(h.rawText.artist), hex(h.rawText.noter)] : null,
         title: text.title || base, artist: text.artist || "", noter: text.noter || "",
         bpm: Math.round(h.bpm * 100) / 100, genre: h.genre,
         levels: h.levels, notes: parsed.charts.map(c => c.notes.length)
