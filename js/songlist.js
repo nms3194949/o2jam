@@ -395,6 +395,7 @@ async function rebuildDjmaxEntries(job, onlyPaths){
       missingSamples: missing, pakName: best ? best.fileName : null,
       pakAddons: best ? best._addons.map(a => a.fileName) : [], addonSamples: fromAddon,
       coverUrl: prev ? prev.coverUrl : null, bga: prev ? prev.bga : null,
+      _trimCover: !!(prev && prev._trimCover),
       bgaLabel: prev ? prev.bgaLabel : "",
       baseDiagnostics: parsed.diagnostics, diagnostics: parsed.diagnostics.slice()
     };
@@ -421,6 +422,7 @@ async function rebuildDjmaxEntries(job, onlyPaths){
           const url = URL.createObjectURL(new Blob([data],
             { type: /\.png$/i.test(eye.name) ? "image/png" : "image/jpeg" }));
           entry.coverUrl = url;
+          entry._trimCover = true; /* padded texture: cropped on first display */
           const img = new Image(); img.src = url;
           entry.bga = { coverRec: null, coverImg: img, videoRec: null,
                         videoStart: 0, events: [], images: new Map() };
@@ -619,6 +621,7 @@ function renderDetail(){
   const entry = selEntry(), ch = selChart();
   ensureCoverUrl(entry);
   const cover = $("detailCover"), empty = $("detailCoverEmpty");
+  cover.classList.toggle("fit-contain", !!(entry && entry.kind === "djmax"));
   if (entry && entry.coverUrl){ cover.src = entry.coverUrl; cover.hidden = false; empty.hidden = true; }
   else {
     cover.hidden = true; empty.hidden = false;

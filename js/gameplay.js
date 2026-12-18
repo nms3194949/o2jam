@@ -34,7 +34,9 @@ function entryMedia(entry){
 /* cover art is not decoded during bulk load; the first time a song is
    selected / shown, its cover URL + image materialise on demand */
 function ensureCoverUrl(entry){
-  if (!entry || entry.coverUrl || entry._coverUrlLoading) return;
+  if (!entry) return;
+  if (entry._trimCover && entry.coverUrl) trimEntryCover(entry);
+  if (entry.coverUrl || entry._coverUrlLoading) return;
   const rec = entry.bga && entry.bga.coverRec;
   if (!rec) return;
   entry._coverUrlLoading = true;
@@ -43,6 +45,58 @@ function ensureCoverUrl(entry){
     entry._coverUrlLoading = false;
     if (selEntry() === entry){ renderDetail(); refreshMenu(); }
   }).catch(() => { entry._coverUrlLoading = false; });
+}
+/* DJMAX eyecatch art sits in a power-of-two texture (e.g. 512×512) with
+   the picture in one corner and black / transparent padding around it.
+   Find the picture's own box so the cover shows the art alone. */
+function coverContentBox(img){
+  const w = img.naturalWidth, h = img.naturalHeight;
+  if (!w || !h) return null;
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  const g = c.getContext("2d", { willReadFrequently: true });
+  g.drawImage(img, 0, 0);
+  const d = g.getImageData(0, 0, w, h).data;
+  const rowHit = new Uint32Array(h), colHit = new Uint32Array(w);
+  for (let y = 0, i = 0; y < h; y++){
+    for (let x = 0; x < w; x++, i += 4){
+      if (d[i + 3] >= 24 && (d[i] > 20 || d[i + 1] > 20 || d[i + 2] > 20)){
+        rowHit[y]++; colHit[x]++;
+      }
+    }
+  }
+  const rowMin = Math.max(1, w * 0.02), colMin = Math.max(1, h * 0.02);
+  let top = 0, bottom = h - 1, left = 0, right = w - 1;
+  while (top < h && rowHit[top] < rowMin) top++;
+  while (bottom > top && rowHit[bottom] < rowMin) bottom--;
+  while (left < w && colHit[left] < colMin) left++;
+  while (right > left && colHit[right] < colMin) right--;
+  if (top >= h || left >= w) return null;
+  const bw = right - left + 1, bh = bottom - top + 1;
+  if (bw >= w * 0.97 && bh >= h * 0.97) return null;   /* no padding */
+  if (bw * bh < w * h * 0.08) return null;             /* too small to trust */
+  return { x: left, y: top, w: bw, h: bh };
+}
+function trimEntryCover(entry){
+  entry._trimCover = false;
+  const src = entry.coverUrl;
+  const img = new Image();
+  img.onload = () => {
+    let box = null;
+    try{ box = coverContentBox(img); }catch(e){ return; }
+    if (!box) return;
+    const c = document.createElement("canvas"); c.width = box.w; c.height = box.h;
+    c.getContext("2d").drawImage(img, box.x, box.y, box.w, box.h, 0, 0, box.w, box.h);
+    c.toBlob(blob => {
+      if (!blob || entry.coverUrl !== src) return;
+      const url = URL.createObjectURL(blob);
+      const cropped = new Image(); cropped.src = url;
+      entry.coverUrl = url;
+      if (entry.bga && !entry.bga.coverRec) entry.bga.coverImg = cropped;
+      if (selEntry() === entry){ renderDetail(); refreshMenu(); }
+      setTimeout(() => URL.revokeObjectURL(src), 3000);
+    }, "image/png");
+  };
+  img.src = src;
 }
 function mediaTagsHtml(entry){
   const m = entryMedia(entry);
