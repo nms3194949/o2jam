@@ -16,16 +16,16 @@ window.addEventListener("keydown", e => {
      the capture phase (see listener registration): if focus was left in
      the speed slider / search box, F1/F2 used to be swallowed there and
      speed never changed. preventDefault here is also what stops the
-     browser opening its help page on F1 or reloading on F5, whenever
+     browser opening its help page on F1, whenever
      the browser lets the page see the key at all. Match e.key as well
      as e.code for keyboards/drivers that report only one of them. */
   const isFn = name => e.code === name || e.key === name;
-  if (isFn("F1") || isFn("F2") || isFn("F5") || isFn("F6") || isFn("F7") || isFn("F8") || isFn("F9") || isFn("F11")){
+  /* F5 is left to the browser (reload page) */
+  if (isFn("F1") || isFn("F2") || isFn("F6") || isFn("F7") || isFn("F8") || isFn("F9") || isFn("F11")){
     e.preventDefault();
     if (isFn("F1")) setSpeed(settings.speed - 0.5, true);
     else if (isFn("F2")) setSpeed(settings.speed + 0.5, true);
     else if (!e.repeat){
-      /* F5 only blocks the browser reload; autoplay is a checkbox now */
       if (isFn("F6")) startGame();
       else if (isFn("F7")){ if (state === "playing" || state === "paused" || state === "finished") quitToMenu(true); }
       else if (isFn("F8")) toggleRecording();

@@ -9,8 +9,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/main.css?v=20261218-23">
-<link rel="stylesheet" href="css/skin-sprites.css?v=20261218-23">
+<link rel="stylesheet" href="css/main.css?v=20261218-24">
+<link rel="stylesheet" href="css/skin-sprites.css?v=20261218-24">
 </head>
 </head>
 <body>
@@ -629,6 +629,11 @@
     </div>
     <p class="hint">只讀取、不修改任何檔案。逐一打開每個 .pak，統計哪些歌帶有背景動畫（PNG 連續圖格＋.vce 動畫腳本＋.vcq 播放順序），完成後下載一份 CSV 清單。全部約 1 GB，需要一兩分鐘。</p>
     <p class="hint" id="djBgaInfo" style="color:#E9D18A"></p>
+    <div class="btn-row" style="justify-content:flex-start;margin-top:8px">
+      <button class="regen-btn" id="djCmpBtn" type="button" style="width:auto;margin:0;padding:9px 16px">🆚 比對新的 DJMAX 檔案</button>
+    </div>
+    <p class="hint">要加入新的 DJMAX 歌之前先用：先選目前的 DJMAX 資料夾，再選放新檔案的資料夾（只讀取）。每個新的 .pak／.pt 會標出「完全相同可略過」「同一首不同版本」「新歌」，以及有沒有背景動畫，並下載 CSV 清單。</p>
+    <p class="hint" id="djCmpInfo" style="color:#E9D18A"></p>
     <h2>音訊記憶體</h2>
     <div class="field" style="margin-top:0">
       <label for="audioCacheSelect">已解碼音訊上限（超過時釋放最久沒玩的歌）</label>
@@ -678,33 +683,33 @@
 </aside>
 </div>
 
-<script src="js/assets-bg.js?v=20261218-23"></script>
-<script src="js/core.js?v=20261218-23"></script>
-<script src="js/assets-skin.js?v=20261218-23"></script>
-<script src="js/state.js?v=20261218-23"></script> <script src="js/records.js?v=20261218-23"></script>
-<script src="js/audio.js?v=20261218-23"></script>
-<script src="js/encoding.js?v=20261218-23"></script>
-<script src="js/parsers/ojn.js?v=20261218-23"></script>
-<script src="js/parsers/bms.js?v=20261218-23"></script>
-<script src="js/gameplay.js?v=20261218-23"></script>
-<script src="js/render.js?v=20261218-23"></script>
-<script src="js/hitfx.js?v=20261218-23"></script>
-<script src="js/record.js?v=20261218-23"></script>
-<script src="js/loaders.js?v=20261218-23"></script>
-<script src="js/video.js?v=20261218-23"></script>
-<script src="js/djmax-bga.js?v=20261218-23"></script>
-<script src="js/parsers/pt.js?v=20261218-23"></script>
-<script src="js/songlist.js?v=20261218-23"></script> <script src="js/preview.js?v=20261218-23"></script>
-<script src="js/audio-cache.js?v=20261218-23"></script>
-<script src="js/perf.js?v=20261218-23"></script>
-<script src="js/library-store.js?v=20261218-23"></script>
-<script src="js/cloud-library.js?v=20261218-23"></script>
-<script src="js/djmax-bga-scan.js?v=20261218-23"></script>
-<script src="js/audio-debug.js?v=20261218-23"></script>
-<script src="js/format-loaders.js?v=20261218-23"></script>
-<script src="js/organize.js?v=20261218-23"></script>
-<script src="js/settings-ui.js?v=20261218-23"></script>
-<script src="js/input.js?v=20261218-23"></script>
-<script src="js/main.js?v=20261218-23"></script>
+<script src="js/assets-bg.js?v=20261218-24"></script>
+<script src="js/core.js?v=20261218-24"></script>
+<script src="js/assets-skin.js?v=20261218-24"></script>
+<script src="js/state.js?v=20261218-24"></script> <script src="js/records.js?v=20261218-24"></script>
+<script src="js/audio.js?v=20261218-24"></script>
+<script src="js/encoding.js?v=20261218-24"></script>
+<script src="js/parsers/ojn.js?v=20261218-24"></script>
+<script src="js/parsers/bms.js?v=20261218-24"></script>
+<script src="js/gameplay.js?v=20261218-24"></script>
+<script src="js/render.js?v=20261218-24"></script>
+<script src="js/hitfx.js?v=20261218-24"></script>
+<script src="js/record.js?v=20261218-24"></script>
+<script src="js/loaders.js?v=20261218-24"></script>
+<script src="js/video.js?v=20261218-24"></script>
+<script src="js/djmax-bga.js?v=20261218-24"></script>
+<script src="js/parsers/pt.js?v=20261218-24"></script>
+<script src="js/songlist.js?v=20261218-24"></script> <script src="js/preview.js?v=20261218-24"></script>
+<script src="js/audio-cache.js?v=20261218-24"></script>
+<script src="js/perf.js?v=20261218-24"></script>
+<script src="js/library-store.js?v=20261218-24"></script>
+<script src="js/cloud-library.js?v=20261218-24"></script>
+<script src="js/djmax-bga-scan.js?v=20261218-24"></script>
+<script src="js/audio-debug.js?v=20261218-24"></script>
+<script src="js/format-loaders.js?v=20261218-24"></script>
+<script src="js/organize.js?v=20261218-24"></script>
+<script src="js/settings-ui.js?v=20261218-24"></script>
+<script src="js/input.js?v=20261218-24"></script>
+<script src="js/main.js?v=20261218-24"></script>
 </body>
 </html>

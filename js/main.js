@@ -803,3 +803,4 @@ initCloudUI();
   });
 })();
 $("djBgaScanBtn").addEventListener("click", e => { e.currentTarget.blur(); djmaxBgaScan(); });
+$("djCmpBtn").addEventListener("click", e => { e.currentTarget.blur(); djmaxCompare(); });
