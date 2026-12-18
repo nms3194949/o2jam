@@ -34,6 +34,7 @@ js/audio-cache.js   已解碼音訊快取上限（LRU）
 js/perf.js          開發者效能 HUD 與報告匯出
 js/library-store.js 記住的資料夾（永久曲庫，IndexedDB）
 js/cloud-library.js 雲端曲庫（私人 R2：索引、選歌才下載、瀏覽器快取）
+js/djmax-bga.js DJMAX Online 背景動畫（.vcq 播放順序＋.vce 動畫片段，WebGL 繪製）
 js/organize.js      曲庫整理 .o2pack
 js/settings-ui.js   設定介面
 js/input.js         鍵盤/觸控輸入

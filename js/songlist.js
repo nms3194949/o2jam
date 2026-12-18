@@ -384,6 +384,10 @@ async function rebuildDjmaxEntries(job, onlyPaths){
       if (old && old.buffer && old.pakRec === s.pakRec) s.buffer = old.buffer;
     });
     entry.decoded = samples.size > 0 && [...samples.values()].every(s => s.buffer);
+    /* DJMAX Online animated BGA (.vcq + .vce clips inside the pak) */
+    if (best && typeof djBgaSetup === "function"){
+      entry.djBga = prev && prev.djBga && prev.djBga.pak === best.pak ? prev.djBga : djBgaSetup(entry, best.pak);
+    }
     if (best && !entry.coverUrl){
       /* eyecatch art as cover + static BGA background */
       const eye = best.pak.files
@@ -644,6 +648,8 @@ function renderDetail(){
   }
   if (media.imageBga)
     mediaParts.push("圖片 BGA（" + bgaImageCount(media.bga) + " 張）");
+  if (media.djAnim)
+    mediaParts.push("DJMAX 動畫 BGA（" + entry.djBga.clipCount + " 段）");
   if (media.cover)
     mediaParts.push("封面圖" + (media.bga && media.bga.coverRec
       ? "（" + escapeHtml(media.bga.coverRec.name) + "）"

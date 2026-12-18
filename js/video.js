@@ -552,6 +552,7 @@ async function prepareBga(entry, chart){
   /* only auto mode plays video/image BGA; cover mode is a static
      cover drawn from the entry, original mode draws nothing here */
   if (songBgMode() !== "auto" || !entry) return;
+  if (entry.djBga && typeof djBgaPreload === "function") djBgaPreload(entry);
   const bga = entryBga(entry);
   if (!bga) return;
   /* image BGA frames decode on first play, not during bulk load */
@@ -709,7 +710,11 @@ function drawBgaBackground(W, H, t){
   const bga = entryBga(entry);
   let drew = false, drewCover = false;
   const playingLike = state === "playing" || state === "paused" || state === "finished";
-  if (mode === "auto" && playingLike && bgaState && !bgaState.failed && bga && bga.videoRec){
+  if (mode === "auto" && playingLike && entry && entry.djBga && typeof djBgaFrame === "function"){
+    const c = djBgaFrame(entry, t);
+    if (c) drew = drawBgaSrc(c, 800, 600, W, H);
+  }
+  if (!drew && mode === "auto" && playingLike && bgaState && !bgaState.failed && bga && bga.videoRec){
     if (bgaState.avi){
       const frame = bgaState.avi.frameAt(t - bgaState.videoStart + bgaState.trimSec);
       if (frame)
