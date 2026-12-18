@@ -16,7 +16,18 @@
 const CLOUD_INDEX = "o2jam-cloud-index.json";
 const CLOUD_CACHE = "o2jam-cloud-v1";
 const CLOUD_META_KEY = "o2jam-remake:cloud-cache-meta";
-const cloud = { index: null, status: "", loading: false, pending: new Map() };
+const cloud = { index: null, status: "", loading: false, pending: new Map(),
+                prog: new Map(), progPaint: 0 };
+/* download progress shown in the song list row(s) of the song being fetched */
+function cloudSetProg(ids, frac, label){
+  for (const id of ids) cloud.prog.set(id, { frac, label });
+  const now = performance.now();
+  if (frac >= 1 || frac === 0 || now - cloud.progPaint > 120){
+    cloud.progPaint = now;
+    if (typeof renderLibrary === "function") renderLibrary();
+  }
+}
+function cloudClearProg(ids){ for (const id of ids) cloud.prog.delete(id); }
 
 const cloudBase = () => String(settings.cloudBase || "https://lib.momowinwin.com").replace(/\/+$/, "");
 const cloudUrl = key => cloudBase() + "/" + key.split("/").map(encodeURIComponent).join("/");
@@ -38,7 +49,7 @@ async function cloudEvict(){
   }
   cloudMetaSave(m);
 }
-async function cloudFetchFull(url){
+async function cloudFetchFull(url, onProg){
   const hasCache = typeof caches !== "undefined";
   if (hasCache){
     try{
@@ -53,7 +64,21 @@ async function cloudFetchFull(url){
   }
   const res = await fetch(url, { credentials: "include", cache: "no-store" });
   if (!res.ok) throw new Error("HTTP " + res.status + "：" + url.split("/").pop());
-  const buf = await res.arrayBuffer();
+  let buf;
+  const total = Number(res.headers.get("content-length")) || 0;
+  if (onProg && res.body && res.body.getReader){
+    const reader = res.body.getReader(), parts = [];
+    let got = 0;
+    for (;;){
+      const { done, value } = await reader.read();
+      if (done) break;
+      parts.push(value); got += value.byteLength;
+      onProg(got, total);
+    }
+    const all = new Uint8Array(got); let o = 0;
+    for (const pt of parts){ all.set(pt, o); o += pt.byteLength; }
+    buf = all.buffer;
+  } else buf = await res.arrayBuffer();
   if (hasCache){
     try{
       const cache = await caches.open(CLOUD_CACHE);
@@ -148,6 +173,12 @@ function cloudAddPlaceholders(idx){
   return n;
 }
 /* download this song's OJN + OJM and run them through the normal loader */
+/* run the normal loader without jumping to the 匯入 tab */
+async function cloudLoadQuiet(items){
+  const job = beginJob("load", { quiet: true });
+  if (!job) throw new Error("另一個載入工作進行中，請稍候再選");
+  await handleFiles(items, job);
+}
 /* a BMS song folder is one zip: download it, let the zip loader expand it
    (every chart in the folder becomes a real entry), then drop the
    folder's placeholders */
@@ -155,12 +186,17 @@ async function cloudMaterializeBms(ph){
   const b = ph.cloudBms, key = "pack:" + b.pack;
   if (!cloud.pending.has(key)){
     const p = (async () => {
-      showToast("☁ 下載「" + b.pack + "」…");
+      const ids = library.filter(e => e.cloudPending && e.cloudBms && e.cloudBms.pack === b.pack).map(e => e.id);
       const url = cloudUrl(b.zip);
-      const buf = await cloudFetchFull(url);
-      await handleFiles([{ file: new RemoteBlob(url, buf.byteLength, b.pack + ".zip"),
-                           path: "cloud/BMS/" + b.pack + ".zip" }]);
-      library = library.filter(e => !(e.cloudPending && e.cloudBms && e.cloudBms.pack === b.pack));
+      try{
+        cloudSetProg(ids, 0, "下載中");
+        const buf = await cloudFetchFull(url, (got, total) =>
+          cloudSetProg(ids, total ? got / total : 0, "下載中"));
+        cloudSetProg(ids, 1, "載入中");
+        await cloudLoadQuiet([{ file: new RemoteBlob(url, buf.byteLength, b.pack + ".zip"),
+                                path: "cloud/BMS/" + b.pack + ".zip" }]);
+        library = library.filter(e => !(e.cloudPending && e.cloudBms && e.cloudBms.pack === b.pack));
+      } finally { cloudClearProg(ids); }
     })();
     cloud.pending.set(key, p);
     p.catch(() => {}).finally(() => cloud.pending.delete(key));
@@ -179,12 +215,23 @@ async function cloudMaterialize(ph){
   if (cloud.pending.has(ph.id)) return cloud.pending.get(ph.id);
   const s = ph.cloudSong, pre = cloudLocalPrefix(s.folder);
   const p = (async () => {
-    showToast("☁ 下載「" + (s.title || s.base) + "」…");
     const ojnName = pre + s.base + ".ojn", ojmName = pre + s.base + ".ojm";
     const items = [{ file: new RemoteBlob(cloudUrl(s.ojn), s.ojnSize, ojnName), path: "cloud/" + s.folder + "/" + ojnName }];
     if (s.ojm) items.push({ file: new RemoteBlob(cloudUrl(s.ojm), s.ojmSize, ojmName), path: "cloud/" + s.folder + "/" + ojmName });
-    await cloudFetchFull(cloudUrl(s.ojn));                 /* fail early with a clear message */
-    await handleFiles(items);
+    /* fetch both files first (into the cache) so the row can show progress */
+    const ids = [ph.id], sizes = [s.ojnSize || 0, s.ojm ? s.ojmSize || 0 : 0];
+    const totalAll = sizes[0] + sizes[1] || 1, got = [0, 0];
+    const onProg = k => (n, total) => {
+      got[k] = n; if (!sizes[k] && total) sizes[k] = total;
+      cloudSetProg(ids, Math.min(1, (got[0] + got[1]) / (sizes[0] + sizes[1] || totalAll)), "下載中");
+    };
+    try{
+      cloudSetProg(ids, 0, "下載中");
+      await cloudFetchFull(cloudUrl(s.ojn), onProg(0));   /* fail early with a clear message */
+      if (s.ojm) await cloudFetchFull(cloudUrl(s.ojm), onProg(1));
+      cloudSetProg(ids, 1, "載入中");
+      await cloudLoadQuiet(items);
+    } finally { cloudClearProg(ids); }
     const real = library.find(e => e.id === "ojn:" + (pre + s.base).toLowerCase())
               || library.find(e => e.id === "ojn:" + pre + s.base);
     if (!real) throw new Error("載入後找不到這首歌");

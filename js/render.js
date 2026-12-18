@@ -472,6 +472,28 @@ function draw(now){
       g.fillStyle = "#bdeaff";
       g.font = "900 " + Math.max(9, ph * 0.17) + "px " + sans;
       g.fillText("TITLE", titleX, py + ph * 0.20);
+      /* song progress beside the title (like the original's countdown box):
+         thin bar + time left. Replaces the old strip along the top edge. */
+      if ((state === "playing" || state === "paused") && duration > 0){
+        const lblW = g.measureText("TITLE").width + 8;
+        const leftTxt = "-" + fmtTime(Math.max(0, duration - Math.max(0, t)));
+        g.font = "900 " + Math.max(9, ph * 0.18) + "px " + mono;
+        const remW = g.measureText("-00:00").width;
+        const barX = titleX + lblW, barW = titleW - lblW - remW - 6;
+        if (barW >= 24){
+          const frac = Math.max(0, Math.min(1, t / duration));
+          const barH = Math.max(3, ph * 0.07), barY = py + ph * 0.20 - barH / 2;
+          g.fillStyle = "rgba(190,234,255,.22)";
+          g.fillRect(barX, barY, barW, barH);
+          const gr = g.createLinearGradient(barX, 0, barX + barW, 0);
+          gr.addColorStop(0, "#35c4e8"); gr.addColorStop(1, "#f2c53d");
+          g.fillStyle = gr;
+          g.fillRect(barX, barY, barW * frac, barH);
+          g.textAlign = "right"; g.fillStyle = "#8fe9ff";
+          g.fillText(leftTxt, titleX + titleW, py + ph * 0.20);
+          g.textAlign = "left";
+        }
+      }
       g.fillStyle = "#ffffff";
       g.font = "900 " + Math.max(12, ph * 0.30) + "px " + sans;
       let shownTitle = selEntry() ? selEntry().title : "";
@@ -526,11 +548,6 @@ function draw(now){
     g.shadowColor = "rgba(20,140,200,.95)"; g.shadowBlur = 30;
     g.fillText(String(Math.ceil(-t)), laneX + laneAreaW / 2, judgeY * 0.46);
     g.shadowBlur = 0;
-  }
-  if ((state === "playing" || state === "paused") && duration > 0){
-    /* touch the DOM only when the bar visibly changes (was every frame) */
-    const pct = Math.round(Math.max(0, Math.min(100, t / duration * 100)) * 10) / 10;
-    if (pct !== lastProgressPct){ lastProgressPct = pct; $("progress").style.width = pct + "%"; }
   }
   if (beatTest && (state === "playing" || state === "paused")) drawBeatTestHud(now);
   drawRecOverlay(now);

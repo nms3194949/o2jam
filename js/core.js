@@ -47,19 +47,21 @@ function makeYielder(job){
     }
   };
 }
-function beginJob(kind){
+function beginJob(kind, opts){
   if (activeJob){
     showToast("已有「" + JOB_LABELS[activeJob.kind].name +
               "」進行中，請先按取消或等它完成");
     return null;
   }
   const job = { kind, cancelled: false, finalizing: false,
-                promptResolve: null, lastPaint: 0 };
+                promptResolve: null, lastPaint: 0, quiet: !!(opts && opts.quiet) };
   activeJob = job;
   syncJobUI();
   /* show the progress bar: jump to the 匯入 tab while loading (e.g. after a
      drag-and-drop on the 歌曲 tab) and come back when it finishes */
-  if (typeof showPanelTab === "function"){
+  /* quiet jobs (☁ cloud song download) show progress in the song list
+     instead: no tab jump, no floating bar */
+  if (!job.quiet && typeof showPanelTab === "function"){
     const cur = document.querySelector(".ptabs button.selected");
     job.returnTab = cur && cur.dataset.ptab !== "load" ? cur.dataset.ptab : null;
     if (job.returnTab) showPanelTab("load");
@@ -89,7 +91,7 @@ function syncJobUI(){
   /* the 匯入 tab already shows this load's progress: no second bar */
   const loadTab = document.querySelector('.ptab-page[data-ptab="load"]');
   const loadVisible = !!(loadTab && !loadTab.hidden && loadTab.offsetParent !== null);
-  $("jobBar").classList.toggle("show", !!job && !(job.kind === "load" && loadVisible));
+  $("jobBar").classList.toggle("show", !!job && !job.quiet && !(job.kind === "load" && loadVisible));
   $("loadCancelRow").classList.toggle("show",
     !!job && job.kind === "load" && !job.promptResolve);
   $("packCancelRow").classList.toggle("show", !!job && job.kind !== "load");

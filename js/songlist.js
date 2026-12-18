@@ -565,9 +565,12 @@ function renderTableRows(){
         Math.ceil(overflow + 6) + 'px;--marquee-dur:' +
         Math.max(2.5, (overflow + 6) / 26).toFixed(1) + 's'
       : '" style="font-size:' + fontPx + 'px';
+    const dl = r.entry.cloudPending && typeof cloud !== "undefined" ? cloud.prog.get(r.entry.id) : null;
     html += '<div class="trow song-row' + (r.key === selKey ? " selected" : "") +
-      (r.chart.notes.length ? "" : " disabled") + '" data-i="' + i +
-      '" style="top:' + i * ROW_H + 'px" role="row" aria-selected="' + (r.key === selKey) + '">' +
+      (r.chart.notes.length || r.entry.cloudPending ? "" : " disabled") + (dl ? " cloud-dl" : "") + '" data-i="' + i +
+      '" style="top:' + i * ROW_H + 'px' + (dl ? ';--dl:' + Math.round(dl.frac * 100) + '%' : "") +
+      '" role="row" aria-selected="' + (r.key === selKey) + '">' +
+      (dl ? '<span class="cloud-dl-tag">☁ ' + dl.label + (dl.label === "下載中" ? " " + Math.round(dl.frac * 100) + "%" : "") + "</span>" : "") +
       '<span class="c-title" title="' + escapeHtml(r.title) + '">' +
         (favorites.has(r.key) ? '<span class="fav-star">★</span>' : "") +
         mediaTagsHtml(r.entry) +

@@ -245,10 +245,13 @@ function refreshMenu(){
     (keyMode === "5K" ? " · 5K" : "") +
     (ch.level ? " Lv." + ch.level
               : entry.kind === "bms" ? " · 未標等級" : "") +
-    " · " + ch.notes.length + " 個音符 · 約 " +
-    Math.round(ch.headerDuration || ch.duration) + " 秒" +
-    (entry.noter ? " · 譜面 " + entry.noter : "") +
-    (ch.notes.length === 0 ? "（此譜面沒有音符）" : "");
+    (entry.cloudPending
+      ? (ch.headerNoteCount ? " · " + ch.headerNoteCount + " 個音符" : "") +
+        (entry.noter ? " · 譜面 " + entry.noter : "") + " · ☁ 雲端歌曲下載中…"
+      : " · " + ch.notes.length + " 個音符 · 約 " +
+        Math.round(ch.headerDuration || ch.duration || 0) + " 秒" +
+        (entry.noter ? " · 譜面 " + entry.noter : "") +
+        (ch.notes.length === 0 ? "（此譜面沒有音符）" : ""));
   const best = recordSummary(entry, selected ? selected.chartIdx : 0);
   if (best) $("menuSub").textContent += " · " + best;
   renderKeysGuide();
@@ -431,7 +434,6 @@ function quitToMenu(){
   setOverlayHidden("pauseOverlay", true);
   setOverlayHidden("resultOverlay", true);
   setOverlayHidden("menuOverlay", false);
-  $("progress").style.width = "0%";
   refreshMenu();
 }
 function finishGame(failed){

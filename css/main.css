@@ -60,7 +60,6 @@
   #game{ position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:none; }
   #bgaVideo{ position:absolute; width:2px; height:2px; opacity:0; pointer-events:none; }
   #game:focus{ outline:none; }
-  .progress{ position:absolute; top:0; left:0; height:3px; background:linear-gradient(90deg,var(--cyan),var(--amber)); width:0%; z-index:6; }
   .hud-btns{ position:absolute; top:38px; right:10px; z-index:7; display:flex; gap:8px; }
   .icon-btn{
     width:42px; height:42px; border-radius:50%; flex:none; display:grid; place-items:center;
@@ -202,13 +201,9 @@
   .overlay-close:hover, .overlay-close:focus-visible{ background:rgba(11,111,164,.9); outline:none; }
   .overlay-close:active{ transform:scale(.94); }
   /* small way back when a start/pause/result card is dismissed */
-  #reopenBtn{
-    position:absolute; top:132px; right:10px; z-index:9; display:none;
-    padding:8px 15px; min-height:40px; border-radius:99px; font-size:13.5px; font-weight:900;
-    color:#fff; background:rgba(6,40,66,.85); border:1.5px solid rgba(190,230,250,.85);
-    box-shadow:0 6px 18px rgba(0,15,30,.5);
-  }
-  #reopenBtn.show{ display:block; }
+  /* lives in the quick HUD column (under 速度, above 音量) so they never overlap */
+  #quickHud #reopenBtn{ display:none; }
+  #quickHud #reopenBtn.show{ display:flex; }
   #reopenBtn:active{ transform:scale(.96); }
   .card h1{ margin:8px 0 2px; font-size:clamp(25px,5vw,35px); font-weight:900; line-height:1.25; text-shadow:0 2px 0 rgba(0,30,55,.6); word-break:break-word; }
   .card .sub{ color:#d3ecfa; font-size:14px; margin:5px 0 12px; line-height:1.65; }
@@ -440,6 +435,16 @@
   .song-row:hover{ background:#dff1fc; }
   .song-row.selected{ background:linear-gradient(180deg,#2ea6d8,#0b6fa4); color:#fff; }
   .song-row.disabled{ opacity:.45; }
+  /* ☁ cloud download progress: a bar along the row's bottom + a tag on the right */
+  .song-row.cloud-dl::after{
+    content:""; position:absolute; left:0; bottom:0; height:3px; width:var(--dl,0%);
+    background:linear-gradient(90deg,#35c4e8,#f2c53d); transition:width .12s linear; pointer-events:none;
+  }
+  .song-row > .cloud-dl-tag{
+    position:absolute; right:6px; top:4px; height:20px; line-height:20px; padding:0 8px;
+    border-radius:10px; background:rgba(8,40,64,.85); color:#bfeaff; font-size:11.5px; font-weight:700;
+    z-index:1; pointer-events:none; overflow:visible;
+  }
   .song-row > span{ padding:0 6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .song-row .c-title{
     font-weight:700; display:flex; align-items:center; gap:3px;

@@ -9,8 +9,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/main.css?v=20261218-14">
-<link rel="stylesheet" href="css/skin-sprites.css?v=20261218-14">
+<link rel="stylesheet" href="css/main.css?v=20261218-15">
+<link rel="stylesheet" href="css/skin-sprites.css?v=20261218-15">
 </head>
 </head>
 <body>
@@ -26,7 +26,6 @@
     <div class="menu-item" data-menu="help"><button type="button">幫助(H)</button><div class="dropdown"></div></div>
   </nav>
   <main class="stage-wrap" id="stageWrap">
-    <div class="progress" id="progress"></div>
     <video id="bgaVideo" muted playsinline preload="auto" aria-hidden="true"></video>
     <canvas id="game" tabindex="0" aria-label="七軌節奏遊戲舞台，點按軌道或使用鍵盤七鍵演奏"></canvas>
     <div class="hud-btns">
@@ -39,6 +38,7 @@
       <label class="qh-speed" title="下落速度（F1／F2 也可調）">速度
         <select id="speedSel" aria-label="下落速度"></select>
       </label>
+      <button id="reopenBtn" type="button" class="qh-btn" aria-label="重新顯示開始畫面">▶ 開始畫面</button>
       <button type="button" id="volBtn" class="qh-btn" aria-expanded="false" aria-controls="volPop" title="音樂／音效音量">🔊 音量</button>
       <div id="volPop" hidden>
         <div class="vp-row"><span>🎵 音樂</span>
@@ -85,7 +85,6 @@
       </div>
     </div>
     <button id="exitBtn" type="button" aria-label="離開演奏回到選曲">EXIT</button>
-    <button id="reopenBtn" type="button" aria-label="重新顯示開始畫面">▶ 開始畫面</button>
 
     <div id="fxLabPanel" hidden>
       <div class="lab-head"><b>VISUAL FIDELITY LAB</b><button type="button" data-lab="close" title="關閉">✕</button></div>
@@ -672,31 +671,31 @@
 </aside>
 </div>
 
-<script src="js/assets-bg.js?v=20261218-14"></script>
-<script src="js/core.js?v=20261218-14"></script>
-<script src="js/assets-skin.js?v=20261218-14"></script>
-<script src="js/state.js?v=20261218-14"></script> <script src="js/records.js?v=20261218-14"></script>
-<script src="js/audio.js?v=20261218-14"></script>
-<script src="js/encoding.js?v=20261218-14"></script>
-<script src="js/parsers/ojn.js?v=20261218-14"></script>
-<script src="js/parsers/bms.js?v=20261218-14"></script>
-<script src="js/gameplay.js?v=20261218-14"></script>
-<script src="js/render.js?v=20261218-14"></script>
-<script src="js/hitfx.js?v=20261218-14"></script>
-<script src="js/record.js?v=20261218-14"></script>
-<script src="js/loaders.js?v=20261218-14"></script>
-<script src="js/video.js?v=20261218-14"></script>
-<script src="js/parsers/pt.js?v=20261218-14"></script>
-<script src="js/songlist.js?v=20261218-14"></script> <script src="js/preview.js?v=20261218-14"></script>
-<script src="js/audio-cache.js?v=20261218-14"></script>
-<script src="js/perf.js?v=20261218-14"></script>
-<script src="js/library-store.js?v=20261218-14"></script>
-<script src="js/cloud-library.js?v=20261218-14"></script>
-<script src="js/audio-debug.js?v=20261218-14"></script>
-<script src="js/format-loaders.js?v=20261218-14"></script>
-<script src="js/organize.js?v=20261218-14"></script>
-<script src="js/settings-ui.js?v=20261218-14"></script>
-<script src="js/input.js?v=20261218-14"></script>
-<script src="js/main.js?v=20261218-14"></script>
+<script src="js/assets-bg.js?v=20261218-15"></script>
+<script src="js/core.js?v=20261218-15"></script>
+<script src="js/assets-skin.js?v=20261218-15"></script>
+<script src="js/state.js?v=20261218-15"></script> <script src="js/records.js?v=20261218-15"></script>
+<script src="js/audio.js?v=20261218-15"></script>
+<script src="js/encoding.js?v=20261218-15"></script>
+<script src="js/parsers/ojn.js?v=20261218-15"></script>
+<script src="js/parsers/bms.js?v=20261218-15"></script>
+<script src="js/gameplay.js?v=20261218-15"></script>
+<script src="js/render.js?v=20261218-15"></script>
+<script src="js/hitfx.js?v=20261218-15"></script>
+<script src="js/record.js?v=20261218-15"></script>
+<script src="js/loaders.js?v=20261218-15"></script>
+<script src="js/video.js?v=20261218-15"></script>
+<script src="js/parsers/pt.js?v=20261218-15"></script>
+<script src="js/songlist.js?v=20261218-15"></script> <script src="js/preview.js?v=20261218-15"></script>
+<script src="js/audio-cache.js?v=20261218-15"></script>
+<script src="js/perf.js?v=20261218-15"></script>
+<script src="js/library-store.js?v=20261218-15"></script>
+<script src="js/cloud-library.js?v=20261218-15"></script>
+<script src="js/audio-debug.js?v=20261218-15"></script>
+<script src="js/format-loaders.js?v=20261218-15"></script>
+<script src="js/organize.js?v=20261218-15"></script>
+<script src="js/settings-ui.js?v=20261218-15"></script>
+<script src="js/input.js?v=20261218-15"></script>
+<script src="js/main.js?v=20261218-15"></script>
 </body>
 </html>

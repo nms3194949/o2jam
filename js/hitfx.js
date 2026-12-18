@@ -35,18 +35,21 @@ function drawKeyBeam(beamOn, beamPower){
   const { laneX, laneAreaW, judgeY } = layout;
   g.save();
   g.beginPath(); g.rect(laneX, 0, laneAreaW, judgeY); g.clip();     /* never spill onto other UI */
+  /* additive: the beam sprite's upper part is opaque black, so a normal
+     draw on top of the notes hid held long notes (and notes passing
+     through a lit lane). "lighter" adds only the glow. */
+  g.globalCompositeOperation = "lighter";
   for (let i = 0; i < 7; i++){
     if (!beamOn[i]) continue;
     const src = CA_SRC[LANE_TYPE[i]];
     g.globalAlpha = Math.min(1, beamPower);
     g.drawImage(skin.main, src.u, 1, src.w, src.h, laneLeft(i), 0, laneWidth(i), judgeY);
     if (beamPower > 1){
-      g.globalCompositeOperation = "lighter";
       g.globalAlpha = (beamPower - 1) * 0.85;
       g.drawImage(skin.main, src.u, 1, src.w, src.h, laneLeft(i), 0, laneWidth(i), judgeY);
-      g.globalCompositeOperation = "source-over";
     }
   }
+  g.globalCompositeOperation = "source-over";
   g.restore();
 }
 
