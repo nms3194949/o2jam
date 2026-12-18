@@ -499,7 +499,7 @@ async function cloudBuildIndex(){
     const idx = await cloudBuildIndexFrom(root, (d, t) => { $("cloudInfo").textContent = typeof t === "string" ? "讀取 " + t + " " + d : "讀取譜面 " + d + " / " + t; });
     const fh = await root.getFileHandle(CLOUD_INDEX, { create: true });
     const w = await fh.createWritable(); await w.write(JSON.stringify(idx)); await w.close();
-    $("cloudInfo").textContent = "索引完成：O2Jam " + idx.songs.length + " 首、DJMAX " + idx.stats.djmaxPaks + " 首（" + idx.stats.djmaxCharts + " 譜）、BMS " + idx.stats.bmsPacks + " 首（" + idx.stats.bmsCharts + " 譜）（木星譜面改用 Music 音樂 " + idx.stats.jupiterOjmUsingMusic +
+    $("cloudInfo").textContent = "索引完成：O2Jam " + idx.songs.length + " 首、DJMAX " + idx.stats.djmaxPaks + " 首（" + idx.stats.djmaxCharts + " 譜，有動畫 " + (idx.stats.djmaxAnimPaks || 0) + " 首）、BMS " + idx.stats.bmsPacks + " 首（" + idx.stats.bmsCharts + " 譜）（木星譜面改用 Music 音樂 " + idx.stats.jupiterOjmUsingMusic +
       " 首、與 Music 完全相同而略過 " + idx.stats.jupiterDuplicateCharts + " 首）。已存成 " + root.name + "\\" + CLOUD_INDEX +
       "，執行 3_upload_index.bat 上傳後按「連線」。";
   }catch(e){
