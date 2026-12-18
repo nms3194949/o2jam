@@ -115,20 +115,40 @@ async function djPakInfo(file){
   const vcq = pak.files.some(f => /\.vcq$/i.test(f.name));
   return { ids: [...ids], anim: vcq && vce > 0 ? vce : 0, sounds: new Set(pak.byBase.keys()) };
 }
-async function djmaxCompare(){
+/* the browser only opens a folder picker straight from a click, so the two
+   folders are picked with two separate buttons */
+const djCmp = { oldRoot: null };
+async function djmaxComparePickOld(){
   const info = $("djCmpInfo");
-  if (typeof window.showDirectoryPicker !== "function"){ showToast("這個工具需要 Chrome 或 Edge"); return; }
-  let oldRoot, newRoot;
-  try{
-    showToast("第 1 步：選「目前的」DJMAX 資料夾（例如 D:\\Mania\\DJMAX）");
-    oldRoot = await window.showDirectoryPicker({ id: "o2jam-djmax-root", mode: "read" });
-    showToast("第 2 步：選放「新檔案」的資料夾");
-    newRoot = await window.showDirectoryPicker({ id: "o2jam-djmax-new", mode: "read" });
-  }catch(e){ return; }
+  if (typeof window.showDirectoryPicker !== "function"){ info.textContent = "這個工具需要電腦版 Chrome 或 Edge。"; return; }
+  try { djCmp.oldRoot = await window.showDirectoryPicker({ id: "o2jam-djmax-root", mode: "read" }); }
+  catch (e){
+    if (e && e.name === "AbortError") return;
+    info.textContent = "無法開啟這個資料夾（" + (e && e.message || e) + "）。瀏覽器不允許直接選「下載」「桌面」這類系統資料夾，請選它裡面的子資料夾。";
+    return;
+  }
+  info.textContent = "目前的資料夾：" + djCmp.oldRoot.name + "　→ 接著按「② 選新檔案的資料夾」";
+  $("djCmpBtn2").disabled = false;
+}
+async function djmaxComparePickNew(){
+  const info = $("djCmpInfo");
+  if (!djCmp.oldRoot){ info.textContent = "請先按「① 選目前的 DJMAX 資料夾」。"; return; }
+  let newRoot;
+  try { newRoot = await window.showDirectoryPicker({ id: "o2jam-djmax-new", mode: "read" }); }
+  catch (e){
+    if (e && e.name === "AbortError") return;
+    info.textContent = "無法開啟這個資料夾（" + (e && e.message || e) + "）。瀏覽器不允許直接選「下載」「桌面」這類系統資料夾，請把新檔案放進一個子資料夾再選它。";
+    return;
+  }
+  try { await djmaxCompare(djCmp.oldRoot, newRoot); }
+  catch (e){ info.textContent = "比對中斷：" + (e && e.message || e); }
+}
+async function djmaxCompare(oldRoot, newRoot){
+  const info = $("djCmpInfo");
   const tick = () => new Promise(r => setTimeout(r, 0));
   info.textContent = "列出檔案…";
   const oldFiles = await djListFolder(oldRoot), newFiles = await djListFolder(newRoot);
-  if (!newFiles.length){ info.textContent = "新資料夾裡沒有 .pak 或 .pt。"; return; }
+  if (!newFiles.length){ info.textContent = "「" + newRoot.name + "」（含子資料夾）裡沒有 .pak 或 .pt 檔。如果新檔案還是 zip／rar 壓縮檔，請先解壓縮。"; return; }
   /* current set: sizes (+ hash on demand), pak song ids, pt names */
   const oldBySize = new Map(), oldPakById = new Map(), oldPtByName = new Map(), oldPakByName = new Map();
   const hashCache = new Map();

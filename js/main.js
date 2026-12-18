@@ -803,4 +803,5 @@ initCloudUI();
   });
 })();
 $("djBgaScanBtn").addEventListener("click", e => { e.currentTarget.blur(); djmaxBgaScan(); });
-$("djCmpBtn").addEventListener("click", e => { e.currentTarget.blur(); djmaxCompare(); });
+$("djCmpBtn").addEventListener("click", e => { e.currentTarget.blur(); djmaxComparePickOld(); });
+$("djCmpBtn2").addEventListener("click", e => { e.currentTarget.blur(); djmaxComparePickNew(); });
