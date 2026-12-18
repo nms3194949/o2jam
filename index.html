@@ -9,8 +9,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/main.css?v=20261218-26">
-<link rel="stylesheet" href="css/skin-sprites.css?v=20261218-26">
+<link rel="stylesheet" href="css/main.css?v=20261218-27">
+<link rel="stylesheet" href="css/skin-sprites.css?v=20261218-27">
 </head>
 </head>
 <body>
@@ -633,8 +633,14 @@
       <button class="regen-btn" id="djCmpBtn" type="button" style="width:auto;margin:0;padding:9px 16px">① 選目前的 DJMAX 資料夾</button>
       <button class="regen-btn" id="djCmpBtn2" type="button" style="width:auto;margin:0 0 0 6px;padding:9px 16px" disabled>② 選新檔案的資料夾並比對</button>
     </div>
-    <p class="hint">🆚 比對新的 DJMAX 檔案：要加入新歌之前先用。按 ① 選目前的 DJMAX 資料夾，再按 ② 選放新檔案的資料夾（會連同子資料夾一起找，只讀取）。每個新的 .pak／.pt 會標出「完全相同可略過」「附加音效包」（xxx_0001.pak 這類，不會蓋掉主包，直接加入）「同一首不同版本」「新歌」，以及有沒有背景動畫、每張新譜面找得到幾個音效、有幾個來自附加包，並下載 CSV 清單。</p>
+    <p class="hint">🆚 比對新的 DJMAX 檔案：要加入新歌之前先用。按 ① 選目前的 DJMAX 資料夾，再按 ② 選放新檔案的資料夾（會連同子資料夾一起找，只讀取）。每個新的 .pak／.pt 會標出「完全相同可略過」「附加音效包」（xxx_0001.pak 這類，不會蓋掉主包，直接加入）「同一首不同版本」「新歌」，以及有沒有背景動畫、每張新譜面找得到幾個音效、有幾個來自附加包，並下載 CSV 清單。5K 譜面會標成「不加入」。</p>
     <p class="hint" id="djCmpInfo" style="color:#E9D18A"></p>
+    <h2>5K 下架</h2>
+    <div class="btn-row" style="justify-content:flex-start;margin-top:0">
+      <button class="regen-btn" id="mania5kBtn" type="button" style="width:auto;margin:0;padding:9px 16px">🧹 列出電腦上的 5K 檔案（選 D:\Mania）</button>
+    </div>
+    <p class="hint">5K 譜面已下架：歌單、雲端索引都不會列出。DJMAX 看檔名，含「5k」的就是 5K（_5k、5khd10、easy_5k_2、ORG_EZ_5KEY…）；BMS 看譜面實際用到的軌道，沒有用到最外側兩軌的就是 5K。這個工具只讀取、不刪除任何檔案，會列出要刪的 5K 譜面、刪掉後只剩音效包的歌，並下載 CSV 清單給你自己刪。</p>
+    <p class="hint" id="mania5kInfo" style="color:#E9D18A"></p>
     <h2>音訊記憶體</h2>
     <div class="field" style="margin-top:0">
       <label for="audioCacheSelect">已解碼音訊上限（超過時釋放最久沒玩的歌）</label>
@@ -684,33 +690,33 @@
 </aside>
 </div>
 
-<script src="js/assets-bg.js?v=20261218-26"></script>
-<script src="js/core.js?v=20261218-26"></script>
-<script src="js/assets-skin.js?v=20261218-26"></script>
-<script src="js/state.js?v=20261218-26"></script> <script src="js/records.js?v=20261218-26"></script>
-<script src="js/audio.js?v=20261218-26"></script>
-<script src="js/encoding.js?v=20261218-26"></script>
-<script src="js/parsers/ojn.js?v=20261218-26"></script>
-<script src="js/parsers/bms.js?v=20261218-26"></script>
-<script src="js/gameplay.js?v=20261218-26"></script>
-<script src="js/render.js?v=20261218-26"></script>
-<script src="js/hitfx.js?v=20261218-26"></script>
-<script src="js/record.js?v=20261218-26"></script>
-<script src="js/loaders.js?v=20261218-26"></script>
-<script src="js/video.js?v=20261218-26"></script>
-<script src="js/djmax-bga.js?v=20261218-26"></script>
-<script src="js/parsers/pt.js?v=20261218-26"></script>
-<script src="js/songlist.js?v=20261218-26"></script> <script src="js/preview.js?v=20261218-26"></script>
-<script src="js/audio-cache.js?v=20261218-26"></script>
-<script src="js/perf.js?v=20261218-26"></script>
-<script src="js/library-store.js?v=20261218-26"></script>
-<script src="js/cloud-library.js?v=20261218-26"></script>
-<script src="js/djmax-bga-scan.js?v=20261218-26"></script>
-<script src="js/audio-debug.js?v=20261218-26"></script>
-<script src="js/format-loaders.js?v=20261218-26"></script>
-<script src="js/organize.js?v=20261218-26"></script>
-<script src="js/settings-ui.js?v=20261218-26"></script>
-<script src="js/input.js?v=20261218-26"></script>
-<script src="js/main.js?v=20261218-26"></script>
+<script src="js/assets-bg.js?v=20261218-27"></script>
+<script src="js/core.js?v=20261218-27"></script>
+<script src="js/assets-skin.js?v=20261218-27"></script>
+<script src="js/state.js?v=20261218-27"></script> <script src="js/records.js?v=20261218-27"></script>
+<script src="js/audio.js?v=20261218-27"></script>
+<script src="js/encoding.js?v=20261218-27"></script>
+<script src="js/parsers/ojn.js?v=20261218-27"></script>
+<script src="js/parsers/bms.js?v=20261218-27"></script>
+<script src="js/gameplay.js?v=20261218-27"></script>
+<script src="js/render.js?v=20261218-27"></script>
+<script src="js/hitfx.js?v=20261218-27"></script>
+<script src="js/record.js?v=20261218-27"></script>
+<script src="js/loaders.js?v=20261218-27"></script>
+<script src="js/video.js?v=20261218-27"></script>
+<script src="js/djmax-bga.js?v=20261218-27"></script>
+<script src="js/parsers/pt.js?v=20261218-27"></script>
+<script src="js/songlist.js?v=20261218-27"></script> <script src="js/preview.js?v=20261218-27"></script>
+<script src="js/audio-cache.js?v=20261218-27"></script>
+<script src="js/perf.js?v=20261218-27"></script>
+<script src="js/library-store.js?v=20261218-27"></script>
+<script src="js/cloud-library.js?v=20261218-27"></script>
+<script src="js/djmax-bga-scan.js?v=20261218-27"></script>
+<script src="js/audio-debug.js?v=20261218-27"></script>
+<script src="js/format-loaders.js?v=20261218-27"></script>
+<script src="js/organize.js?v=20261218-27"></script>
+<script src="js/settings-ui.js?v=20261218-27"></script>
+<script src="js/input.js?v=20261218-27"></script>
+<script src="js/main.js?v=20261218-27"></script>
 </body>
 </html>

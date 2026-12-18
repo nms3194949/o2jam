@@ -124,6 +124,7 @@ async function cloudConnect(){
     if (!res.ok) throw new Error("HTTP " + res.status);
     const idx = await res.json();
     if (!idx || !Array.isArray(idx.songs)) throw new Error("索引格式不正確");
+    cloudDrop5k(idx);
     cloud.index = idx;
     const added = cloudAddPlaceholders(idx);
     cloud.status = "已連線：雲端 O2Jam " + idx.songs.length + " 首、DJMAX " + (idx.djmax || []).length + " 譜、BMS " + (idx.bms || []).length + " 譜，新增 " + added + " 首到歌單（本機已有的不重複列出）";
@@ -133,6 +134,13 @@ async function cloudConnect(){
   }finally{
     cloud.loading = false; renderCloudUI();
   }
+}
+/* 5K charts are not offered: dropped from any index (also one built
+   before the rule), so they are neither listed nor downloaded */
+function cloudDrop5k(idx){
+  if (Array.isArray(idx.bms)) idx.bms = idx.bms.filter(b => !bmsIs5kChart(b.keyMode));
+  if (Array.isArray(idx.djmax)) idx.djmax = idx.djmax.filter(d => !djIs5kChart(d.pt, d.mode));
+  return idx;
 }
 function cloudAddPlaceholders(idx){
   library = library.filter(e => !e.cloudPending);
@@ -402,18 +410,19 @@ async function cloudBuildIndexFrom(root, onProgress){
       });
     }
   }
-  const bms = bmsRoot ? await cloudScanBms(bmsRoot, onProgress) : [];
-  const djmax = djRoot ? await cloudScanDjmax(djRoot, onProgress) : [];
+  const skipped5k = [];
+  const bms = bmsRoot ? await cloudScanBms(bmsRoot, onProgress, skipped5k) : [];
+  const djmax = djRoot ? await cloudScanDjmax(djRoot, onProgress, skipped5k) : [];
   return { version: 3, generated: new Date().toISOString(), songs, bms, djmax,
            stats: { songs: songs.length, bmsCharts: bms.length, djmaxCharts: djmax.length,
                     djmaxPaks: new Set(djmax.map(d => d.pak).filter(Boolean)).size,
                     djmaxAnimPaks: new Set(djmax.filter(d => d.anim > 0).map(d => d.pak)).size,
-                    bmsPacks: new Set(bms.map(b => b.pack)).size,
+                    bmsPacks: new Set(bms.map(b => b.pack)).size, skipped5k: skipped5k.length,
                     jupiterOjmUsingMusic: dupOjm, jupiterDuplicateCharts: dupSong } };
 }
 /* every chart file under each top-level song folder of BMS_整理; the
    folder becomes BMS/<folder>.zip (zip entry paths are relative to it) */
-async function cloudScanBms(bmsRoot, onProgress){
+async function cloudScanBms(bmsRoot, onProgress, skipped5k = []){
   const out = [];
   const walk = async (dir, rel, pack) => {
     for await (const [name, h] of dir.entries()){
@@ -424,6 +433,7 @@ async function cloudScanBms(bmsRoot, onProgress){
         const file = await h.getFile();
         const p = parseBms(await file.arrayBuffer(), name, settings.titleEncoding);
         const ch = p.charts[0] || {};
+        if (bmsIs5kChart(ch.keyMode)){ skipped5k.push("BMS_整理/" + pack + "/" + r); continue; }
         out.push({ pack, chart: r, zip: "BMS/" + pack + ".zip",
                    title: p.title, artist: p.artist || "", genre: p.genre || "",
                    bpm: Math.round((p.bpm || 0) * 100) / 100, level: ch.level || 0,
@@ -438,13 +448,15 @@ async function cloudScanBms(bmsRoot, onProgress){
 }
 /* DJMAX folder (uploaded as DJMAX/<relative path>): pair every .pt with
    the .pak that holds most of its sounds, exactly like the loader does */
-async function cloudScanDjmax(djRoot, onProgress){
+async function cloudScanDjmax(djRoot, onProgress, skipped5k = []){
   const pts = [], paks = [];
   const walk = async (dir, rel) => {
     for await (const [name, h] of dir.entries()){
       const r = rel ? rel + "/" + name : name;
       if (h.kind === "directory"){ await walk(h, r); continue; }
-      if (/\.pt$/i.test(name)) pts.push({ rel: r, h });
+      if (/\.pt$/i.test(name)){
+        if (djIs5kChart(name)) skipped5k.push("DJMAX/" + r); else pts.push({ rel: r, h });
+      }
       else if (/\.pak$/i.test(name)) paks.push({ rel: r, h });
     }
   };
@@ -454,6 +466,7 @@ async function cloudScanDjmax(djRoot, onProgress){
     try{
       const file = await it.h.getFile();
       const p = parsePt(await file.arrayBuffer(), file.name);
+      if (djIs5kChart(file.name, p.mode)){ skipped5k.push("DJMAX/" + it.rel); continue; }
       p.sounds.forEach((nm, id) => { if (!union.has(id)) union.set(id, nm); });
       parsed.push({ it, size: file.size, p });
       if (onProgress && parsed.length % 50 === 0) onProgress(parsed.length, "DJMAX 譜面");
@@ -514,7 +527,7 @@ async function cloudBuildIndex(){
     const idx = await cloudBuildIndexFrom(root, (d, t) => { $("cloudInfo").textContent = typeof t === "string" ? "讀取 " + t + " " + d : "讀取譜面 " + d + " / " + t; });
     const fh = await root.getFileHandle(CLOUD_INDEX, { create: true });
     const w = await fh.createWritable(); await w.write(JSON.stringify(idx)); await w.close();
-    $("cloudInfo").textContent = "索引完成：O2Jam " + idx.songs.length + " 首、DJMAX " + idx.stats.djmaxPaks + " 首（" + idx.stats.djmaxCharts + " 譜，有動畫 " + (idx.stats.djmaxAnimPaks || 0) + " 首）、BMS " + idx.stats.bmsPacks + " 首（" + idx.stats.bmsCharts + " 譜）（木星譜面改用 Music 音樂 " + idx.stats.jupiterOjmUsingMusic +
+    $("cloudInfo").textContent = "索引完成：O2Jam " + idx.songs.length + " 首、DJMAX " + idx.stats.djmaxPaks + " 首（" + idx.stats.djmaxCharts + " 譜，有動畫 " + (idx.stats.djmaxAnimPaks || 0) + " 首）、BMS " + idx.stats.bmsPacks + " 首（" + idx.stats.bmsCharts + " 譜）、略過 5K 譜面 " + (idx.stats.skipped5k || 0) + " 張（木星譜面改用 Music 音樂 " + idx.stats.jupiterOjmUsingMusic +
       " 首、與 Music 完全相同而略過 " + idx.stats.jupiterDuplicateCharts + " 首）。已存成 " + root.name + "\\" + CLOUD_INDEX +
       "，執行 3_upload_index.bat 上傳後按「連線」。";
   }catch(e){

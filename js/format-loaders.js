@@ -67,6 +67,7 @@ async function handleFiles(fileList, existingJob){
   let zipCount = 0, processed = 0, totalFiles = items.length;
   let ojnTouched = false, djmaxNewPak = false, customLoaded = false;
   const djmaxNewPtPaths = new Set(), newBmsIds = new Set();
+  let skipped5k = 0; /* 5K charts are not offered (DJMAX and BMS) */
   const hasChartName = name => /\.(ojn|ojm|bms|bme|bml|pt|pak|zip|o2pack)$/i.test(name);
   const hasChart = items.some(it => hasChartName(it.file.name));
 
@@ -222,6 +223,11 @@ async function handleFiles(fileList, existingJob){
           } else {
             const parsed = parseBms((await bytesOf(i, rec)).buffer, rec.name,
                                     settings.titleEncoding);
+            if (bmsIs5kChart(parsed.charts[0] && parsed.charts[0].keyMode)){
+              skipped5k++; rec._parsed = true; rec._bytes = null;
+              library = library.filter(e => e.id !== id); bmsEntries.delete(id);
+              await tick(); continue;
+            }
             const entry = {
               id, kind: "bms",
               title: parsed.title, artist: parsed.artist,
@@ -241,14 +247,16 @@ async function handleFiles(fileList, existingJob){
             lastEntry = entry;
           }
         } else if (lower.endsWith(".pt")){
+          if (djIs5kChart(rec.name)){ skipped5k++; rec._parsed = true; await tick(); continue; }
           if (!rec._parsed || !pendingPt.has(rec.path)){
             const bytes = await bytesOf(i, rec);
             if (!detectPtHeader(bytes)) throw new Error("副檔名是 .pt，但檔頭不是 PTFF");
-            pendingPt.set(rec.path, { fileName: rec.name, dir: rec.dir,
-              parsed: parsePt(bytes.buffer.slice(bytes.byteOffset,
-                                                 bytes.byteOffset + bytes.byteLength),
-                              rec.name) });
+            const parsedPt = parsePt(bytes.buffer.slice(bytes.byteOffset,
+                                                        bytes.byteOffset + bytes.byteLength),
+                                     rec.name);
             rec._parsed = true;
+            if (djIs5kChart(rec.name, parsedPt.mode)){ skipped5k++; await tick(); continue; }
+            pendingPt.set(rec.path, { fileName: rec.name, dir: rec.dir, parsed: parsedPt });
             djmaxNewPtPaths.add(rec.path);
           }
         } else if (lower.endsWith(".pak")){
@@ -293,6 +301,7 @@ async function handleFiles(fileList, existingJob){
     if (bmsCount) summary.push("BMS 譜面 " + bmsCount + " 張");
     if (djCount) summary.push("DJMAX 譜面 " + djCount + " 張");
     if (zipCount) summary.push("ZIP " + zipCount + " 包");
+    if (skipped5k) summary.push("略過 5K 譜面 " + skipped5k + " 張");
     if (customLoaded) summary.push("自動生譜 1 首");
     if (audioCount && hasChart) summary.push("音效檔 " + audioCount + " 個已配對");
     setLoaderInfo(

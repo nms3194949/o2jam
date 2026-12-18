@@ -805,3 +805,4 @@ initCloudUI();
 $("djBgaScanBtn").addEventListener("click", e => { e.currentTarget.blur(); djmaxBgaScan(); });
 $("djCmpBtn").addEventListener("click", e => { e.currentTarget.blur(); djmaxComparePickOld(); });
 $("djCmpBtn2").addEventListener("click", e => { e.currentTarget.blur(); djmaxComparePickNew(); });
+$("mania5kBtn").addEventListener("click", e => { e.currentTarget.blur(); mania5kScan(); });

@@ -199,7 +199,7 @@ function djmaxNameInfo(fileName){
   const toks = stem.split(/[_\s]+/);
   let first = -1;
   toks.forEach((tok, i) => {
-    const m = tok.match(/^(5k|7k)(ez|nm|hd|mx|sc|h)?(\d+)?$/i);
+    const m = tok.match(/^(5k|7k)(?:ey)?(ez|nm|hd|mx|sc|h)?(\d+)?$/i);
     if (m){
       if (first < 0) first = i;
       mode = m[1].toUpperCase();
@@ -390,3 +390,19 @@ function djGroupPaks(items){
   }
   return groups;
 }
+
+/* ---------- 5K charts are not offered (decided Dec 2026) ----------
+   DJMAX: by file name. Any "5k" in the name marks a 5K chart: _5k, 5kez2,
+   5khd10, 5kMX, _5k_MX, easy_5k_2, MX_5K, ORG_EZ_5KEY … A name with
+   neither "5k" nor "7k" falls back to the lanes the chart uses.
+   BMS: by the lanes the chart uses (no notes on 18/19 = 5K), the same
+   rule the BMS parser stamps as keyMode.
+   Used by the local loader, the cloud index builder, the cloud song list,
+   the DJMAX compare tool and the 5K file list tool. */
+function djIs5kChart(name, parsedMode){
+  const s = String(name || "").split("/").pop();
+  if (/5k/i.test(s)) return true;
+  if (/7k/i.test(s)) return false;
+  return String(parsedMode || "").toUpperCase() === "5K";
+}
+function bmsIs5kChart(keyMode){ return String(keyMode || "").toUpperCase() === "5K"; }

@@ -230,6 +230,7 @@ function djmaxClassify(oldFiles, newFiles){
       if (same){ row.status = "完全相同（可略過）"; row.same_as = same.rel; }
       else if (byName){ row.status = "同名譜面、內容不同"; row.same_as = byName.rel; }
       else row.status = "新譜面";
+      if (djIs5kChart(it.name, it.pt && it.pt.mode)) row.status = "5K 譜面（不加入）";
       const warn = same && byName && byName !== same
         ? "內容和目前的 " + same.rel + " 一樣；但目前另有同名的 " + byName.rel + "（內容不同），直接複製會覆蓋"
         : same && low(same) !== low(it) ? "內容和目前的 " + same.rel + " 一樣，只是檔名不同"
@@ -249,6 +250,7 @@ function djmaxClassify(oldFiles, newFiles){
   const groups = djGroupPaks(pool);
   const sets = [...groups].map(([main, addons]) => ({ main, addons,
     addonOnly: new Set([].concat(...addons.map(a => [...a.sounds])).filter(n => !main.sounds.has(n))) }));
+  const used7k = new Set(); /* main paks some non-5K chart plays with */
   for (const row of rows){
     if (row.type !== "PT") continue;
     const it = newFiles.find(f => f.rel === row.file);
@@ -270,6 +272,7 @@ function djmaxClassify(oldFiles, newFiles){
       }
     }
     if (best){
+      if (row.status !== "5K 譜面（不加入）") used7k.add(best.main.rel);
       row.pak_for_pt = (best.main.isNew ? "新：" : "目前：") + best.main.rel +
         (best.addons.length ? "＋附加包 " + best.addons.length + " 個" : "");
       row.anim_new = djAnimText(best.main.anim);
@@ -280,6 +283,18 @@ function djmaxClassify(oldFiles, newFiles){
     } else {
       row.pak_for_pt = "找不到對應的 .pak（無法發聲）";
       row.sounds = "0 / " + it.pt.referencedIds.size;
+    }
+  }
+  /* a new song whose charts are all 5K is not added either (its add-on
+     paks go with it) */
+  const newMainOf = new Map();
+  groups.forEach((addons, main) => { if (main.isNew){ newMainOf.set(main.rel, main); addons.forEach(a => newMainOf.set(a.rel, main)); } });
+  for (const row of rows){
+    if (row.type !== "PAK" || !/^(新歌|附加音效包)/.test(row.status)) continue;
+    const main = newMainOf.get(row.file);
+    if (main && !used7k.has(main.rel)){
+      row.status = "只有 5K 譜面（不加入）";
+      row.note = (row.note ? row.note + "；" : "") + "這首沒有 5K 以外的新譜面會用到它";
     }
   }
   return rows;
@@ -327,8 +342,9 @@ async function djmaxCompare(oldRoot, newRoot){
   const count = s => rows.filter(r => r.status === s).length;
   const pakRows = rows.filter(r => r.type === "PAK"), ptRows = rows.filter(r => r.type === "PT");
   const addonRows = pakRows.filter(r => /附加/.test(r.status) && !/^完全相同/.test(r.status));
-  const ptAddon = ptRows.filter(r => r.from_addon > 0 && r.status !== "完全相同（可略過）");
-  const ptShort = ptRows.filter(r => /缺 \d+ 個音效/.test(r.note) && r.status !== "完全相同（可略過）");
+  const live = r => r.status !== "完全相同（可略過）" && !/5K/.test(r.status);
+  const ptAddon = ptRows.filter(r => r.from_addon > 0 && live(r));
+  const ptShort = ptRows.filter(r => /缺 \d+ 個音效/.test(r.note) && live(r));
   info.innerHTML =
     "新檔案 " + rows.length + " 個（音效包 " + pakRows.length + "、譜面 " + ptRows.length + "）：<br>" +
     "・<b>完全相同，可略過</b>：" + count("完全相同（可略過）") + " 個<br>" +
@@ -341,17 +357,150 @@ async function djmaxCompare(oldRoot, newRoot){
     (ptAddon.length ? "・<b>會用到附加包音效的新譜面</b>：" + ptAddon.length + " 張（沒放附加包，這些音就不會出聲）<br>" : "") +
     (ptShort.length ? "・<b>音效不齊的新譜面</b>：" + ptShort.length + " 張（缺的音見 CSV 的 sounds 欄）<br>" : "") +
     (rows.some(r => /會覆蓋/.test(r.note)) ? "・<b style=\"color:#ff9b7a\">會覆蓋目前檔案的</b>：" + rows.filter(r => /會覆蓋/.test(r.note)).length + " 個（檔名相同但內容不同，複製前請先改名，見 CSV 的 note 欄）<br>" : "") +
-    (ptRows.some(r => /找不到/.test(r.pak_for_pt)) ? "・<b>找不到音效包的譜面</b>：" + ptRows.filter(r => /找不到/.test(r.pak_for_pt)).length + " 個（放進去也不會有聲音）<br>" : "") +
+    (ptRows.some(r => live(r) && /找不到/.test(r.pak_for_pt)) ? "・<b>找不到音效包的譜面</b>：" + ptRows.filter(r => live(r) && /找不到/.test(r.pak_for_pt)).length + " 個（放進去也不會有聲音）<br>" : "") +
+    (count("5K 譜面（不加入）") ? "・<b>5K 譜面，不加入</b>：" + count("5K 譜面（不加入）") + " 個（5K 已下架，遊戲不會列出）<br>" : "") +
+    (count("只有 5K 譜面（不加入）") ? "・<b>只有 5K 譜面的音效包，不加入</b>：" + count("只有 5K 譜面（不加入）") + " 個<br>" : "") +
     "完整清單 CSV 已下載（每個新檔案的判斷、對應的目前檔案、有沒有動畫、譜面找到幾個音效）。";
   const head = ["file", "type", "MB", "status", "same_as", "anim_new", "anim_current", "song_id", "pak_for_pt", "sounds", "from_addon", "note"];
   const esc = v => { const s = String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
   const order = { "新歌（檔名撞名）": 0, "新歌": 0, "同一首不同版本": 1, "同名譜面、內容不同": 1, "同名附加包、內容不同": 1,
-                  "附加音效包（直接加入）": 2, "附加音效包（找不到主包）": 2, "新譜面": 2, "完全相同（可略過）": 3 };
+                  "附加音效包（直接加入）": 2, "附加音效包（找不到主包）": 2, "新譜面": 2, "完全相同（可略過）": 3,
+                  "5K 譜面（不加入）": 4, "只有 5K 譜面（不加入）": 4 };
   rows.sort((a, b) => (a.type === b.type ? 0 : a.type === "PAK" ? -1 : 1) || (order[a.status] - order[b.status]) || a.file.localeCompare(b.file));
   const csv = "\ufeff" + [head.join(",")].concat(rows.map(r => head.map(h => esc(r[h])).join(","))).join("\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
   a.download = "djmax_new_files_compare.csv";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+
+/* ---------- 列出 5K 檔案（5K 已下架，Dec 2026） ----------
+   Read only: walks the picked folder (D:\Mania), finds every 5K chart
+   with the same rule the game uses (djIs5kChart / bmsIs5kChart), and
+   which DJMAX sound paks no other chart plays with once the 5K charts are
+   gone. Nothing is deleted; the user deletes from the list. */
+/* pure part (tested): pts [{rel, name, size, pt}] (pt = parsePt or null),
+   paks [{rel, name, size, ids, sounds}], bms [{rel, size, keyMode}] */
+function mania5kPlan(pts, paks, bms){
+  const rows = [];
+  const mb = n => Math.round((n || 0) / 1048576 * 100) / 100;
+  const groups = djGroupPaks(paks.map(p => Object.assign(p, { dir: p.rel.split("/").slice(0, -1).join("/") })));
+  const sets = [...groups].map(([main, addons]) => {
+    const sounds = new Set(main.sounds);
+    addons.forEach(a => a.sounds.forEach(n => sounds.add(n)));
+    return { main, addons, sounds, k5: 0, k7: 0 };
+  });
+  for (const it of pts){
+    const is5 = djIs5kChart(it.name, it.pt && it.pt.mode);
+    let best = null, bestScore = 0;
+    if (it.pt){
+      const dir = it.rel.split("/").slice(0, -1).join("/");
+      for (const g of sets){
+        let hit = 0;
+        for (const id of it.pt.referencedIds){
+          const nm = it.pt.sounds.get(id);
+          if (nm && g.sounds.has(baseOf(nm).toLowerCase())) hit++;
+        }
+        const score = hit ? hit + (g.main.dir === dir ? 100000 : 0) : 0;
+        if (score > bestScore){ bestScore = score; best = g; }
+      }
+    }
+    if (best) is5 ? best.k5++ : best.k7++;
+    if (is5) rows.push({ path: it.rel, type: "DJMAX 譜面", action: "刪除", MB: mb(it.size),
+                         note: best ? "音效包 " + best.main.name : "" });
+  }
+  for (const g of sets){
+    if (g.k7) continue;
+    const why = g.k5 ? "刪掉 5K 後沒有譜面會用到（只剩音效包）" : "目前就沒有譜面用到";
+    [g.main].concat(g.addons).forEach(p =>
+      rows.push({ path: p.rel, type: "DJMAX 音效包", action: g.k5 ? "可一起刪" : "可留可刪", MB: mb(p.size),
+                  note: why + (p !== g.main ? "（" + g.main.name + " 的附加包）" : "") }));
+  }
+  const byDir = new Map();
+  for (const b of bms){
+    const dir = b.rel.split("/").slice(0, -1).join("/");
+    if (!byDir.has(dir)) byDir.set(dir, []);
+    byDir.get(dir).push(b);
+  }
+  for (const [dir, list] of byDir){
+    const five = list.filter(b => bmsIs5kChart(b.keyMode));
+    if (!five.length) continue;
+    if (five.length === list.length)
+      rows.push({ path: dir, type: "BMS 資料夾", action: "整個資料夾可刪", MB: "",
+                  note: "裡面 " + list.length + " 張譜面都是 5K" });
+    else five.forEach(b => rows.push({ path: b.rel, type: "BMS 譜面", action: "刪除", MB: mb(b.size),
+                                       note: "同資料夾還有 " + (list.length - five.length) + " 張 7K，資料夾留著" }));
+  }
+  return rows;
+}
+async function mania5kScan(){
+  const info = $("mania5kInfo");
+  if (typeof window.showDirectoryPicker !== "function"){ info.textContent = "這個工具需要電腦版 Chrome 或 Edge。"; return; }
+  let root;
+  try { root = await window.showDirectoryPicker({ id: "o2jam-mania-root", mode: "read" }); }
+  catch (e){
+    if (e && e.name === "AbortError") return;
+    info.textContent = "無法開啟這個資料夾（" + (e && e.message || e) + "）。";
+    return;
+  }
+  const tick = () => new Promise(r => setTimeout(r, 0));
+  const pts = [], paks = [], bms = [];
+  const walk = async (dir, rel) => {
+    for await (const [name, h] of dir.entries()){
+      const r = rel ? rel + "/" + name : name;
+      if (h.kind === "directory"){ if (!/^_cloud/i.test(name)) await walk(h, r); continue; }
+      const n = name.trim().toLowerCase();
+      if (/\.pt$/.test(n)) pts.push({ rel: r, name, h });
+      else if (/\.pak$/.test(n)) paks.push({ rel: r, name, h });
+      else if (/\.(bms|bme|bml)$/.test(n)) bms.push({ rel: r, name, h });
+    }
+  };
+  try{
+    info.textContent = "列出檔案…";
+    await walk(root, "");
+    let k = 0;
+    const total = pts.length + paks.length + bms.length;
+    const step = async label => { if (++k % 20 === 0){ info.textContent = label + " " + k + " / " + total; await tick(); } };
+    for (const it of pts){
+      const file = await it.h.getFile(); it.size = file.size;
+      try { it.pt = parsePt(await file.arrayBuffer(), it.name); }catch(e){ it.pt = null; }
+      await step("讀取譜面");
+    }
+    for (const it of paks){
+      const file = await it.h.getFile(); it.size = file.size;
+      try{
+        const pak = parsePak(new Uint8Array(await file.arrayBuffer()), file.name);
+        it.ids = djPakSongIds(pak.files); it.sounds = new Set(pak.byBase.keys());
+      }catch(e){ it.ids = []; it.sounds = new Set(); }
+      await step("讀取音效包");
+    }
+    for (const it of bms){
+      const file = await it.h.getFile(); it.size = file.size;
+      try { it.keyMode = (parseBms(await file.arrayBuffer(), it.name, settings.titleEncoding).charts[0] || {}).keyMode; }
+      catch(e){ it.keyMode = ""; }
+      await step("讀取 BMS");
+    }
+  }catch(e){ info.textContent = "掃描中斷：" + (e && e.message || e); return; }
+  const rows = mania5kPlan(pts, paks, bms);
+  const n = (type, action) => rows.filter(r => r.type === type && (!action || r.action === action));
+  const sum = list => Math.round(list.reduce((a, r) => a + (+r.MB || 0), 0) * 10) / 10;
+  const djPt = n("DJMAX 譜面"), onlyPak = n("DJMAX 音效包", "可一起刪"), idlePak = n("DJMAX 音效包", "可留可刪");
+  const bmsDir = n("BMS 資料夾"), bmsPt = n("BMS 譜面");
+  info.innerHTML = "「" + escapeHtml(root.name) + "」裡的 5K（只列出，沒有刪除任何檔案）：<br>" +
+    "・<b>DJMAX 5K 譜面</b>：" + djPt.length + " 個（" + sum(djPt) + " MB）。檔名都含「5k」，在檔案總管的 DJMAX 資料夾搜尋 <b>5k</b> 就是這些<br>" +
+    (onlyPak.length ? "・<b>刪掉 5K 後只剩音效包的歌</b>：" + onlyPak.length + " 個音效包（" + sum(onlyPak) + " MB），沒有別的譜面會用到，可一起刪：" +
+      escapeHtml(onlyPak.map(r => r.path.split("/").pop()).join("、")) + "<br>" : "") +
+    (idlePak.length ? "・目前就沒有譜面用到的音效包：" + idlePak.length + " 個（" + sum(idlePak) + " MB，跟 5K 無關，可留可刪）<br>" : "") +
+    "・<b>BMS 5K</b>：" + (bmsDir.length ? "整個資料夾都是 5K " + bmsDir.length + " 個；" : "") + "要刪的譜面檔 " + bmsPt.length + " 個" +
+      (bmsPt.length ? "（" + escapeHtml([...new Set(bmsPt.map(r => r.path.split("/").slice(-2, -1)[0]))].join("、")) + "）" : "") + "<br>" +
+    "完整清單 mania_5k_files.csv 已下載。";
+  const head = ["path", "type", "action", "MB", "note"];
+  const esc = v => { const s = String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const csv = "\ufeff" + [head.join(",")].concat(rows.map(r => head.map(h => esc(h === "path" ? root.name + "/" + r[h] : r[h])).join(","))).join("\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+  a.download = "mania_5k_files.csv";
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
