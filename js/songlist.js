@@ -97,8 +97,6 @@ async function rebuildOjnEntries(job){
   // pass 2: duplicate-download suffix, e.g. o2ma1007(1).ojm -> o2ma1007.ojn
   for (const [base, item] of pendingOjn){
     await tick();
-    /* the client's built-in 新手教學 chart: not a song, never listed */
-    if (/^tutorial$/i.test(base)){ library = library.filter(e => e.id !== "ojn:" + base); continue; }
     if (assignment.has(base)) continue;
     claim(base, stripDupSuffix(base));
     if (!assignment.has(base)){
@@ -135,6 +133,8 @@ async function rebuildOjnEntries(job){
   }
   for (const [base, item] of pendingOjn){
     await tick();
+    /* the client's built-in 新手教學 chart: not a song, never listed */
+    if (/^tutorial$/i.test(base)){ library = library.filter(e => e.id !== "ojn:" + base); continue; }
     const { header, charts, coverBytes, diagnostics } = item.parsed;
     const text = header.rawText
       ? decodeTextGroup(header.rawText, settings.titleEncoding) : header;
