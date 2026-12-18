@@ -162,7 +162,7 @@ function cloudAddPlaceholders(idx){
       id: "cloud:" + d.pt, kind: "djmax", cloudPending: true, cloudDj: d,
       title: d.title || ptName, artist: "DJMAX", noter: "DJMAX PT", bpm: d.bpm || 0, genre: "DJMAX",
       fileName: "☁ " + d.pt, samples: new Map(), missingSamples: [], referencedCount: 0,
-      pakName: d.pak ? d.pak.split("/").pop() : null, decoded: false, diagnostics: [],
+      pakName: d.pak ? d.pak.split("/").pop() : null, decoded: false, diagnostics: [], djAnimClips: d.anim || 0,
       charts: [{ label: d.label || "", level: d.level || 0, keyMode: d.mode || "", notes: [], autoplay: [],
                  beatTimes: [], headerNoteCount: d.notes || 0 }],
       addedAt: Date.now()
@@ -454,6 +454,7 @@ async function cloudScanDjmax(djRoot, onProgress){
       const file = await it.h.getFile();
       const pak = parsePak(new Uint8Array(await file.arrayBuffer()), file.name);
       pakSets.push({ rel: it.rel, size: file.size, names: new Set(pak.byBase.keys()),
+                     anim: pak.files.some(f => /\.vcq$/i.test(f.name)) ? pak.files.filter(f => /\.vce$/i.test(f.name)).length : 0,
                      dir: it.rel.split("/").slice(0, -1).join("/") });
     }catch(e){ /* not a readable XIP pak */ }
     if (onProgress && ++k % 10 === 0) onProgress(k, "DJMAX 音效包 /" + paks.length);
@@ -472,7 +473,7 @@ async function cloudScanDjmax(djRoot, onProgress){
       if (hit > 0 && score > bestScore){ bestScore = score; best = pk; }
     }
     out.push({ pt: "DJMAX/" + it.rel, ptSize: size,
-               pak: best ? "DJMAX/" + best.rel : null, pakSize: best ? best.size : 0,
+               pak: best ? "DJMAX/" + best.rel : null, pakSize: best ? best.size : 0, anim: best ? best.anim : 0,
                title: p.title, label: p.label, mode: p.mode, level: (p.charts[0] || {}).level || 0,
                bpm: Math.round((p.bpm || 0) * 100) / 100,
                notes: (p.charts[0] && p.charts[0].notes || []).length });

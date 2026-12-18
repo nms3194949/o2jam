@@ -649,7 +649,7 @@ function renderDetail(){
   if (media.imageBga)
     mediaParts.push("圖片 BGA（" + bgaImageCount(media.bga) + " 張）");
   if (media.djAnim)
-    mediaParts.push("DJMAX 動畫 BGA（" + entry.djBga.clipCount + " 段）");
+    mediaParts.push("DJMAX 動畫 BGA（" + (entry.djBga ? entry.djBga.clipCount : entry.djAnimClips) + " 段）");
   if (media.cover)
     mediaParts.push("封面圖" + (media.bga && media.bga.coverRec
       ? "（" + escapeHtml(media.bga.coverRec.name) + "）"

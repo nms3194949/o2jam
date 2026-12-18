@@ -25,7 +25,7 @@ function entryMedia(entry){
   return {
     video: !!(bga && bga.videoRec),
     imageBga: bgaImageCount(bga) > 0,
-    djAnim: !!(entry && entry.djBga),
+    djAnim: !!(entry && (entry.djBga || entry.djAnimClips)),
     cover: !!(entry && (entry.coverUrl ||
       (bga && (bga.coverImg || bga.coverRec)))),
     bga
@@ -46,7 +46,8 @@ function ensureCoverUrl(entry){
 }
 function mediaTagsHtml(entry){
   const m = entryMedia(entry);
-  return (m.video || m.djAnim ? '<span class="media-tag video" title="' + (m.djAnim ? "有 DJMAX 背景動畫" : "有影片 BGA（avi／mp4 背景動畫）") + '">影</span>' : "") +
+  return (m.djAnim ? '<span class="media-tag anim" title="有 DJMAX 背景動畫">動畫</span>' : "") +
+         (m.video ? '<span class="media-tag video" title="有影片 BGA（avi／mp4 背景動畫）">影</span>' : "") +
          (m.imageBga ? '<span class="media-tag bga" title="有圖片 BGA（#BMP 背景圖）">BGA</span>' : "") +
          (m.cover ? '<span class="media-tag cover" title="有封面圖（可當遊玩背景）">圖</span>' : "");
 }

@@ -496,6 +496,7 @@
   }
   .media-tag.video{ background:linear-gradient(180deg,#b04df0,#7b1fa2); }
   .media-tag.bga{ background:linear-gradient(180deg,#17b6a6,#0b7d72); }
+  .media-tag.anim{ background:linear-gradient(180deg,#ff8a3d,#d9480f); }
   .media-tag.cover{ background:linear-gradient(180deg,#4d9de0,#1d6fb8); }
   .song-row .fav-star{ color:var(--amber); flex:none; }
   .diff-easy{ color:#1479b8; font-weight:900; }
