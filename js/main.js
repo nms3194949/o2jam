@@ -525,6 +525,9 @@ function applySettingsObject(s){
     if ([0,-6,-12,-18].includes(s.mixHeadroomDb)) settings.mixHeadroomDb = s.mixHeadroomDb;
     if (typeof s.perfHud === "boolean") settings.perfHud = s.perfHud;
     if (typeof s.libAutoLoad === "boolean") settings.libAutoLoad = s.libAutoLoad;
+    if (typeof s.cloudBase === "string" && /^https?:\/\//.test(s.cloudBase)) settings.cloudBase = s.cloudBase;
+    if (typeof s.cloudAuto === "boolean") settings.cloudAuto = s.cloudAuto;
+    if ([512,1024,2048,4096,8192].includes(s.cloudCacheMB)) settings.cloudCacheMB = s.cloudCacheMB;
     if (typeof s.perfAutoReport === "boolean") settings.perfAutoReport = s.perfAutoReport;
     if (["none","mirror","random"].includes(s.ringLane)) settings.ringLane = s.ringLane;
     if (["none","hidden","sudden","dark"].includes(s.ringVis)) settings.ringVis = s.ringVis;
@@ -769,6 +772,7 @@ try { showPanelTab(localStorage.getItem(PTAB_KEY) || "songs"); } catch (e) { sho
 
 /* remembered folders: list them and auto-load what the browser still allows */
 setTimeout(() => { libStartup().catch(e => console.warn("library", e)); }, 300);
+initCloudUI();
 
 /* ---- quick HUD: speed dropdown + volume popover ---- */
 (function initQuickHud(){

@@ -30,7 +30,7 @@ function stopPreview(fast){
 
 function schedulePreview(entry, ch){
   stopPreview(true);
-  if (settings.preview === false || !entry || !ch) return;
+  if (settings.preview === false || !entry || !ch || entry.cloudPending) return;
   if ((state !== "idle" && state !== "finished") || starting) return;
   const token = preview.token;
   /* wait a moment: scrolling through the list shouldn't start every song */

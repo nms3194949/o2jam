@@ -276,6 +276,12 @@ function renderKeysGuide(){
 async function startGame(){
   if (starting) return;
   stopPreview(true);
+  if (selEntry() && selEntry().cloudPending){
+    try{
+      const real = await cloudMaterialize(selEntry());
+      selected = { entry: real, chartIdx: selected ? selected.chartIdx : 0 };
+    }catch(e){ return; }
+  }
   const entry = selEntry(), ch = selChart();
   if (!entry || !ch || !ch.notes.length){
     setOverlayHidden("menuOverlay", false);

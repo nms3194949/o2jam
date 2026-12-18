@@ -416,6 +416,16 @@ async function rebuildDjmaxEntries(job, onlyPaths){
   }
 }
 function selectEntry(entry, chartIdx){
+  if (entry && entry.cloudPending){
+    /* ☁ placeholder: download this song, then select the real entry */
+    selected = { entry, chartIdx: chartIdx || 0 };
+    renderLibrary(); refreshMenu();
+    cloudMaterialize(entry).then(real => {
+      if (selected && selected.entry === entry) selectEntry(real, chartIdx);
+      else renderLibrary();
+    }).catch(() => {});
+    return;
+  }
   selected = { entry, chartIdx: chartIdx || 0 };
   if (entry.kind === "ojn") settings.diff = DIFF_KEYS[selected.chartIdx] || settings.diff;
   syncDiffSeg();

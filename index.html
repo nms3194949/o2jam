@@ -9,8 +9,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/main.css?v=20261218-12">
-<link rel="stylesheet" href="css/skin-sprites.css?v=20261218-12">
+<link rel="stylesheet" href="css/main.css?v=20261218-13">
+<link rel="stylesheet" href="css/skin-sprites.css?v=20261218-13">
 </head>
 </head>
 <body>
@@ -312,6 +312,23 @@
         <p class="hint" id="libUnsupported" hidden style="color:#ffcf8a">這個瀏覽器不支援記住資料夾（需要 Chrome 或 Edge）。仍可用上方按鈕或拖放載入。</p>
         <div id="libFolders"></div>
         <label class="diff-check" style="display:flex;margin-top:6px"><input type="checkbox" id="libAutoOn" checked>開啟網頁時自動載入（瀏覽器若要求重新授權，點一下「授權並載入」）</label>
+      </div>
+      <div class="lib-box">
+        <div class="lib-head"><b>☁ 雲端曲庫（私人 R2）</b></div>
+        <p class="hint" style="margin:4px 0 0">歌單從雲端索引秒開；選到哪首才下載那首，下載過的存在瀏覽器，第二次跟本機一樣快。只讀取、不上傳，需要先登入你的 Cloudflare Access。</p>
+        <div class="field" style="margin-top:8px"><label for="cloudBaseInput">雲端網址</label><input id="cloudBaseInput" type="text" spellcheck="false"></div>
+        <div class="btn-row" style="justify-content:flex-start;margin-top:6px;flex-wrap:wrap;gap:6px">
+          <button class="regen-btn" id="cloudConnectBtn" type="button" style="width:auto;margin:0;padding:8px 14px">☁ 連線並載入歌單</button>
+          <button class="regen-btn" id="cloudLoginBtn" type="button" style="width:auto;margin:0;padding:8px 14px">🔑 登入</button>
+          <button class="regen-btn" id="cloudIndexBtn" type="button" style="width:auto;margin:0;padding:8px 14px">🗂 產生索引（選 D:\Mania）</button>
+          <button class="regen-btn" id="cloudClearBtn" type="button" style="width:auto;margin:0;padding:8px 14px">🧹 清除雲端快取</button>
+        </div>
+        <p class="hint" id="cloudStatus" style="color:#E9D18A"></p>
+        <p class="hint" id="cloudInfo"></p>
+        <div class="field" style="margin-top:4px"><label for="cloudCacheSel">雲端歌曲快取上限</label>
+          <select id="cloudCacheSel"><option value="512">512 MB（手機）</option><option value="1024">1 GB</option><option value="2048">2 GB（建議）</option><option value="4096">4 GB</option><option value="8192">8 GB</option></select></div>
+        <p class="hint" id="cloudCacheInfo"></p>
+        <label class="diff-check" style="display:flex;margin-top:6px"><input type="checkbox" id="cloudAutoOn">開啟網頁時自動連線雲端曲庫</label>
       </div>
       <input type="file" id="fileInput" multiple hidden
         accept=".ojn,.ojm,.bms,.bme,.bml,.pt,.pak,.zip,.o2pack,audio/*,.mp3,.wav,.ogg,.m4a,.flac,.jpg,.jpeg,.png,.bmp,.gif,.webp,.avi,.mp4,.mpg,.mpeg,.webm,.mov">
@@ -655,30 +672,31 @@
 </aside>
 </div>
 
-<script src="js/assets-bg.js?v=20261218-12"></script>
-<script src="js/core.js?v=20261218-12"></script>
-<script src="js/assets-skin.js?v=20261218-12"></script>
-<script src="js/state.js?v=20261218-12"></script> <script src="js/records.js?v=20261218-12"></script>
-<script src="js/audio.js?v=20261218-12"></script>
-<script src="js/encoding.js?v=20261218-12"></script>
-<script src="js/parsers/ojn.js?v=20261218-12"></script>
-<script src="js/parsers/bms.js?v=20261218-12"></script>
-<script src="js/gameplay.js?v=20261218-12"></script>
-<script src="js/render.js?v=20261218-12"></script>
-<script src="js/hitfx.js?v=20261218-12"></script>
-<script src="js/record.js?v=20261218-12"></script>
-<script src="js/loaders.js?v=20261218-12"></script>
-<script src="js/video.js?v=20261218-12"></script>
-<script src="js/parsers/pt.js?v=20261218-12"></script>
-<script src="js/songlist.js?v=20261218-12"></script> <script src="js/preview.js?v=20261218-12"></script>
-<script src="js/audio-cache.js?v=20261218-12"></script>
-<script src="js/perf.js?v=20261218-12"></script>
-<script src="js/library-store.js?v=20261218-12"></script>
-<script src="js/audio-debug.js?v=20261218-12"></script>
-<script src="js/format-loaders.js?v=20261218-12"></script>
-<script src="js/organize.js?v=20261218-12"></script>
-<script src="js/settings-ui.js?v=20261218-12"></script>
-<script src="js/input.js?v=20261218-12"></script>
-<script src="js/main.js?v=20261218-12"></script>
+<script src="js/assets-bg.js?v=20261218-13"></script>
+<script src="js/core.js?v=20261218-13"></script>
+<script src="js/assets-skin.js?v=20261218-13"></script>
+<script src="js/state.js?v=20261218-13"></script> <script src="js/records.js?v=20261218-13"></script>
+<script src="js/audio.js?v=20261218-13"></script>
+<script src="js/encoding.js?v=20261218-13"></script>
+<script src="js/parsers/ojn.js?v=20261218-13"></script>
+<script src="js/parsers/bms.js?v=20261218-13"></script>
+<script src="js/gameplay.js?v=20261218-13"></script>
+<script src="js/render.js?v=20261218-13"></script>
+<script src="js/hitfx.js?v=20261218-13"></script>
+<script src="js/record.js?v=20261218-13"></script>
+<script src="js/loaders.js?v=20261218-13"></script>
+<script src="js/video.js?v=20261218-13"></script>
+<script src="js/parsers/pt.js?v=20261218-13"></script>
+<script src="js/songlist.js?v=20261218-13"></script> <script src="js/preview.js?v=20261218-13"></script>
+<script src="js/audio-cache.js?v=20261218-13"></script>
+<script src="js/perf.js?v=20261218-13"></script>
+<script src="js/library-store.js?v=20261218-13"></script>
+<script src="js/cloud-library.js?v=20261218-13"></script>
+<script src="js/audio-debug.js?v=20261218-13"></script>
+<script src="js/format-loaders.js?v=20261218-13"></script>
+<script src="js/organize.js?v=20261218-13"></script>
+<script src="js/settings-ui.js?v=20261218-13"></script>
+<script src="js/input.js?v=20261218-13"></script>
+<script src="js/main.js?v=20261218-13"></script>
 </body>
 </html>

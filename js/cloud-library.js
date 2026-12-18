@@ -1,0 +1,269 @@
+"use strict";
+/* ---------------- 雲端曲庫 (private R2 bucket behind Cloudflare Access) ----------------
+   Layout in the bucket (written by the rclone upload kit):
+     Music/<name>.ojn|ojm        D:\Mania\Music
+     jupiter/<name>.ojn|ojm      D:\Mania\木星O2jam\Music (OJMs identical to a Music one
+                                 are NOT uploaded; the index points those charts at Music/)
+     o2jam-cloud-index.json      built in the browser from the local folders
+   Flow: the index (a few MB) fills the song list with ☁ placeholders at once;
+   picking a song downloads only its OJN + OJM, feeds them to the normal loader
+   (so parsing, keysounds, preview, records… behave exactly as for local
+   files) and keeps the downloaded bytes in the browser cache (Cache API,
+   LRU, size cap) so the second time is as fast as local. Nothing is ever
+   uploaded from the game; reads use the Access login cookie. */
+const CLOUD_INDEX = "o2jam-cloud-index.json";
+const CLOUD_CACHE = "o2jam-cloud-v1";
+const CLOUD_META_KEY = "o2jam-remake:cloud-cache-meta";
+const cloud = { index: null, status: "", loading: false, pending: new Map() };
+
+const cloudBase = () => String(settings.cloudBase || "https://lib.momowinwin.com").replace(/\/+$/, "");
+const cloudUrl = key => cloudBase() + "/" + key.split("/").map(encodeURIComponent).join("/");
+const cloudLocalPrefix = folder => folder === "jupiter" ? "jp_" : "";
+
+/* ---------- browser cache (Cache API, LRU by last use) ---------- */
+function cloudMeta(){ try { return JSON.parse(localStorage.getItem(CLOUD_META_KEY)) || {}; } catch (e) { return {}; } }
+function cloudMetaSave(m){ try { localStorage.setItem(CLOUD_META_KEY, JSON.stringify(m)); } catch (e) {} }
+function cloudCacheBytes(){ return Object.values(cloudMeta()).reduce((a, v) => a + (v.size || 0), 0); }
+async function cloudEvict(){
+  const cap = (Number(settings.cloudCacheMB) || 2048) * 1048576;
+  const m = cloudMeta();
+  let total = Object.values(m).reduce((a, v) => a + (v.size || 0), 0);
+  if (total <= cap) return;
+  const cache = await caches.open(CLOUD_CACHE);
+  for (const [url, v] of Object.entries(m).sort((a, b) => a[1].at - b[1].at)){
+    if (total <= cap * 0.9) break;
+    await cache.delete(url); total -= v.size || 0; delete m[url];
+  }
+  cloudMetaSave(m);
+}
+async function cloudFetchFull(url){
+  const hasCache = typeof caches !== "undefined";
+  if (hasCache){
+    try{
+      const cache = await caches.open(CLOUD_CACHE);
+      const hit = await cache.match(url);
+      if (hit){
+        const buf = await hit.arrayBuffer();
+        const m = cloudMeta(); m[url] = { size: buf.byteLength, at: Date.now() }; cloudMetaSave(m);
+        return buf;
+      }
+    }catch(e){ /* cache unavailable (private mode): fall through */ }
+  }
+  const res = await fetch(url, { credentials: "include", cache: "no-store" });
+  if (!res.ok) throw new Error("HTTP " + res.status + "：" + url.split("/").pop());
+  const buf = await res.arrayBuffer();
+  if (hasCache){
+    try{
+      const cache = await caches.open(CLOUD_CACHE);
+      await cache.put(url, new Response(buf.slice(0), { headers: { "content-type": "application/octet-stream" } }));
+      const m = cloudMeta(); m[url] = { size: buf.byteLength, at: Date.now() }; cloudMetaSave(m);
+      cloudEvict().catch(() => {});
+    }catch(e){ /* quota: keep playing without caching */ }
+  }
+  return buf;
+}
+async function cloudClearCache(){
+  try { await caches.delete(CLOUD_CACHE); } catch (e) {}
+  cloudMetaSave({});
+  renderCloudUI();
+}
+
+/* A Blob stand-in the normal loader can read: size / name / slice /
+   arrayBuffer. Reads always fetch the whole object (cached), which keeps
+   every request a simple GET (no Range preflight through Access). */
+class RemoteBlob {
+  constructor(url, total, name, start, end){
+    this.url = url; this.total = total; this.name = name;
+    this.start = start || 0; this.end = end == null ? total : end;
+  }
+  get size(){ return this.end - this.start; }
+  get type(){ return "application/octet-stream"; }
+  slice(a, b){
+    const s = Math.max(0, a || 0), e = b == null ? this.size : Math.min(this.size, b);
+    return new RemoteBlob(this.url, this.total, this.name, this.start + s, this.start + Math.max(s, e));
+  }
+  async arrayBuffer(){
+    const buf = await cloudFetchFull(this.url);
+    return (this.start === 0 && this.end >= buf.byteLength) ? buf : buf.slice(this.start, this.end);
+  }
+}
+
+/* ---------- index → ☁ placeholders in the song list ---------- */
+async function cloudConnect(){
+  if (cloud.loading) return;
+  cloud.loading = true; cloud.status = "連線中…"; renderCloudUI();
+  try{
+    const res = await fetch(cloudUrl(CLOUD_INDEX), { credentials: "include", cache: "no-store" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const idx = await res.json();
+    if (!idx || !Array.isArray(idx.songs)) throw new Error("索引格式不正確");
+    cloud.index = idx;
+    const added = cloudAddPlaceholders(idx);
+    cloud.status = "已連線：雲端 " + idx.songs.length + " 首，新增 " + added + " 首到歌單（本機已有的不重複列出）";
+    renderLibrary(); refreshMenu();
+  }catch(e){
+    cloud.status = "無法連線（" + (e && e.message || e) + "）。如果還沒登入，先按「登入」，登入後再按「連線」。";
+  }finally{
+    cloud.loading = false; renderCloudUI();
+  }
+}
+function cloudAddPlaceholders(idx){
+  library = library.filter(e => !e.cloudPending);
+  const have = new Set(library.map(e => e.id));
+  let n = 0;
+  for (const s of idx.songs){
+    const localId = "ojn:" + (cloudLocalPrefix(s.folder) + s.base).toLowerCase();
+    if (have.has(localId) || have.has("ojn:" + s.base.toLowerCase()) && s.folder === "Music") continue;
+    library.push({
+      id: "cloud:" + s.folder + "/" + s.base, kind: "ojn", cloudPending: true, cloudSong: s,
+      title: s.title || s.base, artist: s.artist || "", noter: s.noter || "", bpm: s.bpm || 0,
+      genre: GENRE_NAMES[s.genre] || "Etc",
+      fileName: "☁ " + s.folder + "/" + s.base + ".ojn", ojnName: s.base + ".ojn",
+      samples: new Map(), decoded: false, diagnostics: [],
+      charts: (s.levels || [0, 0, 0]).map((lv, d) => ({
+        label: DIFF_CODES[d], level: lv, notes: [], autoplay: [], beatTimes: [],
+        headerNoteCount: (s.notes || [])[d] || 0
+      })),
+      addedAt: Date.now()
+    });
+    n++;
+  }
+  return n;
+}
+/* download this song's OJN + OJM and run them through the normal loader */
+async function cloudMaterialize(ph){
+  if (!ph || !ph.cloudPending) return ph;
+  if (cloud.pending.has(ph.id)) return cloud.pending.get(ph.id);
+  const s = ph.cloudSong, pre = cloudLocalPrefix(s.folder);
+  const p = (async () => {
+    showToast("☁ 下載「" + (s.title || s.base) + "」…");
+    const ojnName = pre + s.base + ".ojn", ojmName = pre + s.base + ".ojm";
+    const items = [{ file: new RemoteBlob(cloudUrl(s.ojn), s.ojnSize, ojnName), path: "cloud/" + s.folder + "/" + ojnName }];
+    if (s.ojm) items.push({ file: new RemoteBlob(cloudUrl(s.ojm), s.ojmSize, ojmName), path: "cloud/" + s.folder + "/" + ojmName });
+    await cloudFetchFull(cloudUrl(s.ojn));                 /* fail early with a clear message */
+    await handleFiles(items);
+    const real = library.find(e => e.id === "ojn:" + (pre + s.base).toLowerCase())
+              || library.find(e => e.id === "ojn:" + pre + s.base);
+    if (!real) throw new Error("載入後找不到這首歌");
+    library = library.filter(e => e !== ph);
+    return real;
+  })();
+  cloud.pending.set(ph.id, p);
+  try { return await p; }
+  catch (e){ showToast("☁ 下載失敗：" + (e && e.message || e)); throw e; }
+  finally { cloud.pending.delete(ph.id); }
+}
+
+/* ---------- index builder (run once on the PC that has D:\Mania) ---------- */
+async function sha1Hex(buf){
+  const h = await crypto.subtle.digest("SHA-1", buf);
+  return [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+async function listOjFiles(dir){
+  const out = new Map();
+  for await (const [name, h] of dir.entries()){
+    if (h.kind !== "file" || !/\.(ojn|ojm)$/i.test(name)) continue;
+    out.set(name.toLowerCase(), { name, handle: h, file: await h.getFile() });
+  }
+  return out;
+}
+async function cloudBuildIndexFrom(root, onProgress){
+  const folders = [];
+  for await (const [name, h] of root.entries()){
+    if (h.kind !== "directory") continue;
+    if (name.toLowerCase() === "music") folders.push({ tag: "Music", dir: h });
+    else if (/o2jam$/i.test(name)){
+      for await (const [n2, h2] of h.entries())
+        if (h2.kind === "directory" && n2.toLowerCase() === "music") folders.push({ tag: "jupiter", dir: h2 });
+    }
+  }
+  const music = folders.find(f => f.tag === "Music");
+  if (!music) throw new Error("這個資料夾裡找不到 Music 子資料夾，請選 D:\\Mania");
+  const lists = {};
+  for (const f of folders) lists[f.tag] = await listOjFiles(f.dir);
+  /* content-identical detection (same rule as the upload filter): equal size, then SHA-1 */
+  const bySize = new Map();
+  for (const it of lists.Music.values()){
+    const k = it.file.size; if (!bySize.has(k)) bySize.set(k, []); bySize.get(k).push(it);
+  }
+  const hashCache = new Map();
+  const hashOf = async it => {
+    if (!hashCache.has(it)) hashCache.set(it, await sha1Hex(await it.file.arrayBuffer()));
+    return hashCache.get(it);
+  };
+  const identicalInMusic = async it => {
+    for (const m of bySize.get(it.file.size) || []) if (await hashOf(m) === await hashOf(it)) return m;
+    return null;
+  };
+  const songs = [];
+  let done = 0, total = 0, dupOjm = 0, dupSong = 0;
+  for (const f of folders) for (const n of lists[f.tag].keys()) if (n.endsWith(".ojn")) total++;
+  for (const f of folders){
+    for (const it of lists[f.tag].values()){
+      if (!it.name.toLowerCase().endsWith(".ojn")) continue;
+      done++; if (onProgress && done % 25 === 0) onProgress(done, total);
+      const base = it.name.replace(/\.ojn$/i, "");
+      if (f.tag === "jupiter" && await identicalInMusic(it)){ dupSong++; continue; }
+      let parsed;
+      try { parsed = parseOjn(await it.file.arrayBuffer(), settings.titleEncoding); }
+      catch (e){ continue; }
+      const h = parsed.header;
+      const text = h.rawText ? decodeTextGroup(h.rawText, settings.titleEncoding) : h;
+      const ojmIt = lists[f.tag].get(base.toLowerCase() + ".ojm");
+      let ojm = null, ojmSize = 0;
+      if (ojmIt){
+        const same = f.tag === "jupiter" ? await identicalInMusic(ojmIt) : null;
+        if (same){ ojm = "Music/" + same.name; ojmSize = same.file.size; dupOjm++; }
+        else { ojm = f.tag + "/" + ojmIt.name; ojmSize = ojmIt.file.size; }
+      }
+      songs.push({
+        folder: f.tag, base, ojn: f.tag + "/" + it.name, ojnSize: it.file.size, ojm, ojmSize,
+        title: text.title || base, artist: text.artist || "", noter: text.noter || "",
+        bpm: Math.round(h.bpm * 100) / 100, genre: h.genre,
+        levels: h.levels, notes: parsed.charts.map(c => c.notes.length)
+      });
+    }
+  }
+  return { version: 1, generated: new Date().toISOString(), songs,
+           stats: { songs: songs.length, jupiterOjmUsingMusic: dupOjm, jupiterDuplicateCharts: dupSong } };
+}
+async function cloudBuildIndex(){
+  if (typeof window.showDirectoryPicker !== "function"){ showToast("產生索引需要 Chrome 或 Edge"); return; }
+  let root;
+  try { root = await window.showDirectoryPicker({ id: "o2jam-mania-root", mode: "readwrite" }); }
+  catch (e){ return; }
+  $("cloudInfo").textContent = "掃描中…";
+  try{
+    const idx = await cloudBuildIndexFrom(root, (d, t) => { $("cloudInfo").textContent = "讀取譜面 " + d + " / " + t; });
+    const fh = await root.getFileHandle(CLOUD_INDEX, { create: true });
+    const w = await fh.createWritable(); await w.write(JSON.stringify(idx)); await w.close();
+    $("cloudInfo").textContent = "索引完成：" + idx.songs.length + " 首（木星譜面改用 Music 音樂 " + idx.stats.jupiterOjmUsingMusic +
+      " 首、與 Music 完全相同而略過 " + idx.stats.jupiterDuplicateCharts + " 首）。已存成 " + root.name + "\\" + CLOUD_INDEX +
+      "，執行 3_upload_index.bat 上傳後按「連線」。";
+  }catch(e){
+    $("cloudInfo").textContent = "產生索引失敗：" + (e && e.message || e);
+  }
+}
+
+/* ---------- UI ---------- */
+function renderCloudUI(){
+  const el = $("cloudStatus"); if (!el) return;
+  el.textContent = cloud.status || (cloud.index ? "" : "尚未連線");
+  const mb = cloudCacheBytes() / 1048576;
+  $("cloudCacheInfo").textContent = "瀏覽器裡的雲端歌曲快取約 " + (mb >= 100 ? mb.toFixed(0) : mb.toFixed(1)) +
+    " MB，上限 " + (Number(settings.cloudCacheMB) || 2048) + " MB（超過時刪掉最久沒玩的）";
+}
+function initCloudUI(){
+  $("cloudBaseInput").value = cloudBase();
+  $("cloudBaseInput").addEventListener("change", e => { settings.cloudBase = e.target.value.trim(); });
+  $("cloudConnectBtn").addEventListener("click", e => { e.currentTarget.blur(); cloudConnect(); });
+  $("cloudLoginBtn").addEventListener("click", e => { e.currentTarget.blur(); window.open(cloudUrl(CLOUD_INDEX), "_blank", "noopener"); });
+  $("cloudIndexBtn").addEventListener("click", e => { e.currentTarget.blur(); cloudBuildIndex(); });
+  $("cloudClearBtn").addEventListener("click", e => { e.currentTarget.blur(); cloudClearCache(); showToast("已清除雲端歌曲快取"); });
+  $("cloudAutoOn").checked = !!settings.cloudAuto;
+  $("cloudAutoOn").addEventListener("change", e => { settings.cloudAuto = e.target.checked; });
+  $("cloudCacheSel").value = String(settings.cloudCacheMB || 2048);
+  $("cloudCacheSel").addEventListener("change", e => { settings.cloudCacheMB = parseInt(e.target.value, 10) || 2048; cloudEvict().then(renderCloudUI); });
+  renderCloudUI();
+  if (settings.cloudAuto) setTimeout(cloudConnect, 800);
+}
