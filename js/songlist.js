@@ -417,15 +417,19 @@ async function rebuildDjmaxEntries(job, onlyPaths){
 }
 function selectEntry(entry, chartIdx){
   if (entry && entry.cloudPending){
-    /* ☁ placeholder: download this song, then select the real entry */
+    /* ☁ placeholder: download this song, then select the real entry.
+       The loader itself selects the last chart it read, so the user's
+       pick is remembered separately (cloud.want) */
     selected = { entry, chartIdx: chartIdx || 0 };
+    cloud.want = entry;
     renderLibrary(); refreshMenu();
     cloudMaterialize(entry).then(real => {
-      if (selected && selected.entry === entry) selectEntry(real, chartIdx);
+      if (cloud.want === entry){ cloud.want = null; selectEntry(real, chartIdx); }
       else renderLibrary();
     }).catch(() => {});
     return;
   }
+  if (typeof cloud !== "undefined" && !activeJob) cloud.want = null;
   selected = { entry, chartIdx: chartIdx || 0 };
   if (entry.kind === "ojn") settings.diff = DIFF_KEYS[selected.chartIdx] || settings.diff;
   syncDiffSeg();

@@ -4,6 +4,8 @@
      Music/<name>.ojn|ojm        D:\Mania\Music
      jupiter/<name>.ojn|ojm      D:\Mania\木星O2jam\Music (OJMs identical to a Music one
                                  are NOT uploaded; the index points those charts at Music/)
+     BMS/<song folder>.zip       D:\Mania\BMS_整理, one zip per song folder (made by
+                                 4_pack_bms.bat; the normal loader reads zips)
      o2jam-cloud-index.json      built in the browser from the local folders
    Flow: the index (a few MB) fills the song list with ☁ placeholders at once;
    picking a song downloads only its OJN + OJM, feeds them to the normal loader
@@ -99,7 +101,7 @@ async function cloudConnect(){
     if (!idx || !Array.isArray(idx.songs)) throw new Error("索引格式不正確");
     cloud.index = idx;
     const added = cloudAddPlaceholders(idx);
-    cloud.status = "已連線：雲端 " + idx.songs.length + " 首，新增 " + added + " 首到歌單（本機已有的不重複列出）";
+    cloud.status = "已連線：雲端 O2Jam " + idx.songs.length + " 首、BMS " + (idx.bms || []).length + " 譜，新增 " + added + " 首到歌單（本機已有的不重複列出）";
     renderLibrary(); refreshMenu();
   }catch(e){
     cloud.status = "無法連線（" + (e && e.message || e) + "）。如果還沒登入，先按「登入」，登入後再按「連線」。";
@@ -111,6 +113,21 @@ function cloudAddPlaceholders(idx){
   library = library.filter(e => !e.cloudPending);
   const have = new Set(library.map(e => e.id));
   let n = 0;
+  const haveBms = [...have].filter(id => id.startsWith("bms:"));
+  for (const b of idx.bms || []){
+    const rel = (b.pack + "/" + b.chart).toLowerCase();
+    if (haveBms.some(id => id === "bms:" + rel || id.endsWith("/" + rel))) continue;
+    library.push({
+      id: "cloud:BMS/" + b.pack + "/" + b.chart, kind: "bms", cloudPending: true, cloudBms: b,
+      title: b.title || b.pack, artist: b.artist || "", noter: b.artist || "", bpm: b.bpm || 0,
+      genre: b.genre || "", fileName: "☁ BMS/" + b.pack + "/" + b.chart.split("/").pop(),
+      samples: new Map(), wavDefs: new Map(), bmpDefs: new Map(), decoded: false, diagnostics: [],
+      charts: [{ label: b.label || "", level: b.level || 0, keyMode: b.keyMode || "7K",
+                 notes: [], autoplay: [], beatTimes: [], headerNoteCount: b.notes || 0 }],
+      addedAt: Date.now()
+    });
+    n++;
+  }
   for (const s of idx.songs){
     const localId = "ojn:" + (cloudLocalPrefix(s.folder) + s.base).toLowerCase();
     if (have.has(localId) || have.has("ojn:" + s.base.toLowerCase()) && s.folder === "Music") continue;
@@ -131,8 +148,34 @@ function cloudAddPlaceholders(idx){
   return n;
 }
 /* download this song's OJN + OJM and run them through the normal loader */
+/* a BMS song folder is one zip: download it, let the zip loader expand it
+   (every chart in the folder becomes a real entry), then drop the
+   folder's placeholders */
+async function cloudMaterializeBms(ph){
+  const b = ph.cloudBms, key = "pack:" + b.pack;
+  if (!cloud.pending.has(key)){
+    const p = (async () => {
+      showToast("☁ 下載「" + b.pack + "」…");
+      const url = cloudUrl(b.zip);
+      const buf = await cloudFetchFull(url);
+      await handleFiles([{ file: new RemoteBlob(url, buf.byteLength, b.pack + ".zip"),
+                           path: "cloud/BMS/" + b.pack + ".zip" }]);
+      library = library.filter(e => !(e.cloudPending && e.cloudBms && e.cloudBms.pack === b.pack));
+    })();
+    cloud.pending.set(key, p);
+    p.catch(() => {}).finally(() => cloud.pending.delete(key));
+  }
+  try { await cloud.pending.get(key); }
+  catch (e){ showToast("☁ 下載失敗：" + (e && e.message || e)); throw e; }
+  const rel = (b.pack + "/" + b.chart).toLowerCase();
+  const real = library.find(e => e.id === "bms:" + rel)
+            || library.find(e => e.kind === "bms" && !e.cloudPending && e.id.endsWith("/" + rel));
+  if (!real) throw new Error("載入後找不到這個譜面");
+  return real;
+}
 async function cloudMaterialize(ph){
   if (!ph || !ph.cloudPending) return ph;
+  if (ph.cloudBms) return cloudMaterializeBms(ph);
   if (cloud.pending.has(ph.id)) return cloud.pending.get(ph.id);
   const s = ph.cloudSong, pre = cloudLocalPrefix(s.folder);
   const p = (async () => {
@@ -177,6 +220,9 @@ async function cloudBuildIndexFrom(root, onProgress){
         if (h2.kind === "directory" && n2.toLowerCase() === "music") folders.push({ tag: "jupiter", dir: h2 });
     }
   }
+  let bmsRoot = null;
+  for await (const [name, h] of root.entries())
+    if (h.kind === "directory" && /^bms/i.test(name)) { bmsRoot = h; break; }
   const music = folders.find(f => f.tag === "Music");
   if (!music) throw new Error("這個資料夾裡找不到 Music 子資料夾，請選 D:\\Mania");
   const lists = {};
@@ -224,8 +270,36 @@ async function cloudBuildIndexFrom(root, onProgress){
       });
     }
   }
-  return { version: 1, generated: new Date().toISOString(), songs,
-           stats: { songs: songs.length, jupiterOjmUsingMusic: dupOjm, jupiterDuplicateCharts: dupSong } };
+  const bms = bmsRoot ? await cloudScanBms(bmsRoot, onProgress) : [];
+  return { version: 2, generated: new Date().toISOString(), songs, bms,
+           stats: { songs: songs.length, bmsCharts: bms.length,
+                    bmsPacks: new Set(bms.map(b => b.pack)).size,
+                    jupiterOjmUsingMusic: dupOjm, jupiterDuplicateCharts: dupSong } };
+}
+/* every chart file under each top-level song folder of BMS_整理; the
+   folder becomes BMS/<folder>.zip (zip entry paths are relative to it) */
+async function cloudScanBms(bmsRoot, onProgress){
+  const out = [];
+  const walk = async (dir, rel, pack) => {
+    for await (const [name, h] of dir.entries()){
+      const r = rel ? rel + "/" + name : name;
+      if (h.kind === "directory"){ await walk(h, r, pack); continue; }
+      if (!/\.(bms|bme|bml)$/i.test(name)) continue;
+      try{
+        const file = await h.getFile();
+        const p = parseBms(await file.arrayBuffer(), name, settings.titleEncoding);
+        const ch = p.charts[0] || {};
+        out.push({ pack, chart: r, zip: "BMS/" + pack + ".zip",
+                   title: p.title, artist: p.artist || "", genre: p.genre || "",
+                   bpm: Math.round((p.bpm || 0) * 100) / 100, level: ch.level || 0,
+                   label: ch.label || "", keyMode: ch.keyMode || "", notes: (ch.notes || []).length });
+        if (onProgress && out.length % 10 === 0) onProgress(out.length, "BMS");
+      }catch(e){ /* unreadable chart: skip */ }
+    }
+  };
+  for await (const [name, h] of bmsRoot.entries())
+    if (h.kind === "directory") await walk(h, "", name);
+  return out;
 }
 async function cloudBuildIndex(){
   if (typeof window.showDirectoryPicker !== "function"){ showToast("產生索引需要 Chrome 或 Edge"); return; }
@@ -234,10 +308,10 @@ async function cloudBuildIndex(){
   catch (e){ return; }
   $("cloudInfo").textContent = "掃描中…";
   try{
-    const idx = await cloudBuildIndexFrom(root, (d, t) => { $("cloudInfo").textContent = "讀取譜面 " + d + " / " + t; });
+    const idx = await cloudBuildIndexFrom(root, (d, t) => { $("cloudInfo").textContent = t === "BMS" ? "讀取 BMS 譜面 " + d : "讀取譜面 " + d + " / " + t; });
     const fh = await root.getFileHandle(CLOUD_INDEX, { create: true });
     const w = await fh.createWritable(); await w.write(JSON.stringify(idx)); await w.close();
-    $("cloudInfo").textContent = "索引完成：" + idx.songs.length + " 首（木星譜面改用 Music 音樂 " + idx.stats.jupiterOjmUsingMusic +
+    $("cloudInfo").textContent = "索引完成：O2Jam " + idx.songs.length + " 首、BMS " + idx.stats.bmsPacks + " 首（" + idx.stats.bmsCharts + " 譜）（木星譜面改用 Music 音樂 " + idx.stats.jupiterOjmUsingMusic +
       " 首、與 Music 完全相同而略過 " + idx.stats.jupiterDuplicateCharts + " 首）。已存成 " + root.name + "\\" + CLOUD_INDEX +
       "，執行 3_upload_index.bat 上傳後按「連線」。";
   }catch(e){
