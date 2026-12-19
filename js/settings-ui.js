@@ -299,7 +299,6 @@ function applySettingsToUI(){
     el.classList.toggle("selected", el.dataset[attr] === val));
   segSel("judgeModeSeg", "jm", settings.judgeMode || "bpm");
   segSel("scrollModeSeg", "sm", settings.scrollMode || "bpm");
-  segSel("headroomSeg", "hr", String(Number.isFinite(settings.mixHeadroomDb) ? settings.mixHeadroomDb : -12));
   $("endAfterLastOn").checked = settings.endAfterLastNote !== false;
   segSel("keyTimingSeg", "kt", settings.keyTiming || "press");
   segSel("timingDispSeg", "td", settings.timingDisp || "gb");
@@ -327,21 +326,6 @@ function applySettingsToUI(){
   $("keyVolVal").textContent = Math.round(settings.keyVol * 100) + "%";
   $("bgmVolRange").value = Math.round(settings.bgmVol * 100);
   $("bgmVolVal").textContent = Math.round(settings.bgmVol * 100) + "%";
-  $("judgeSizeRange").value = Math.round(settings.judgeScale * 100);
-  $("judgeSizeVal").textContent = Math.round(settings.judgeScale * 100) + "%";
-  $("maskRange").value = Math.round(settings.mask * 100);
-  $("maskVal").textContent = Math.round(settings.mask * 100) + "%";
-  $("beamPowerRange").value = Math.round(settings.beamPower * 100);
-  $("beamPowerVal").textContent = Math.round(settings.beamPower * 100) + "%";
-  document.documentElement.style.setProperty("--beam-alpha",
-    String(Math.min(1, settings.beamPower)));
-  document.documentElement.style.setProperty("--beam-bright",
-    String(settings.beamPower > 1 ? 1 + (settings.beamPower - 1) * 0.45 : 1));
-  $("fxPowerRange").value = Math.round(settings.fxPower * 100);
-  $("fxPowerVal").textContent = Math.round(settings.fxPower * 100) + "%";
-  $("fxSizeRange").value = Math.max(50, Math.min(150, Math.round(settings.fxSize * 100)));
-  if (typeof fxLab !== "undefined" && fxLab.on) syncFxLabUI();
-  $("fxSizeVal").textContent = Math.round(settings.fxSize * 100) + "%";
   syncThumbGrids();
   document.querySelectorAll("#deathSeg button").forEach(el =>
     el.classList.toggle("selected", (el.dataset.death === "1") === settings.death));
@@ -364,8 +348,6 @@ function applySettingsToUI(){
   document.querySelectorAll("#bgaFitSeg button").forEach(el =>
     el.classList.toggle("selected",
       el.dataset.bgafit === (settings.bgaFit === "cover" ? "cover" : "contain")));
-  $("bgaScaleRange").value = Math.round((settings.bgaScale ?? 1) * 100);
-  $("bgaScaleVal").textContent = Math.round((settings.bgaScale ?? 1) * 100) + "%";
   syncDiffSeg();
   renderKeyGrid();
   renderKeysGuide();

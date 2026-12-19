@@ -56,7 +56,6 @@ function draw(now){
      skin set, independent of the background; -1 follows the background.
      The click/judge/combo atlases hold all 12 styles as rows. */
   const fxStyle = settings.fxStyle >= 0 ? settings.fxStyle : style;
-  const fxPower = settings.fxPower, fxSize = settings.fxSize;
   g.clearRect(0, 0, W, H);
 
   /* background: song BGA/cover when enabled, else 12 original styles */
@@ -123,15 +122,12 @@ function draw(now){
      fading up. The original draws it at full strength, so 100% here is
      alpha 1 (the old 0.42 read far dimmer than the original video).
      Manual keys/touch light it while held; autoplay flashes it per hit
-     and keeps it lit through holds. Strength is its own setting. */
-  const beamPower = settings.beamPower;
+     and keeps it lit through holds. */
   const beamOn = new Array(7).fill(false);
   for (let i = 0; i < 7; i++)
     beamOn[i] = laneDown[i] || now < autoBeamUntil[i];
   if (settings.autoPlay && (state === "playing" || state === "paused"))
     for (const n of chart){ perfScan.draw++; if (n.state === "holding") beamOn[n.lane] = true; }
-  if (fxLab.on && state !== "playing" && state !== "paused")
-    for (let i = 0; i < 7; i++) if (fxLab.hold[i]) beamOn[i] = true;
 
   /* beat / measure lines (original track bar) */
   if (t > -1 && imgReady(skin.main) && !beatTest){
@@ -164,13 +160,9 @@ function draw(now){
      RGB(133,4,32) at the judgement line, RGB(47,5,17) a little above
      it, fading smoothly up to black over a thin band (~7.5% of the
      lane height). It stays under the notes (drawn next) and is
-     translucent, so notes approaching the line remain clear. The mask
-     slider scales brightness only: 100% = this original level,
-     lower dims it, 0% removes it, above 100% boosts the red. */
-  if (settings.mask > 0){
+     translucent, so notes approaching the line remain clear. */
+  {
     const checkH = judgeY * 0.075;
-    const m = settings.mask;
-    const boost = m > 1 ? 1 + (m - 1) * 0.6 : 1;
     const grad = g.createLinearGradient(0, judgeY - checkH, 0, judgeY);
     const stops = [
       [0.00,   0, 0,  0, 0.00],
@@ -179,13 +171,8 @@ function draw(now){
       [0.85, 110, 5, 28, 0.92],
       [1.00, 145, 5, 35, 0.92]
     ];
-    for (const [pos, r, gg, b, a] of stops){
-      grad.addColorStop(pos,
-        "rgba(" + Math.min(255, Math.round(r * boost)) + "," +
-                  Math.min(255, Math.round(gg * boost)) + "," +
-                  Math.min(255, Math.round(b * boost)) + "," +
-                  Math.min(1, a * m).toFixed(3) + ")");
-    }
+    for (const [pos, r, gg, b, a] of stops)
+      grad.addColorStop(pos, "rgba(" + r + "," + gg + "," + b + "," + a + ")");
     g.fillStyle = grad;
     g.fillRect(laneX, judgeY - checkH, laneAreaW, checkH);
   }
@@ -231,7 +218,7 @@ function draw(now){
       if (n.dur > 0){ lnDraws.push(n, headY, tailY); continue; }
       if (headY > -30 && headY < judgeY + 24) drawNote(n.lane, headY, 1);
     }
-  } else if (!beatTest && !fxLab.on){
+  } else if (!beatTest){
     const et = (now - idleT0) / 1000;
     for (let i = 0; i < 7; i++){
       const speed = 0.14 + (i % 3) * 0.045;
@@ -242,7 +229,7 @@ function draw(now){
 
   /* key beams: above tap notes, the red check zone and the judgement line;
      below long notes, the keyboard, judgement sprites and hit FX */
-  drawKeyBeam(beamOn, beamPower);
+  drawKeyBeam(beamOn);
 
   /* long notes: Skin.xml LongNote Part1 = rows 1–5 of the head frame
      stretched over the body (FullUV), drawn opaque at the lane's full
@@ -286,7 +273,7 @@ function draw(now){
     if (stats.combo >= 2 && imgReady(skin.combo)){
       /* original: digits only, height ~24% of lane width, centred mid-panel */
       const str = String(stats.combo);
-      let dh = laneAreaW * 0.38 * settings.judgeScale; /* glyph is ~55% of cell height */
+      let dh = laneAreaW * 0.38; /* glyph is ~55% of cell height */
       let dw = dh * 0.58;
       if (str.length * dw > laneAreaW * 0.88){ const k = laneAreaW * 0.88 / (str.length * dw); dh *= k; dw *= k; }
       let x = cx - str.length * dw / 2;
@@ -303,7 +290,7 @@ function draw(now){
     if (judgeFx.kind && age < 520 && imgReady(skin.judge)){
       const row = { COOL:0, GOOD:1, BAD:2, MISS:3 }[judgeFx.kind];
       const pop = age < 90 ? 0.86 + age / 90 * 0.18 : 1.04 - Math.min(1, (age - 90) / 160) * 0.04;
-      const w = laneAreaW * 0.68 * settings.judgeScale * pop, h = w * 48 / 128;
+      const w = laneAreaW * 0.68 * pop, h = w * 48 / 128;
       g.globalAlpha = age > 380 ? 1 - (age - 380) / 140 : 1;
       g.globalCompositeOperation = "lighter";
       g.drawImage(skin.judge, row * 128, fxStyle * 48, 128, 48, cx - w / 2, judgeY * 0.65 - h / 2, w, h);
@@ -311,8 +298,8 @@ function draw(now){
       g.globalAlpha = 1;
     }
     if (outFx && now - outFx.at < 700 && settings.timingDisp !== "off")
-      drawOutOfWindow(cx, judgeY * 0.65 + laneAreaW * 0.68 * settings.judgeScale * 0.42, laneAreaW, outFx, now - outFx.at);
-    if (judgeFx.kind && judgeFx.dt != null && age < 520) drawFastSlow(cx, judgeY * 0.65 + laneAreaW * 0.68 * settings.judgeScale * 0.25, laneAreaW, judgeFx, age);
+      drawOutOfWindow(cx, judgeY * 0.65 + laneAreaW * 0.68 * 0.42, laneAreaW, outFx, now - outFx.at);
+    if (judgeFx.kind && judgeFx.dt != null && age < 520) drawFastSlow(cx, judgeY * 0.65 + laneAreaW * 0.68 * 0.25, laneAreaW, judgeFx, age);
     if (settings.errorBar !== false && stats.errs && (state === "playing" || state === "paused"))
       drawErrorBar(cx, judgeY - Math.max(10, kbH * 0.07), laneAreaW * 0.62, stats, now);
     if (stats.jamCount > 0) drawJamCounter(cx, judgeY * 0.30, laneAreaW, stats.jamCount, now - stats.jamAt);
@@ -555,7 +542,6 @@ function draw(now){
      Drawing these before the keyboard panel left only the top sliver
      visible above the keys. */
   drawHitFx(holdingLanes, fxStyle);
-  if (fxLab.on && fxLab.overlay && state !== "playing") drawFxLabOverlay(fxStyle);
 
   /* countdown */
   if (state === "playing" && t < 0){
@@ -578,9 +564,24 @@ function showToast(msg){
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.classList.remove("show"), 1500);
 }
-let fpsFrames = 0, fpsLast = performance.now();
+
 let recHudSecond = -1;
+/* UI chrome follows play state: compact toolbar while a song runs, and in
+   fullscreen the top menu bar is hidden (Esc / pause brings it back) */
+let chromeKey = "";
+function syncPlayChrome(){
+  const inPlay = state === "playing";
+  const fsPlay = inPlay && !!document.fullscreenElement;
+  const key = (inPlay ? "p" : "") + (fsPlay ? "f" : "");
+  if (key === chromeKey) return;
+  const fsChanged = fsPlay !== chromeKey.includes("f");
+  chromeKey = key;
+  document.body.classList.toggle("in-play", inPlay);
+  document.body.classList.toggle("fs-play", fsPlay);
+  if (fsChanged) resize();
+}
 function loop(now){
+  syncPlayChrome();
   const p0 = performance.now();
   perfScan.update = 0; perfScan.draw = 0;
   updateNotes();
@@ -592,14 +593,7 @@ function loop(now){
     const m = recState.mirror;
     m.ctx.drawImage(canvas, 0, 0, m.cvs.width, m.cvs.height);
   }
-  fpsFrames++;
-  if (now - fpsLast >= 500){
-    const fps = fpsFrames * 1000 / (now - fpsLast);
-    fpsFrames = 0; fpsLast = now;
-    const el = $("fpsHud");
-    el.style.display = settings.showFps ? "" : "none";
-    if (settings.showFps) el.textContent = "FPS: " + fps.toFixed(2);
-  }
+  /* FPS is shown only by the performance HUD (設定 → 開發者工具) */
   requestAnimationFrame(loop);
 }
 
@@ -780,7 +774,7 @@ function drawBeatTestHud(now){
 /* ---- press outside the judgement window: "太早 -230ms" / "太晚 +210ms" ---- */
 function drawOutOfWindow(cx, cy, laneAreaW, fx, age){
   const ms = Math.round(fx.dt * 1000), late = ms > 0;
-  const size = Math.max(11, laneAreaW * 0.05 * settings.judgeScale);
+  const size = Math.max(11, laneAreaW * 0.05);
   g.save();
   g.globalAlpha = age > 500 ? 1 - (age - 500) / 200 : 1;
   g.textAlign = "center"; g.textBaseline = "middle";
@@ -800,7 +794,7 @@ function drawFastSlow(cx, cy, laneAreaW, fx, age){
   const ms = Math.round(fx.dt * 1000);
   if (Math.abs(ms) < 3 && fx.kind === "COOL") return;
   const late = ms > 0;
-  const size = Math.max(11, laneAreaW * 0.055 * settings.judgeScale);
+  const size = Math.max(11, laneAreaW * 0.055);
   g.save();
   g.globalAlpha = age > 380 ? 1 - (age - 380) / 140 : 1;
   g.textAlign = "center"; g.textBaseline = "middle";
@@ -844,7 +838,7 @@ function drawErrorBar(cx, cy, w, stats, now){
 /* ---- "×N JAM" counter above the combo (pops when a JAM is gained) ---- */
 function drawJamCounter(cx, cy, laneAreaW, n, age){
   const pop = age < 260 ? 1 + 0.28 * (1 - age / 260) : 1;
-  const size = Math.max(14, laneAreaW * 0.085 * settings.judgeScale) * pop;
+  const size = Math.max(14, laneAreaW * 0.085) * pop;
   g.save();
   g.textAlign = "center"; g.textBaseline = "middle";
   g.font = "italic 900 " + size.toFixed(1) + "px 'Noto Sans TC', sans-serif";

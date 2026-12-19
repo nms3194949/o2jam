@@ -687,7 +687,7 @@ function drawBgaSrc(src, sw, sh, W, H, alpha, extension){
       g.fillRect(0, 0, W, H);
     }
     const r = bgaVisibleRegion(W, H);
-    const scale = Math.max(0.5, Math.min(1.5, settings.bgaScale ?? 1));
+    const scale = 1;
     const k = Math.min(r.w / sw, r.h / sh) * scale;
     const dw = sw * k, dh = sh * k;
     lastBgRect = { x: r.x + (r.w - dw) / 2, y: r.y + (r.h - dh) / 2, w: dw, h: dh };

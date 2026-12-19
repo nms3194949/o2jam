@@ -69,12 +69,6 @@
   }
   .icon-btn:active{ transform:scale(.95); }
   #settingsBtn{ display:grid; }
-  #fpsHud{
-    position:absolute; top:8px; right:12px; z-index:9; pointer-events:none;
-    font-family:ui-monospace, Menlo, Consolas, monospace; font-size:15px; font-weight:700;
-    color:#39ff4d; text-shadow:0 1px 3px rgba(0,0,0,.75), 0 0 8px rgba(57,255,77,.45);
-    font-variant-numeric:tabular-nums;
-  }
   #toastHud{
     position:absolute; top:14px; left:50%; transform:translateX(-50%) translateY(-6px); z-index:12;
     padding:7px 16px; border-radius:99px; font-size:14px; font-weight:900; pointer-events:none;
@@ -748,23 +742,29 @@
 .lib-row button{ background:#0d3a5a; color:#cfe9f8; border:1px solid rgba(150,220,250,.45); border-radius:7px; padding:4px 9px; font:700 12px 'Noto Sans TC',sans-serif; cursor:pointer; }
 .lib-row button:hover{ background:#13507a; }
 /* ---------- Visual Fidelity Lab ---------- */
-#fxLabPanel{
   position:absolute; right:10px; top:150px; z-index:30; width:min(420px,calc(100vw - 20px));
   max-height:calc(100% - 170px); overflow:auto; padding:10px 12px; border-radius:12px;
   background:rgba(10,18,33,.94); border:1px solid #C9A227; color:#EDEFF5;
   font:12px/1.4 'Noto Sans TC',sans-serif; box-shadow:0 10px 26px rgba(0,0,0,.5);
 }
-#fxLabPanel[hidden]{ display:none; }
-#fxLabPanel .lab-head{ display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; }
-#fxLabPanel .lab-head b{ color:#E9D18A; letter-spacing:.14em; }
-#fxLabPanel .lab-row{ display:flex; flex-wrap:wrap; gap:4px; margin:6px 0; }
-#fxLabPanel button{
   background:#0C152A; color:#E9D18A; border:1px solid rgba(201,162,39,.6); border-radius:7px;
   padding:4px 8px; font:800 12px 'Noto Sans TC',sans-serif; cursor:pointer;
 }
-#fxLabPanel button.on{ background:#C9A227; color:#0A1221; }
-#fxLabPanel .lab-tip{ margin:2px 0 6px; color:#AAB2BF; font-size:11px; }
-#fxLabPanel .lab-grid{ display:grid; grid-template-columns:1fr; gap:4px; }
-#fxLabPanel .lab-grid label{ display:grid; grid-template-columns:86px 1fr 56px; align-items:center; gap:6px; font-weight:700; }
-#fxLabPanel .lab-grid input{ accent-color:#C9A227; min-width:0; }
-#fxLabPanel .lab-grid b{ text-align:right; font-variant-numeric:tabular-nums; color:#E9D18A; }
+
+/* settings groups (進階 / 開發者工具) */
+details.set-group{ margin-top:16px; border:1px solid rgba(233,209,138,.28); border-radius:10px; padding:4px 12px 10px; background:rgba(255,255,255,.03); }
+details.set-group > summary{ cursor:pointer; font-weight:900; color:#E9D18A; padding:8px 0; letter-spacing:.06em; }
+details.set-group h3{ margin:14px 0 6px; font-size:14px; color:#dfe8f0; }
+
+/* in play: fullscreen hides the Mania menu bar; the right toolbar goes compact
+   (icons only, smaller, dimmed until hovered) so it stays out of the BGA */
+body.fs-play .menubar{ display:none; }
+body.in-play .hud-btns{ gap:6px; opacity:.55; transition:opacity .15s ease; }
+body.in-play .hud-btns .icon-btn{ width:34px; height:34px; font-size:13px; }
+body.in-play #quickHud{ gap:4px; opacity:.55; transition:opacity .15s ease; }
+body.in-play .hud-btns:hover, body.in-play #quickHud:hover, body.in-play #quickHud:focus-within{ opacity:1; }
+body.in-play .qh-lab{ display:none; }
+body.in-play #quickHud .qh-speed{ padding:3px 4px 3px 4px; }
+body.in-play #quickHud .qh-btn{ padding:5px 9px; }
+body.fs-play .hud-btns{ top:8px; }
+body.fs-play #quickHud{ top:52px; }

@@ -9,8 +9,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/main.css?v=20261219-5">
-<link rel="stylesheet" href="css/skin-sprites.css?v=20261219-5">
+<link rel="stylesheet" href="css/main.css?v=20261219-6">
+<link rel="stylesheet" href="css/skin-sprites.css?v=20261219-6">
 </head>
 </head>
 <body>
@@ -35,11 +35,11 @@
     </div>
     <div id="recHud" aria-live="polite"><span class="dot"></span><span id="recHudText">錄影中 00:00</span></div>
     <div id="quickHud">
-      <label class="qh-speed" title="下落速度（F1／F2 也可調）">速度
+      <label class="qh-speed" title="下落速度（F1／F2 也可調）"><span class="qh-lab">速度</span>
         <select id="speedSel" aria-label="下落速度"></select>
       </label>
       <button id="reopenBtn" type="button" class="qh-btn" aria-label="重新顯示開始畫面">▶ 開始畫面</button>
-      <button type="button" id="volBtn" class="qh-btn" aria-expanded="false" aria-controls="volPop" title="音樂／音效音量">🔊 音量</button>
+      <button type="button" id="volBtn" class="qh-btn" aria-expanded="false" aria-controls="volPop" title="音樂／音效音量">🔊<span class="qh-lab"> 音量</span></button>
       <div id="volPop" hidden>
         <div class="vp-row"><span>🎵 音樂</span>
           <button type="button" data-vol="bgm" data-d="-0.1" aria-label="音樂音量減">−</button>
@@ -59,7 +59,6 @@
       </div>
     </div>
     <div id="speedHud" hidden aria-live="polite">速度 ×1.0</div>
-    <div id="fpsHud" aria-hidden="true">FPS: --</div>
     <div id="perfHud" hidden>
       <div class="perf-head"><b>PERFORMANCE</b>
         <span>
@@ -86,41 +85,6 @@
     </div>
     <button id="exitBtn" type="button" aria-label="離開演奏回到選曲">EXIT</button>
 
-    <div id="fxLabPanel" hidden>
-      <div class="lab-head"><b>VISUAL FIDELITY LAB</b><button type="button" data-lab="close" title="關閉">✕</button></div>
-      <div class="lab-row">
-        <button type="button" data-lab="k0">1</button><button type="button" data-lab="k1">2</button><button type="button" data-lab="k2">3</button>
-        <button type="button" data-lab="k3">4</button><button type="button" data-lab="k4">5</button><button type="button" data-lab="k5">6</button>
-        <button type="button" data-lab="k6">7</button><button type="button" data-lab="chord">和弦</button><button type="button" data-lab="all">全部</button>
-      </div>
-      <div class="lab-row">
-        <button type="button" data-lab="ln" id="labLn">長音符：關</button>
-        <button type="button" data-lab="loop" id="labLoop">🔁 循環</button>
-        <button type="button" data-lab="pause" id="labPause">⏸ 暫停</button>
-        <button type="button" data-lab="prev">◀ 1 格</button>
-        <button type="button" data-lab="next">1 格 ▶</button>
-        <button type="button" data-lab="overlay" id="labOverlay">輔助線：開</button>
-      </div>
-      <p class="lab-tip">也可以直接按遊戲鍵位測試；長音符模式下按住不放 = 長音光。</p>
-      <div class="lab-grid">
-        <label>命中特效大小<input type="range" id="labClickSize" min="30" max="200" step="1"><b id="labClickSizeVal"></b></label>
-        <label>命中特效亮度<input type="range" id="labClickPower" min="0" max="150" step="5"><b id="labClickPowerVal"></b></label>
-        <label>命中動畫時間<input type="range" id="labClickDur" min="60" max="1200" step="10"><b id="labClickDurVal"></b></label>
-        <label>命中中心 X<input type="range" id="labClickOffX" min="-40" max="40" step="1"><b id="labClickOffXVal"></b></label>
-        <label>命中中心 Y<input type="range" id="labClickOffY" min="-40" max="40" step="1"><b id="labClickOffYVal"></b></label>
-        <label>長音光大小<input type="range" id="labLnSize" min="30" max="200" step="1"><b id="labLnSizeVal"></b></label>
-        <label>長音光亮度<input type="range" id="labLnPower" min="0" max="150" step="5"><b id="labLnPowerVal"></b></label>
-        <label>長音光每格<input type="range" id="labLnFrame" min="10" max="200" step="1"><b id="labLnFrameVal"></b></label>
-        <label>長音光中心 Y<input type="range" id="labLnOffY" min="-40" max="40" step="1"><b id="labLnOffYVal"></b></label>
-        <label>按鍵光條強度<input type="range" id="labBeam" min="0" max="150" step="5"><b id="labBeamVal"></b></label>
-      </div>
-      <div class="lab-row">
-        <button type="button" data-lab="export">⬇ 匯出 JSON</button>
-        <button type="button" data-lab="import">⬆ 匯入 JSON</button>
-        <button type="button" data-lab="reset">↺ 預設值</button>
-        <input type="file" id="labImportFile" accept=".json,application/json" hidden>
-      </div>
-    </div>
     <div class="overlay" id="menuOverlay">
       <div class="card">
         <button class="overlay-close" type="button" data-close-overlay="menuOverlay" aria-label="關閉開始畫面（可按鍵試光柱，之後可重新打開）" title="關閉（Esc）">✕</button>
@@ -321,13 +285,9 @@
           <button class="regen-btn" id="cloudConnectBtn" type="button" style="width:auto;margin:0;padding:8px 14px">☁ 連線並載入歌單</button>
           <button class="regen-btn" id="cloudLoginBtn" type="button" style="width:auto;margin:0;padding:8px 14px">🔑 登入</button>
           <button class="regen-btn" id="cloudIndexBtn" type="button" style="width:auto;margin:0;padding:8px 14px">🗂 產生索引（選 D:\Mania）</button>
-          <button class="regen-btn" id="cloudClearBtn" type="button" style="width:auto;margin:0;padding:8px 14px">🧹 清除雲端快取</button>
         </div>
         <p class="hint" id="cloudStatus" style="color:#E9D18A"></p>
         <p class="hint" id="cloudInfo"></p>
-        <div class="field" style="margin-top:4px"><label for="cloudCacheSel">雲端歌曲快取上限</label>
-          <select id="cloudCacheSel"><option value="512">512 MB（手機）</option><option value="1024">1 GB</option><option value="2048">2 GB（建議）</option><option value="4096">4 GB</option><option value="8192">8 GB</option></select></div>
-        <p class="hint" id="cloudCacheInfo"></p>
         <label class="diff-check" style="display:flex;margin-top:6px"><input type="checkbox" id="cloudAutoOn">開啟網頁時自動連線雲端曲庫</label>
       </div>
       <input type="file" id="fileInput" multiple hidden
@@ -460,14 +420,6 @@
     </div>
     <label class="diff-check" style="margin-top:8px;display:flex"><input type="checkbox" id="errorBarOn" checked>顯示誤差條（判定線上方，結算時顯示整首分布）</label>
     <h2>音量</h2>
-    <label style="margin-top:0">混音空間（防止多個音源相加後爆音）</label>
-    <div class="seg four" id="headroomSeg" role="group" aria-label="混音空間">
-      <button data-hr="0">0 dB</button>
-      <button data-hr="-6">−6 dB</button>
-      <button data-hr="-12" class="selected">−12 dB</button>
-      <button data-hr="-18">−18 dB</button>
-    </div>
-    <p class="hint">O2Jam 的歌是幾十到幾百個音源同時相加，原始總和常常超過 0 dB（例如 WilliamTell HX 達 +11.6 dB）。先整體降低再輸出，各音源之間的比例完全不變，只是整體小聲一點（電腦音量開大即可）。設 0 dB 會被限幅器壓扁、聲音變悶。</p>
     <div class="slider-row">
       <div class="lab"><span>主音量</span><b id="volVal">80%</b></div>
       <input type="range" id="volRange" min="0" max="100" step="1" value="80" aria-label="主音量">
@@ -506,10 +458,6 @@
         <button data-bgafit="cover">填滿裁切</button>
       </div>
       <p class="hint">完整顯示：影片／封面完整縮放進盤面右側可見區（LIFE 欄右邊到畫面右緣、儀表板上方），不裁切、不被遮，空缺處以模糊延伸填滿；填滿裁切：填滿整個畫面，超出部分裁掉（左邊與底部會被盤面和儀表板遮住）。</p>
-      <div class="slider-row">
-        <div class="lab"><span>BGA 大小（完整顯示時）</span><b id="bgaScaleVal">100%</b></div>
-        <input type="range" id="bgaScaleRange" min="50" max="150" step="5" value="100" aria-label="BGA 大小百分比">
-      </div>
     </div>
     <div class="field" style="margin-top:14px">
       <label id="fxStyleLabel">特效風格（命中爆炸圖案＋按鍵光柱＋判定字 / Combo，12 種原版，點圖選擇）</label>
@@ -528,7 +476,7 @@
         </div>
         <span class="fx-preview-name" id="fxPreviewName"></span>
       </div>
-      <p class="hint">每格大圖是該風格的<b>命中爆炸圖案</b>（打中音符時在判定線爆開的圖案），右側小盤面是<b>按鍵光柱</b>（按鍵時整條軌道亮起：白軌黃綠、藍軌紫、空白軌橘黃），下方小字是 COOL 判定字。原版 12 種風格共用同一組光柱，差異在爆炸圖案／判定字／Combo。滑鼠停留或鍵盤聚焦會在下方放大預覽：爆炸動畫、光柱與 Combo 一起播放。預設「跟隨背景」：換背景時特效同步換；也可以固定用某一種特效風格，背景另外選。光柱亮度用下方「按鍵光柱強度」滑桿調整，預覽會跟著變。</p>
+      <p class="hint">每格大圖是該風格的<b>命中爆炸圖案</b>（打中音符時在判定線爆開的圖案），右側小盤面是<b>按鍵光柱</b>（按鍵時整條軌道亮起：白軌黃綠、藍軌紫、空白軌橘黃），下方小字是 COOL 判定字。原版 12 種風格共用同一組光柱，差異在爆炸圖案／判定字／Combo。滑鼠停留或鍵盤聚焦會在下方放大預覽：爆炸動畫、光柱與 Combo 一起播放。預設「跟隨背景」：換背景時特效同步換；也可以固定用某一種特效風格，背景另外選。</p>
     </div>
     <div class="field" style="margin-top:10px">
       <label>音符樣式</label>
@@ -539,34 +487,6 @@
     </div>
     <p class="hint">按鍵光柱、判定字、Combo 數字與命中特效都是原版 Skin 素材，風格可在上方「特效風格」獨立切換。</p>
 
-    <h2>判定字與特效</h2>
-    <div class="slider-row">
-      <div class="lab"><span>判定字 / Combo 大小（100% = 原版比例）</span><b id="judgeSizeVal">100%</b></div>
-      <input type="range" id="judgeSizeRange" min="60" max="140" step="5" value="100" aria-label="判定字與 Combo 大小百分比">
-    </div>
-    <div class="slider-row">
-      <div class="lab"><span>判定區漸層強度（100% = 原版亮度）</span><b id="maskVal">100%</b></div>
-      <input type="range" id="maskRange" min="0" max="150" step="10" value="100" aria-label="判定區漸層強度百分比">
-      <p class="hint">判定線附近的紅色漸層，100% 為原版亮度；調低變暗，0% 完全移除，只留判定線。</p>
-    </div>
-    <div class="slider-row">
-      <div class="lab"><span>按鍵光柱強度（按下時整條軌道亮起的光柱）</span><b id="beamPowerVal">100%</b></div>
-      <input type="range" id="beamPowerRange" min="0" max="150" step="10" value="100" aria-label="按鍵光柱強度百分比，0 為關閉">
-      <p class="hint">100% = 原版亮度（白軌黃綠、藍軌紫、空白軌橘黃，底部最亮往上淡出）；0% 關閉光柱；150% 更亮。鍵盤、觸控與自動演奏都會亮，長押持續亮到放開。與下方特效強度分開調整。</p>
-    </div>
-    <div class="slider-row">
-      <div class="lab"><span>特效強度（命中特效 / 長條光）</span><b id="fxPowerVal">100%</b></div>
-      <input type="range" id="fxPowerRange" min="0" max="150" step="10" value="100" aria-label="特效強度百分比，0 為關閉">
-      <p class="hint">100% = 原版亮度；0% 關閉命中特效與長條光（按鍵光柱不受影響）；150% 更亮。</p>
-    </div>
-    <div class="slider-row">
-      <div class="lab"><span>特效大小（命中特效 / 長條光）</span><b id="fxSizeVal">100%</b></div>
-      <input type="range" id="fxSizeRange" min="50" max="150" step="10" value="100" aria-label="特效大小百分比">
-    </div>
-    <p class="hint">特效大小 100% = 原始素材大小（命中特效 80×80、長音光 64×64）乘上目前畫面的 skin 縮放比例。尺寸、亮度、動畫時間與中心偏移可在實驗室裡逐項微調；目前預設值是起始校準，尚未用原版錄影量測確認。</p>
-    <div class="btn-row" style="justify-content:flex-start;margin-top:6px">
-      <button class="regen-btn" id="fxLabBtn" type="button" style="width:auto;margin:0;padding:9px 16px">🔬 打擊區視覺校準實驗室</button>
-    </div>
     </section>
     <section class="ptab-page" data-ptab="misc" hidden>
     <h2>鍵位（點一下再按新鍵）</h2>
@@ -585,6 +505,11 @@
         <button data-autorec="1">開啟</button>
       </div>
     </div>
+
+
+    <details class="set-group" id="advancedGroup">
+    <summary>進階</summary>
+    <h3>錄影細節</h3>
     <div class="field" style="margin-top:10px">
       <label>錄影畫面資訊疊加（歌名 / 速度 / 偏移 / 延遲）</label>
       <div class="seg two" id="recOverlaySeg" role="group" aria-label="錄影資訊疊加開關">
@@ -601,47 +526,19 @@
       </div>
       <p class="hint">自動錄影時標記落在開局倒數，不影響演奏；手動錄影中途開始也會閃一下。</p>
     </div>
-
-    <h2>效能監測（開發者）</h2>
-    <label class="diff-check" style="display:flex"><input type="checkbox" id="perfHudOn">顯示效能 HUD（FPS、1% Low、frame time、判定/渲染耗時、音訊延誤、快取）</label>
-    <label class="diff-check" style="display:flex;margin-top:6px"><input type="checkbox" id="perfAutoOn">每首結束自動下載效能報告（JSON）</label>
-    <div class="btn-row" style="justify-content:flex-start;margin-top:8px">
-      <button class="regen-btn" id="perfJsonBtn2" type="button" style="width:auto;margin:0;padding:9px 16px">⬇ 匯出報告 JSON</button>
-      <button class="regen-btn" id="perfCsvBtn2" type="button" style="width:auto;margin:0;padding:9px 16px">⬇ 逐幀 CSV</button>
+    <h3>標題編碼</h3>
+    <div class="field" style="margin-top:0">
+      <label for="titleEncodingSelect">標題編碼（歌名亂碼時切換）</label>
+      <select id="titleEncodingSelect">
+        <option value="auto">自動偵測（建議）</option>
+        <option value="big5">Big5（繁體中文）</option>
+        <option value="gbk">GBK（簡體中文）</option>
+        <option value="euc-kr">EUC-KR（韓文）</option>
+        <option value="shift_jis">Shift_JIS（日文）</option>
+      </select>
+      <p class="hint">自動會依常用字判斷 Big5／GBK／EUC-KR／Shift_JIS；切換後已載入的 OJN 與 BMS 歌單會立即以原始位元組重新解碼。</p>
     </div>
-    <p class="hint">開啟後每首歌開始時重新取樣，只記錄「遊玩中」的幀（暫停、載入、切到背景分開計）。報告只有時間與設定數據，不含歌曲路徑或音訊。玩完把 JSON 給 Claude 就能分析。</p>
-    <h2>音訊除錯（開發者）</h2>
-    <label class="diff-check" style="display:flex"><input type="checkbox" id="audioDebugOn">記錄每個音訊事件（排程時間、音源、音量、聲像、觸發來源、同時發聲數）</label>
-    <div class="btn-row" style="justify-content:flex-start;margin-top:8px;flex-wrap:wrap;gap:6px">
-      <button class="regen-btn" id="adJson" type="button" style="width:auto;margin:0;padding:9px 14px">⬇ 事件 JSON</button>
-      <button class="regen-btn" id="adCsv" type="button" style="width:auto;margin:0;padding:9px 14px">⬇ 事件 CSV</button>
-    </div>
-    <div class="btn-row" style="justify-content:flex-start;margin-top:6px;flex-wrap:wrap;gap:6px">
-      <button class="regen-btn" id="adBgm" type="button" style="width:auto;margin:0;padding:9px 14px">🎼 渲染：只有背景</button>
-      <button class="regen-btn" id="adKeys" type="button" style="width:auto;margin:0;padding:9px 14px">🥁 渲染：只有按鍵音</button>
-      <button class="regen-btn" id="adFull" type="button" style="width:auto;margin:0;padding:9px 14px">🎧 渲染：完整混音</button>
-    </div>
-    <p class="hint">離線渲染把歌單選中的譜面，用和遊戲相同的音源與混音方式（等同 Auto Play）直接算成 WAV，不經過喇叭、音量和限幅器，可以拿去和原版錄音逐段比對。</p>
-    <p class="hint" id="audioDebugInfo" style="color:#E9D18A"></p>
-    <h2>DJMAX 動畫統計（開發者）</h2>
-    <div class="btn-row" style="justify-content:flex-start;margin-top:0">
-      <button class="regen-btn" id="djBgaScanBtn" type="button" style="width:auto;margin:0;padding:9px 16px">🎞 掃描 DJMAX 音效包（選 D:\Mania\DJMAX）</button>
-    </div>
-    <p class="hint">只讀取、不修改任何檔案。逐一打開每個 .pak，統計哪些歌帶有背景動畫（PNG 連續圖格＋.vce 動畫腳本＋.vcq 播放順序），完成後下載一份 CSV 清單。全部約 1 GB，需要一兩分鐘。</p>
-    <p class="hint" id="djBgaInfo" style="color:#E9D18A"></p>
-    <div class="btn-row" style="justify-content:flex-start;margin-top:8px">
-      <button class="regen-btn" id="djCmpBtn" type="button" style="width:auto;margin:0;padding:9px 16px">① 選目前的 DJMAX 資料夾</button>
-      <button class="regen-btn" id="djCmpBtn2" type="button" style="width:auto;margin:0 0 0 6px;padding:9px 16px" disabled>② 選新檔案的資料夾並比對</button>
-    </div>
-    <p class="hint">🆚 比對新的 DJMAX 檔案：要加入新歌之前先用。按 ① 選目前的 DJMAX 資料夾，再按 ② 選放新檔案的資料夾（會連同子資料夾一起找，只讀取）。每個新的 .pak／.pt 會標出「完全相同可略過」「附加音效包」（xxx_0001.pak 這類，不會蓋掉主包，直接加入）「同一首不同版本」「新歌」，以及有沒有背景動畫、每張新譜面找得到幾個音效、有幾個來自附加包，並下載 CSV 清單。5K 譜面會標成「不加入」。</p>
-    <p class="hint" id="djCmpInfo" style="color:#E9D18A"></p>
-    <h2>5K 下架</h2>
-    <div class="btn-row" style="justify-content:flex-start;margin-top:0">
-      <button class="regen-btn" id="mania5kBtn" type="button" style="width:auto;margin:0;padding:9px 16px">🧹 列出電腦上的 5K 檔案（選 D:\Mania）</button>
-    </div>
-    <p class="hint">5K 譜面已下架：歌單、雲端索引都不會列出。DJMAX 看檔名，含「5k」的就是 5K（_5k、5khd10、easy_5k_2、ORG_EZ_5KEY…）；BMS 看譜面實際用到的軌道，沒有用到最外側兩軌的就是 5K。這個工具只讀取、不刪除任何檔案，會列出要刪的 5K 譜面、刪掉後只剩音效包的歌，並下載 CSV 清單給你自己刪。</p>
-    <p class="hint" id="mania5kInfo" style="color:#E9D18A"></p>
-    <h2>音訊記憶體</h2>
+    <h3>音訊記憶體</h3>
     <div class="field" style="margin-top:0">
       <label for="audioCacheSelect">已解碼音訊上限（超過時釋放最久沒玩的歌）</label>
       <select id="audioCacheSelect">
@@ -656,21 +553,59 @@
       </div>
       <p class="hint">正在玩、選中與試聽中的歌不會被釋放；被釋放的歌下次開始前會重新解碼（數秒）。這是解碼後音訊的估算，不是瀏覽器總記憶體。</p>
     </div>
-    <h2>標題編碼</h2>
-    <div class="field" style="margin-top:0">
-      <label for="titleEncodingSelect">標題編碼（歌名亂碼時切換）</label>
-      <select id="titleEncodingSelect">
-        <option value="auto">自動偵測（建議）</option>
-        <option value="big5">Big5（繁體中文）</option>
-        <option value="gbk">GBK（簡體中文）</option>
-        <option value="euc-kr">EUC-KR（韓文）</option>
-        <option value="shift_jis">Shift_JIS（日文）</option>
-      </select>
-      <p class="hint">自動會依常用字判斷 Big5／GBK／EUC-KR／Shift_JIS；切換後已載入的 OJN 與 BMS 歌單會立即以原始位元組重新解碼。</p>
+    <h3>雲端歌曲快取</h3>
+    <div class="field" style="margin-top:0"><label for="cloudCacheSel">雲端歌曲快取上限</label>
+          <select id="cloudCacheSel"><option value="512">512 MB（手機）</option><option value="1024">1 GB</option><option value="2048">2 GB（建議）</option><option value="4096">4 GB</option><option value="8192">8 GB</option></select></div>
+    <p class="hint" id="cloudCacheInfo"></p>
+    <div class="btn-row" style="justify-content:flex-start;margin-top:6px">
+            <button class="regen-btn" id="cloudClearBtn" type="button" style="width:auto;margin:0;padding:9px 16px">🧹 清除雲端快取</button>
     </div>
+    </details>
+    <details class="set-group" id="devGroup">
+    <summary>開發者工具</summary>
+    <h3>效能監測</h3>
+    <label class="diff-check" style="display:flex"><input type="checkbox" id="perfHudOn">顯示效能 HUD（FPS、1% Low、frame time、判定/渲染耗時、音訊延誤、快取）</label>
+    <label class="diff-check" style="display:flex;margin-top:6px"><input type="checkbox" id="perfAutoOn">每首結束自動下載效能報告（JSON）</label>
+    <div class="btn-row" style="justify-content:flex-start;margin-top:8px">
+      <button class="regen-btn" id="perfJsonBtn2" type="button" style="width:auto;margin:0;padding:9px 16px">⬇ 匯出報告 JSON</button>
+      <button class="regen-btn" id="perfCsvBtn2" type="button" style="width:auto;margin:0;padding:9px 16px">⬇ 逐幀 CSV</button>
+    </div>
+    <p class="hint">開啟後每首歌開始時重新取樣，只記錄「遊玩中」的幀（暫停、載入、切到背景分開計）。報告只有時間與設定數據，不含歌曲路徑或音訊。玩完把 JSON 給 Claude 就能分析。</p>
+    <h3>音訊除錯</h3>
+    <label class="diff-check" style="display:flex"><input type="checkbox" id="audioDebugOn">記錄每個音訊事件（排程時間、音源、音量、聲像、觸發來源、同時發聲數）</label>
+    <div class="btn-row" style="justify-content:flex-start;margin-top:8px;flex-wrap:wrap;gap:6px">
+      <button class="regen-btn" id="adJson" type="button" style="width:auto;margin:0;padding:9px 14px">⬇ 事件 JSON</button>
+      <button class="regen-btn" id="adCsv" type="button" style="width:auto;margin:0;padding:9px 14px">⬇ 事件 CSV</button>
+    </div>
+    <div class="btn-row" style="justify-content:flex-start;margin-top:6px;flex-wrap:wrap;gap:6px">
+      <button class="regen-btn" id="adBgm" type="button" style="width:auto;margin:0;padding:9px 14px">🎼 渲染：只有背景</button>
+      <button class="regen-btn" id="adKeys" type="button" style="width:auto;margin:0;padding:9px 14px">🥁 渲染：只有按鍵音</button>
+      <button class="regen-btn" id="adFull" type="button" style="width:auto;margin:0;padding:9px 14px">🎧 渲染：完整混音</button>
+    </div>
+    <p class="hint">離線渲染把歌單選中的譜面，用和遊戲相同的音源與混音方式（等同 Auto Play）直接算成 WAV，不經過喇叭、音量和限幅器，可以拿去和原版錄音逐段比對。</p>
+    <p class="hint" id="audioDebugInfo" style="color:#E9D18A"></p>
+    <h3>DJMAX 動畫統計／比對</h3>
+    <div class="btn-row" style="justify-content:flex-start;margin-top:0">
+      <button class="regen-btn" id="djBgaScanBtn" type="button" style="width:auto;margin:0;padding:9px 16px">🎞 掃描 DJMAX 音效包（選 D:\Mania\DJMAX）</button>
+    </div>
+    <p class="hint">只讀取、不修改任何檔案。逐一打開每個 .pak，統計哪些歌帶有背景動畫（PNG 連續圖格＋.vce 動畫腳本＋.vcq 播放順序），完成後下載一份 CSV 清單。全部約 1 GB，需要一兩分鐘。</p>
+    <p class="hint" id="djBgaInfo" style="color:#E9D18A"></p>
+    <div class="btn-row" style="justify-content:flex-start;margin-top:8px">
+      <button class="regen-btn" id="djCmpBtn" type="button" style="width:auto;margin:0;padding:9px 16px">① 選目前的 DJMAX 資料夾</button>
+      <button class="regen-btn" id="djCmpBtn2" type="button" style="width:auto;margin:0 0 0 6px;padding:9px 16px" disabled>② 選新檔案的資料夾並比對</button>
+    </div>
+    <p class="hint">🆚 比對新的 DJMAX 檔案：要加入新歌之前先用。按 ① 選目前的 DJMAX 資料夾，再按 ② 選放新檔案的資料夾（會連同子資料夾一起找，只讀取）。每個新的 .pak／.pt 會標出「完全相同可略過」「附加音效包」（xxx_0001.pak 這類，不會蓋掉主包，直接加入）「同一首不同版本」「新歌」，以及有沒有背景動畫、每張新譜面找得到幾個音效、有幾個來自附加包，並下載 CSV 清單。5K 譜面會標成「不加入」。</p>
+    <p class="hint" id="djCmpInfo" style="color:#E9D18A"></p>
+    <h3>5K 下架清單</h3>
+    <div class="btn-row" style="justify-content:flex-start;margin-top:0">
+      <button class="regen-btn" id="mania5kBtn" type="button" style="width:auto;margin:0;padding:9px 16px">🧹 列出電腦上的 5K 檔案（選 D:\Mania）</button>
+    </div>
+    <p class="hint">5K 譜面已下架：歌單、雲端索引都不會列出。DJMAX 看檔名，含「5k」的就是 5K（_5k、5khd10、easy_5k_2、ORG_EZ_5KEY…）；BMS 看譜面實際用到的軌道，沒有用到最外側兩軌的就是 5K。這個工具只讀取、不刪除任何檔案，會列出要刪的 5K 譜面、刪掉後只剩音效包的歌，並下載 CSV 清單給你自己刪。</p>
+    <p class="hint" id="mania5kInfo" style="color:#E9D18A"></p>
+    </details>
 
     <h2>保存設定</h2>
-    <p class="hint" style="margin-top:0">速度、判定偏移、音樂偏移、音量、判定字大小、判定區漸層強度、按鍵光柱強度、特效風格與強度/大小、背景來源與封面暗度、死亡判定、錄影、標題編碼、背景風格、音符樣式與鍵位可匯出成設定檔，下次匯入即可還原。</p>
+    <p class="hint" style="margin-top:0">速度、判定偏移、音樂偏移、音量、特效風格、背景來源與封面暗度、死亡判定、錄影、標題編碼、背景風格、音符樣式與鍵位可匯出成設定檔，下次匯入即可還原。舊版設定檔裡已移除的項目會自動略過。</p>
     <div class="btn-row" style="justify-content:flex-start">
       <button class="regen-btn" id="exportBtn" style="width:auto;margin:0;padding:9px 16px">⬇ 匯出設定</button>
       <label class="regen-btn" for="importInput" style="width:auto;margin:0;padding:9px 16px;display:inline-flex;align-items:center;cursor:pointer">⬆ 匯入設定</label>
@@ -690,33 +625,33 @@
 </aside>
 </div>
 
-<script src="js/assets-bg.js?v=20261219-5"></script>
-<script src="js/core.js?v=20261219-5"></script>
-<script src="js/assets-skin.js?v=20261219-5"></script>
-<script src="js/state.js?v=20261219-5"></script> <script src="js/records.js?v=20261219-5"></script>
-<script src="js/audio.js?v=20261219-5"></script>
-<script src="js/encoding.js?v=20261219-5"></script>
-<script src="js/parsers/ojn.js?v=20261219-5"></script>
-<script src="js/parsers/bms.js?v=20261219-5"></script>
-<script src="js/gameplay.js?v=20261219-5"></script>
-<script src="js/render.js?v=20261219-5"></script>
-<script src="js/hitfx.js?v=20261219-5"></script>
-<script src="js/record.js?v=20261219-5"></script>
-<script src="js/loaders.js?v=20261219-5"></script>
-<script src="js/video.js?v=20261219-5"></script>
-<script src="js/djmax-bga.js?v=20261219-5"></script>
-<script src="js/parsers/pt.js?v=20261219-5"></script>
-<script src="js/songlist.js?v=20261219-5"></script> <script src="js/preview.js?v=20261219-5"></script>
-<script src="js/audio-cache.js?v=20261219-5"></script>
-<script src="js/perf.js?v=20261219-5"></script>
-<script src="js/library-store.js?v=20261219-5"></script>
-<script src="js/cloud-library.js?v=20261219-5"></script>
-<script src="js/djmax-bga-scan.js?v=20261219-5"></script>
-<script src="js/audio-debug.js?v=20261219-5"></script>
-<script src="js/format-loaders.js?v=20261219-5"></script>
-<script src="js/organize.js?v=20261219-5"></script>
-<script src="js/settings-ui.js?v=20261219-5"></script>
-<script src="js/input.js?v=20261219-5"></script>
-<script src="js/main.js?v=20261219-5"></script>
+<script src="js/assets-bg.js?v=20261219-6"></script>
+<script src="js/core.js?v=20261219-6"></script>
+<script src="js/assets-skin.js?v=20261219-6"></script>
+<script src="js/state.js?v=20261219-6"></script> <script src="js/records.js?v=20261219-6"></script>
+<script src="js/audio.js?v=20261219-6"></script>
+<script src="js/encoding.js?v=20261219-6"></script>
+<script src="js/parsers/ojn.js?v=20261219-6"></script>
+<script src="js/parsers/bms.js?v=20261219-6"></script>
+<script src="js/gameplay.js?v=20261219-6"></script>
+<script src="js/render.js?v=20261219-6"></script>
+<script src="js/hitfx.js?v=20261219-6"></script>
+<script src="js/record.js?v=20261219-6"></script>
+<script src="js/loaders.js?v=20261219-6"></script>
+<script src="js/video.js?v=20261219-6"></script>
+<script src="js/djmax-bga.js?v=20261219-6"></script>
+<script src="js/parsers/pt.js?v=20261219-6"></script>
+<script src="js/songlist.js?v=20261219-6"></script> <script src="js/preview.js?v=20261219-6"></script>
+<script src="js/audio-cache.js?v=20261219-6"></script>
+<script src="js/perf.js?v=20261219-6"></script>
+<script src="js/library-store.js?v=20261219-6"></script>
+<script src="js/cloud-library.js?v=20261219-6"></script>
+<script src="js/djmax-bga-scan.js?v=20261219-6"></script>
+<script src="js/audio-debug.js?v=20261219-6"></script>
+<script src="js/format-loaders.js?v=20261219-6"></script>
+<script src="js/organize.js?v=20261219-6"></script>
+<script src="js/settings-ui.js?v=20261219-6"></script>
+<script src="js/input.js?v=20261219-6"></script>
+<script src="js/main.js?v=20261219-6"></script>
 </body>
 </html>

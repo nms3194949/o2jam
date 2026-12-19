@@ -14,11 +14,7 @@ function menuItems(name){
     ];
     case "view": return [
       { label:"全螢幕", sc:"F11", act:toggleFullscreen },
-      { label:"選曲 / 設定面板", act:() => $("panel").classList.toggle("open") },
-      { label:"FPS 顯示", chk:chk(settings.showFps), act:() => {
-          settings.showFps = !settings.showFps;
-          $("fpsHud").style.display = settings.showFps ? "" : "none";
-        } }
+      { label:"選曲 / 設定面板", act:() => $("panel").classList.toggle("open") }
     ];
     case "play": return [
       { label:"開始 / 重新開始", sc:"F6", act:startGame },
@@ -307,19 +303,12 @@ $("timingDispSeg").addEventListener("click", e => {
   applySettingsToUI(); b.blur();
 });
 $("errorBarOn").addEventListener("change", e => { settings.errorBar = e.target.checked; });
-$("headroomSeg").addEventListener("click", e => {
-  const b = e.target.closest("button[data-hr]"); if (!b) return;
-  settings.mixHeadroomDb = parseInt(b.dataset.hr, 10);
-  applyVolumes(); applySettingsToUI(); b.blur();
-});
 $("audioDebugOn").addEventListener("change", e => { audioDebug.on = e.target.checked; if (audioDebug.on) audioDebugReset(); });
 $("adJson").addEventListener("click", e => { e.currentTarget.blur(); audioDebugExport("json"); });
 $("adCsv").addEventListener("click", e => { e.currentTarget.blur(); audioDebugExport("csv"); });
 $("adBgm").addEventListener("click", e => { e.currentTarget.blur(); audioDebugRender("bgm"); });
 $("adKeys").addEventListener("click", e => { e.currentTarget.blur(); audioDebugRender("keys"); });
 $("adFull").addEventListener("click", e => { e.currentTarget.blur(); audioDebugRender("full"); });
-$("fxLabBtn").addEventListener("click", e => { e.currentTarget.blur(); fxLabOpen(); });
-initFxLab();
 $("perfHudOn").addEventListener("change", e => { settings.perfHud = e.target.checked; perfSetEnabled(settings.perfHud); });
 $("perfAutoOn").addEventListener("change", e => { settings.perfAutoReport = e.target.checked; });
 ["perfJsonBtn", "perfJsonBtn2"].forEach(id => $(id).addEventListener("click", e => { perfExportJson(); e.currentTarget.blur(); }));
@@ -372,11 +361,6 @@ $("bgaFitSeg").addEventListener("click", e => {
     (settings.bgaFit === "cover" ? "填滿裁切" : "完整顯示"));
   b.blur();
 });
-$("bgaScaleRange").addEventListener("input", e => {
-  settings.bgaScale = Math.max(0.5, Math.min(1.5,
-    parseInt(e.target.value, 10) / 100 || 1));
-  $("bgaScaleVal").textContent = Math.round(settings.bgaScale * 100) + "%";
-});
 $("titleEncodingSelect").addEventListener("change", e => {
   settings.titleEncoding = TITLE_ENCODINGS.includes(e.target.value)
     ? e.target.value : "auto";
@@ -413,30 +397,6 @@ $("bgmVolRange").addEventListener("input", e => {
   $("bgmVolVal").textContent = e.target.value + "%";
   applyVolumes();
 });
-$("judgeSizeRange").addEventListener("input", e => {
-  settings.judgeScale = parseInt(e.target.value, 10) / 100;
-  $("judgeSizeVal").textContent = e.target.value + "%";
-});
-$("maskRange").addEventListener("input", e => {
-  settings.mask = parseInt(e.target.value, 10) / 100;
-  $("maskVal").textContent = e.target.value + "%";
-});
-$("beamPowerRange").addEventListener("input", e => {
-  settings.beamPower = parseInt(e.target.value, 10) / 100;
-  $("beamPowerVal").textContent = e.target.value + "%";
-  document.documentElement.style.setProperty("--beam-alpha",
-    String(Math.min(1, settings.beamPower)));
-  document.documentElement.style.setProperty("--beam-bright",
-    String(settings.beamPower > 1 ? 1 + (settings.beamPower - 1) * 0.45 : 1));
-});
-$("fxPowerRange").addEventListener("input", e => {
-  settings.fxPower = parseInt(e.target.value, 10) / 100;
-  $("fxPowerVal").textContent = e.target.value + "%";
-});
-$("fxSizeRange").addEventListener("input", e => {
-  settings.fxSize = parseInt(e.target.value, 10) / 100;
-  $("fxSizeVal").textContent = e.target.value + "%";
-});
 $("deathSeg").addEventListener("click", e => {
   const btn = e.target.closest("button[data-death]");
   if (!btn) return;
@@ -469,7 +429,8 @@ $("resetKeysBtn").addEventListener("click", e => {
   e.currentTarget.blur();
 });
 $("exportBtn").addEventListener("click", e => {
-  const blob = new Blob([JSON.stringify({ app:"o2jam-settings", version:2, settings, favorites:[...favorites] }, null, 2)],
+  for (const k of REMOVED_SETTING_KEYS) delete settings[k];
+  const blob = new Blob([JSON.stringify({ app:"o2jam-settings", version:3, settings, favorites:[...favorites] }, null, 2)],
                         { type:"application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -488,29 +449,18 @@ function applySettingsObject(s){
     if (typeof s.volume === "number") settings.volume = Math.max(0, Math.min(1, s.volume));
     if (typeof s.keyVol === "number") settings.keyVol = Math.max(0, Math.min(1, s.keyVol));
     if (typeof s.bgmVol === "number") settings.bgmVol = Math.max(0, Math.min(1, s.bgmVol));
-    if (typeof s.judgeScale === "number") settings.judgeScale = Math.max(0.6, Math.min(1.4, s.judgeScale));
-    if (typeof s.mask === "number") settings.mask = Math.max(0, Math.min(1.5, s.mask));
     if (Number.isInteger(s.fxStyle) && s.fxStyle >= -1 && s.fxStyle < 12) settings.fxStyle = s.fxStyle;
-    if (typeof s.fxPower === "number") settings.fxPower = Math.max(0, Math.min(1.5, s.fxPower));
-    if (typeof s.beamPower === "number") settings.beamPower = Math.max(0, Math.min(1.5, s.beamPower));
-    if (typeof s.fxSize === "number") settings.fxSize = Math.max(0.3, Math.min(2, s.fxSize));
-    const num = (k, lo, hi) => { if (typeof s[k] === "number" && isFinite(s[k])) settings[k] = Math.max(lo, Math.min(hi, s[k])); };
-    num("clickDurMs", 60, 1200); num("clickOffX", -40, 40); num("clickOffY", -40, 40);
-    num("lnSize", 0.3, 2); num("lnPower", 0, 1.5); num("lnFrameMs", 10, 200); num("lnOffX", -40, 40); num("lnOffY", -40, 40);
     if (typeof s.death === "boolean") settings.death = s.death;
     if (typeof s.autoPlay === "boolean") settings.autoPlay = s.autoPlay;
     if (typeof s.autoRecord === "boolean") settings.autoRecord = s.autoRecord;
     if (typeof s.recOverlay === "boolean") settings.recOverlay = s.recOverlay;
     if (typeof s.recMarker === "boolean") settings.recMarker = s.recMarker;
-    if (typeof s.showFps === "boolean") settings.showFps = s.showFps;
     if (["auto","cover","original"].includes(s.bgSource)) settings.bgSource = s.bgSource;
     else if (typeof s.bga === "boolean") /* legacy on/off setting */
       settings.bgSource = s.bga ? "auto" : "original";
     if (typeof s.coverDim === "number")
       settings.coverDim = Math.max(0, Math.min(0.8, s.coverDim));
     if (s.bgaFit === "contain" || s.bgaFit === "cover") settings.bgaFit = s.bgaFit;
-    if (typeof s.bgaScale === "number")
-      settings.bgaScale = Math.max(0.5, Math.min(1.5, s.bgaScale));
     if (Array.isArray(s.colWidths) && s.colWidths.length === 4 &&
         s.colWidths.every(w => typeof w === "number" && w >= 0 && w <= 900))
       settings.colWidths = s.colWidths.slice();
@@ -525,7 +475,6 @@ function applySettingsObject(s){
     if (["off","gb","all"].includes(s.timingDisp)) settings.timingDisp = s.timingDisp;
     if (typeof s.errorBar === "boolean") settings.errorBar = s.errorBar;
     if ([256,512,1024,2048].includes(s.audioCacheMB)) settings.audioCacheMB = s.audioCacheMB;
-    if ([0,-6,-12,-18].includes(s.mixHeadroomDb)) settings.mixHeadroomDb = s.mixHeadroomDb;
     if (typeof s.perfHud === "boolean") settings.perfHud = s.perfHud;
     if (typeof s.libAutoLoad === "boolean") settings.libAutoLoad = s.libAutoLoad;
     if (typeof s.cloudBase === "string" && /^https?:\/\//.test(s.cloudBase)) settings.cloudBase = s.cloudBase;
@@ -712,6 +661,7 @@ const STORE_KEY = "o2jam-remake:v1";
 let lastStored = "";
 function saveStoredState(){
   try{
+    for (const k of REMOVED_SETTING_KEYS) delete settings[k];
     const json = JSON.stringify({ settings, favorites:[...favorites] });
     if (json === lastStored) return;
     localStorage.setItem(STORE_KEY, json);

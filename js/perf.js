@@ -154,7 +154,7 @@ function perfMeta(){
       speed: settings.speed, keyTiming: typeof runKeyTiming !== "undefined" ? runKeyTiming : settings.keyTiming,
       autoPlay: !!settings.autoPlay, judgeMode: settings.judgeMode, ringLane: settings.ringLane, ringVis: settings.ringVis,
       musicOffsetMs: settings.musicOffsetMs, offsetMs: settings.offsetMs,
-      bgSource: settings.bgSource, bgStyle: settings.bgStyle, fxPower: settings.fxPower, beamPower: settings.beamPower,
+      bgSource: settings.bgSource, bgStyle: settings.bgStyle,
       errorBar: settings.errorBar !== false, timingDisp: settings.timingDisp,
       recording: !!recState, bgaActive: !!(bgaState && !bgaState.failed),
       audioCacheMB: settings.audioCacheMB

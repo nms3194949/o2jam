@@ -1,7 +1,9 @@
 "use strict";
 /* ---------------- audio ---------------- */
 let actx = null, master = null, keyGain = null, bgmGain = null, noiseBuf = null, masterLimiter = null, headroom = null;
-const headroomGain = () => Math.pow(10, (Number.isFinite(settings.mixHeadroomDb) ? settings.mixHeadroomDb : -12) / 20);
+/* fixed −12 dB mix headroom before the limiter (the player-facing option was removed) */
+const MIX_HEADROOM_DB = -12;
+const headroomGain = () => Math.pow(10, MIX_HEADROOM_DB / 20);
 let recDest = null; /* recording tap: post-compressor, parallel to speakers */
 let audioLatency = 0; /* seconds between scheduling and hearing (output path) */
 function measureAudioLatency(){

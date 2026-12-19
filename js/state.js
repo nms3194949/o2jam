@@ -1,15 +1,21 @@
 "use strict";
 /* ---------------- state ---------------- */
 let settings = { diff:"normal", speed:1.0, offsetMs:0, musicOffsetMs:0, volume:0.8,
-                 keyVol:1.0, bgmVol:1.0, judgeScale:1.0, mask:1.0,
-                 fxStyle:-1, fxPower:1.0, fxSize:1.0, beamPower:1.0,
-                 clickDurMs:340, clickOffX:0, clickOffY:0, lnSize:1.0, lnPower:1.0, lnFrameMs:45, lnOffX:0, lnOffY:0, /* fxStyle -1 = follow background */
-                 death:false, autoPlay:false, showFps:true, titleEncoding:"auto",
+                 keyVol:1.0, bgmVol:1.0,
+                 fxStyle:-1, /* -1 = follow background */
+                 death:false, autoPlay:false, titleEncoding:"auto",
                  bgSource:"auto", coverDim:0.25, /* auto=BGA>cover>original */
-                 bgaFit:"contain", bgaScale:1.0, /* contain=完整顯示, cover=填滿裁切 */
+                 bgaFit:"contain", /* contain=完整顯示, cover=填滿裁切 */
                  colWidths:null, /* song table column px widths, null=default */
                  autoRecord:false, recOverlay:true, recMarker:true,
-                 bgStyle:1, noteStyle:0, show5k:false, judgeMode:"bpm", scrollMode:"bpm", endAfterLastNote:true, keyTiming:"press", audioCacheMB:512, cloudBase:"https://lib.momowinwin.com", cloudAuto:false, cloudCacheMB:2048, mixHeadroomDb:-12, libAutoLoad:true, perfHud:false, perfAutoReport:false, timingDisp:"gb", errorBar:true, ringLane:"none", ringVis:"none", preview:true, keys:DEFAULT_KEYS.slice() };
+                 bgStyle:1, noteStyle:0, show5k:false, judgeMode:"bpm", scrollMode:"bpm", endAfterLastNote:true, keyTiming:"press", audioCacheMB:512, cloudBase:"https://lib.momowinwin.com", cloudAuto:false, cloudCacheMB:2048, libAutoLoad:true, perfHud:false, perfAutoReport:false, timingDisp:"gb", errorBar:true, ringLane:"none", ringVis:"none", preview:true, keys:DEFAULT_KEYS.slice() };
+/* Settings that used to exist and were removed (Visual Fidelity Lab, look
+   sliders, mix headroom). They are never read from old localStorage or
+   settings files and never written back (settings is an allowlist built
+   by applySettingsObject; these are also stripped before every save). */
+const REMOVED_SETTING_KEYS = ["judgeScale", "mask", "fxPower", "fxSize", "beamPower",
+  "clickDurMs", "clickOffX", "clickOffY", "lnSize", "lnPower", "lnFrameMs", "lnOffX", "lnOffY",
+  "bgaScale", "mixHeadroomDb", "showFps"];
 let library = [];               // unified song entries
 let selected = null;            // { entry, chartIdx }
 let custom = null;              // { name, buffer, duration, analysis, bpm, offset, chart }

@@ -671,9 +671,6 @@ function eventJudgeTime(ts){
 }
 function pressLane(lane, ts){
   laneDown[lane] = true;
-  if (fxLab.on && state !== "playing" && state !== "paused"){
-    fxLab.hold[lane] = true; fxLab.sel = lane; spawnHitFx(lane); syncFxLabUI(); return;
-  }
   if (state !== "playing") return;
   if (beatTest){ beatTestTap(ts); return; }
   /* autoplay already plays and judges every note: a manual press would
@@ -720,7 +717,6 @@ function pressLane(lane, ts){
 }
 function releaseLane(lane, ts){
   laneDown[lane] = false;
-  if (fxLab.on) fxLab.hold[lane] = false;
   if (state !== "playing") return;
   if (settings.autoPlay) return; /* autoplay holds its own long notes */
   const t = eventJudgeTime(ts);
