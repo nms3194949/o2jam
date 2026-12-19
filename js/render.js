@@ -506,12 +506,23 @@ function draw(now){
       g.fillText(shownTitle, titleX, py + ph * 0.52);
       g.fillStyle = "#bdeaff";
       g.font = "800 " + Math.max(9, ph * 0.19) + "px " + sans;
-      let subInfo = (selEntry() ? Math.round(selEntry().bpm) + " BPM" : "") +
-        (settings.autoPlay ? " · 自動演奏" : "") +
-        (settings.death ? " · 死亡判定開" : "");
-      while (subInfo.length > 2 && g.measureText(subInfo).width > titleW)
-        subInfo = subInfo.slice(0, -1);
-      g.fillText(subInfo, titleX, py + ph * 0.82);
+      /* U02: AUTO PLAY (current state) and 不計分 (this run already used
+         autoplay) are separate, amber, and never truncated away first */
+      const subY = py + ph * 0.82, subMax = titleX + titleW;
+      let subX = titleX;
+      const subPiece = (txt, color) => {
+        if (!txt || subX >= subMax - 4) return;
+        g.fillStyle = color;
+        let s2 = txt;
+        while (s2.length > 2 && subX + g.measureText(s2).width > subMax) s2 = s2.slice(0, -1);
+        g.fillText(s2, subX, subY);
+        subX += g.measureText(s2).width;
+      };
+      const autoTag = settings.autoPlay ? "AUTO PLAY"
+        : autoRunExcluded() ? "不計分（用過自動演奏）" : "";
+      if (autoTag) subPiece(autoTag + "  ", settings.autoPlay ? "#ffd666" : "#f3c77a");
+      subPiece((selEntry() ? Math.round(selEntry().bpm) + " BPM" : "") +
+               (settings.death ? " · 死亡判定開" : ""), "#bdeaff");
     }
     /* MAX COMBO + counts (right): label left, number right-aligned in its
        reserved column, so digits grow leftwards into reserved space and
@@ -553,6 +564,7 @@ function draw(now){
     g.shadowBlur = 0;
   }
   if (beatTest && (state === "playing" || state === "paused")) drawBeatTestHud(now);
+  else if (autoHint && (state === "playing" || state === "paused")) drawAutoHint(now);
   drawRecOverlay(now);
 }
 let lastProgressPct = -1;
@@ -580,8 +592,80 @@ function syncPlayChrome(){
   document.body.classList.toggle("fs-play", fsPlay);
   if (fsChanged) resize();
 }
+/* U02: a run that used autoplay at any moment and is not a 節拍測試 */
+function autoRunExcluded(){
+  return !!stats && !!stats.usedAuto && !stats.beatTest &&
+         (state === "playing" || state === "paused" || state === "finished");
+}
+/* AUTO PLAY chip (right HUD) + song-list checkbox highlight. Shows the REAL
+   state: "AUTO PLAY" only while autoplay is on; after switching back to
+   manual mid-run only a small "本場不計分" stays. Pulses twice (low rate)
+   when autoplay turns on or a run starts with it on; never keeps flashing. */
+let autoChromeKey = "";
+function syncAutoChrome(){
+  const chip = $("autoChip");
+  if (!chip) return;
+  const inRun = state === "playing" || state === "paused";
+  const on = !!settings.autoPlay;
+  const noRec = !on && inRun && autoRunExcluded();
+  const key = (on ? "a" : "") + (noRec ? "n" : "") + (inRun ? "r" : "");
+  if (key === autoChromeKey) return;
+  const prev = autoChromeKey;
+  autoChromeKey = key;
+  chip.hidden = !on && !noRec;
+  chip.classList.toggle("on", on);
+  chip.classList.toggle("norec", noRec);
+  chip.textContent = on ? "AUTO PLAY" : "本場不計分";
+  chip.title = on ? "自動演奏中，本場不列入紀錄（點一下關閉自動演奏）"
+                  : "這場用過自動演奏，結算不列入紀錄";
+  chip.setAttribute("aria-pressed", on ? "true" : "false");
+  const lab = $("autoPlayOn") && $("autoPlayOn").closest("label");
+  if (lab) lab.classList.toggle("auto-on", on);
+  if (on && (!prev.includes("a") || (inRun && !prev.includes("r")))){
+    chip.classList.remove("pulse"); void chip.offsetWidth; chip.classList.add("pulse");
+  }
+}
+/* "自動演奏已啟用 / AUTO PLAY" over the BGA at the start of a run (and when
+   autoplay is switched on mid-run). Fades in 250 ms, out 450 ms, total
+   AUTO_HINT_MS. Sits right of the LIFE column, above the dashboard; on
+   narrow screens (no free area beside the lanes) a compact text-only line
+   at the very top. Visual only: no audio, no change to timing. */
+function drawAutoHint(now){
+  const age = now - autoHint.at;
+  if (age < 0) return;
+  if (age > AUTO_HINT_MS){ autoHint = null; return; }
+  const a = Math.min(1, age / 250, (AUTO_HINT_MS - age) / 450);
+  const { wCss: W, h: H, laneX, laneAreaW, lifeX, lifeW } = layout;
+  const x0 = lifeX + lifeW + 10, x1 = W - 10, free = x1 - x0;
+  const sans = "'Noto Sans TC', sans-serif";
+  g.save();
+  g.globalAlpha = Math.max(0, a);
+  g.textAlign = "center"; g.textBaseline = "middle";
+  if (free >= 220){
+    const bw = Math.min(free, 460), cx = x0 + free / 2, cy = H * 0.40;
+    const fs = Math.max(18, Math.min(40, bw * 0.085)), bh = fs * 2.9;
+    g.fillStyle = "rgba(14,10,2,.72)";
+    g.strokeStyle = "rgba(255,214,102,.85)"; g.lineWidth = 2;
+    roundRectPath(cx - bw / 2, cy - bh / 2, bw, bh, Math.min(16, bh * 0.25));
+    g.fill(); g.stroke();
+    g.fillStyle = "#ffd666"; g.font = "900 " + fs.toFixed(1) + "px " + sans;
+    g.shadowColor = "rgba(255,170,40,.55)"; g.shadowBlur = fs * 0.4;
+    g.fillText("自動演奏已啟用", cx, cy - fs * 0.48);
+    g.shadowBlur = 0;
+    g.fillStyle = "#fff3cf"; g.font = "800 " + (fs * 0.52).toFixed(1) + "px " + sans;
+    g.fillText("AUTO PLAY · 本場不列入紀錄", cx, cy + fs * 0.72);
+  } else {
+    const fs = Math.max(12, laneAreaW * 0.05), cx = laneX + laneAreaW / 2, cy = fs * 1.2;
+    g.font = "900 " + fs.toFixed(1) + "px " + sans;
+    g.lineJoin = "round"; g.lineWidth = Math.max(2, fs * 0.2);
+    g.strokeStyle = "rgba(0,0,0,.85)"; g.strokeText("自動演奏已啟用 / AUTO PLAY", cx, cy);
+    g.fillStyle = "#ffd666"; g.fillText("自動演奏已啟用 / AUTO PLAY", cx, cy);
+  }
+  g.restore();
+}
 function loop(now){
   syncPlayChrome();
+  syncAutoChrome();
   const p0 = performance.now();
   perfScan.update = 0; perfScan.draw = 0;
   updateNotes();

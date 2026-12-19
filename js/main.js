@@ -133,6 +133,13 @@ $("settingsBtn").addEventListener("click", openPanelMobile);
 $("menuSettingsBtn").addEventListener("click", openPanelMobile);
 $("closePanel").addEventListener("click", closePanelMobile);
 $("startBtn").addEventListener("click", e => { startGame(); e.currentTarget.blur(); });
+/* U02: the AUTO PLAY chip turns autoplay off (the run still does not count) */
+$("autoChip").addEventListener("click", e => {
+  e.currentTarget.blur();
+  if (settings.autoPlay) setAutoPlay(false);
+  else showToast("這場用過自動演奏，結算不列入紀錄");
+  if (state === "playing" || state === "paused") $("game").focus({ preventScroll: true });
+});
 $("pauseBtn").addEventListener("click", e => {
   if (state === "playing") pauseGame();
   else if (state === "paused") resumeGame();
@@ -430,7 +437,8 @@ $("resetKeysBtn").addEventListener("click", e => {
 });
 $("exportBtn").addEventListener("click", e => {
   for (const k of REMOVED_SETTING_KEYS) delete settings[k];
-  const blob = new Blob([JSON.stringify({ app:"o2jam-settings", version:3, settings, favorites:[...favorites] }, null, 2)],
+  const outSettings = beatTest ? { ...settings, autoPlay: !!beatTest.prevAuto } : settings;
+  const blob = new Blob([JSON.stringify({ app:"o2jam-settings", version:3, settings: outSettings, favorites:[...favorites] }, null, 2)],
                         { type:"application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -451,7 +459,7 @@ function applySettingsObject(s){
     if (typeof s.bgmVol === "number") settings.bgmVol = Math.max(0, Math.min(1, s.bgmVol));
     if (Number.isInteger(s.fxStyle) && s.fxStyle >= -1 && s.fxStyle < 12) settings.fxStyle = s.fxStyle;
     if (typeof s.death === "boolean") settings.death = s.death;
-    if (typeof s.autoPlay === "boolean") settings.autoPlay = s.autoPlay;
+    if (typeof s.autoPlay === "boolean") setAutoPlay(s.autoPlay, { silent: true });   /* U02: one gate, marks the run */
     if (typeof s.autoRecord === "boolean") settings.autoRecord = s.autoRecord;
     if (typeof s.recOverlay === "boolean") settings.recOverlay = s.recOverlay;
     if (typeof s.recMarker === "boolean") settings.recMarker = s.recMarker;
@@ -662,7 +670,9 @@ let lastStored = "";
 function saveStoredState(){
   try{
     for (const k of REMOVED_SETTING_KEYS) delete settings[k];
-    const json = JSON.stringify({ settings, favorites:[...favorites] });
+    /* 節拍測試 forces autoplay for the test only: store the player's own choice */
+    const saved = beatTest ? { ...settings, autoPlay: !!beatTest.prevAuto } : settings;
+    const json = JSON.stringify({ settings: saved, favorites:[...favorites] });
     if (json === lastStored) return;
     localStorage.setItem(STORE_KEY, json);
     lastStored = json;

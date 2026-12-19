@@ -146,6 +146,12 @@ let endFade = false, lastNoteEnd = 0;
    changes). The median error is exactly how much the music offset should
    move: tapping +x ms late means the music reaches you x ms late. */
 let beatTest = null, pendingBeatTest = false, lastBeatTest = null;
+/* U02 start-of-run reminder: "自動演奏已啟用 / AUTO PLAY" fades in and out
+   over the BGA (never over the lanes) for AUTO_HINT_MS; drawn by render.js.
+   Purely visual: does not touch startAt, audio or judgement. */
+const AUTO_HINT_MS = 1800;
+let autoHint = null;              /* { at: performance.now() } */
+function armAutoHint(){ autoHint = { at: performance.now() }; }
 function startBeatTest(){
   if (!selEntry() || !selChart()){ showToast("請先在歌單選一首歌"); return; }
   pendingBeatTest = true;
@@ -400,7 +406,10 @@ async function startGame(){
   endFade = false;
   lastNoteEnd = chart.reduce((m, n) => Math.max(m, n.time + (n.dur || 0)), 0);
   if (typeof applyVolumes === "function") applyVolumes();   /* undo a previous end fade */
-  stats.usedAuto = !!settings.autoPlay;
+  stats.usedAuto = !!settings.autoPlay;     /* sticky: setAutoPlay() only ever sets it true */
+  stats.beatTest = !!beatTest;              /* 節拍測試 never counts, independent of autoplay */
+  autoHint = null;
+  if (stats.usedAuto && !beatTest) armAutoHint();
   if (typeof perfRunStarted === "function") setTimeout(perfRunStarted, 0);
   stats.run = { keyTiming: runKeyTiming, judgeMode: settings.judgeMode || "bpm",
                 ringLane: settings.ringLane || "none", ringVis: settings.ringVis || "none",
@@ -526,7 +535,7 @@ function finishGame(failed){
   /* personal best (autoplay never counts) */
   const recEl = $("resultRecord");
   recEl.textContent = ""; recEl.className = "result-record";
-  if (playEntry && chartData && !settings.autoPlay && !stats.usedAuto){
+  if (playEntry && chartData && !settings.autoPlay && !stats.usedAuto && !stats.beatTest){
     const idx = playEntry.charts.indexOf(chartData);
     if (idx >= 0){
       const fc = !failed && stats.miss === 0 && stats.bad === 0;

@@ -438,13 +438,36 @@ function setBgmVol(v){
   applyVolumes(); applySettingsToUI();
   showToast("BGM 音量 " + Math.round(settings.bgmVol * 100) + "%");
 }
-function toggleAutoPlay(){
-  settings.autoPlay = !settings.autoPlay;
-  /* a run that ever used autoplay never counts as a record */
-  if (settings.autoPlay && stats && (state === "playing" || state === "paused")) stats.usedAuto = true;
+/* U02: the ONE gate for every way autoplay changes (選單、歌單勾選、設定分頁、
+   匯入設定). stats.usedAuto is sticky for the run: once autoplay is on at
+   any moment of a run (countdown and pause included) the run never counts,
+   even if it is switched off again. During 節拍測試 the test keeps its own
+   full-music autoplay; the player's choice is kept for after the test.
+   opt.silent: no toast and no UI refresh (boot / import refresh later). */
+function setAutoPlay(on, opt){
+  on = !!on; opt = opt || {};
+  const inRun = !!stats && (state === "playing" || state === "paused");
+  if (beatTest && inRun){
+    beatTest.prevAuto = on;
+    if (!opt.silent){
+      applySettingsToUI();          /* the checkbox keeps showing the real (test) state */
+      showToast("節拍測試中固定自動演奏；測試結束後自動演奏" + (on ? "開啟" : "關閉"));
+    }
+    return;
+  }
+  if (on === !!settings.autoPlay) return;
+  settings.autoPlay = on;
+  if (on && inRun){
+    stats.usedAuto = true;
+    if (typeof armAutoHint === "function") armAutoHint();
+  }
+  if (typeof syncAutoChrome === "function") syncAutoChrome(true);
+  if (opt.silent) return;
   applySettingsToUI();
-  showToast("自動演奏 " + (settings.autoPlay ? "開啟" : "關閉"));
+  showToast(on ? "自動演奏 開啟" + (inRun ? "（本場不列入紀錄）" : "")
+               : "自動演奏 關閉" + (inRun && stats.usedAuto ? "（本場仍不列入紀錄）" : ""));
 }
+function toggleAutoPlay(){ setAutoPlay(!settings.autoPlay); }
 function toggleDeath(){
   settings.death = !settings.death;
   applySettingsToUI();

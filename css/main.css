@@ -759,12 +759,40 @@ details.set-group h3{ margin:14px 0 6px; font-size:14px; color:#dfe8f0; }
 /* in play: fullscreen hides the Mania menu bar; the right toolbar goes compact
    (icons only, smaller, dimmed until hovered) so it stays out of the BGA */
 body.fs-play .menubar{ display:none; }
-body.in-play .hud-btns{ gap:6px; opacity:.55; transition:opacity .15s ease; }
+body.in-play .hud-btns{ gap:6px; }
+/* dim the toolbar icons, but never the AUTO PLAY chip (U02) */
+body.in-play .hud-btns > :not(#autoChip){ opacity:.55; transition:opacity .15s ease; }
+body.in-play .hud-btns:hover > *{ opacity:1; }
 body.in-play .hud-btns .icon-btn{ width:34px; height:34px; font-size:13px; }
 body.in-play #quickHud{ gap:4px; opacity:.55; transition:opacity .15s ease; }
-body.in-play .hud-btns:hover, body.in-play #quickHud:hover, body.in-play #quickHud:focus-within{ opacity:1; }
+body.in-play #quickHud:hover, body.in-play #quickHud:focus-within{ opacity:1; }
 body.in-play .qh-lab{ display:none; }
 body.in-play #quickHud .qh-speed{ padding:3px 4px 3px 4px; }
 body.in-play #quickHud .qh-btn{ padding:5px 9px; }
 body.fs-play .hud-btns{ top:8px; }
 body.fs-play #quickHud{ top:52px; }
+
+/* U02: AUTO PLAY state chip (right HUD) and song-list checkbox highlight */
+#autoChip{
+  flex:none; align-self:center; height:34px; padding:0 14px; border-radius:99px; cursor:pointer;
+  font:900 13px 'Noto Sans TC',sans-serif; letter-spacing:.08em; white-space:nowrap;
+}
+#autoChip[hidden]{ display:none; }
+#autoChip.on{
+  color:#241800; background:linear-gradient(180deg,#ffe48f,#e9b43c); border:2px solid #fff3c4;
+  box-shadow:0 0 0 2px rgba(233,180,60,.35), 0 4px 14px rgba(40,25,0,.5);
+}
+#autoChip.norec{
+  height:28px; padding:0 10px; font-size:11.5px; letter-spacing:.04em; cursor:default;
+  color:#ffe7b0; background:rgba(40,28,6,.8); border:1.5px solid rgba(233,180,60,.6);
+}
+#autoChip.pulse{ animation:autoChipPulse .7s ease-in-out 2; }
+@keyframes autoChipPulse{
+  0%,100%{ transform:scale(1); }
+  50%{ transform:scale(1.08); box-shadow:0 0 0 7px rgba(255,214,102,.40), 0 4px 14px rgba(40,25,0,.5); }
+}
+@media (prefers-reduced-motion: reduce){ #autoChip.pulse{ animation:none; } }
+.toolbar label.diff-check.auto-on{
+  color:#241800; background:linear-gradient(180deg,#ffe48f,#e9b43c);
+  border-radius:99px; padding:0 12px; box-shadow:0 0 0 2px rgba(233,180,60,.35);
+}
