@@ -8,7 +8,7 @@ let settings = { diff:"normal", speed:1.0, offsetMs:0, musicOffsetMs:0, volume:0
                  bgaFit:"contain", /* contain=完整顯示, cover=填滿裁切 */
                  colWidths:null, /* song table column px widths, null=default */
                  autoRecord:false, recOverlay:true, recMarker:true,
-                 bgStyle:1, noteStyle:0, show5k:false, judgeMode:"bpm", scrollMode:"bpm", endAfterLastNote:true, keyTiming:"press", audioCacheMB:512, cloudBase:"https://lib.momowinwin.com", cloudAuto:false, cloudCacheMB:2048, libAutoLoad:true, perfHud:false, perfAutoReport:false, timingDisp:"gb", errorBar:true, ringLane:"none", ringVis:"none", preview:true, keys:DEFAULT_KEYS.slice() };
+                 bgStyle:1, noteStyle:0, show5k:false, scoreAllRules:false, judgeMode:"bpm", scrollMode:"bpm", endAfterLastNote:true, keyTiming:"press", audioCacheMB:512, cloudBase:"https://lib.momowinwin.com", cloudAuto:false, cloudCacheMB:2048, libAutoLoad:true, perfHud:false, perfAutoReport:false, timingDisp:"gb", errorBar:true, ringLane:"none", ringVis:"none", preview:true, keys:DEFAULT_KEYS.slice() };
 /* Settings that used to exist and were removed (Visual Fidelity Lab, look
    sliders, mix headroom). They are never read from old localStorage or
    settings files and never written back (settings is an allowlist built

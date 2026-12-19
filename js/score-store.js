@@ -277,8 +277,8 @@ async function scoreIndexWarm(){
   } finally { scoreWarmBusy = false; }
 }
 /* the ruleset the player would get right now for this chart */
-function scoreCurrentRulesetId(entry, ch){
-  const keys = (typeof chartKeyMode === "function" && chartKeyMode(entry, ch)) || "7K";
+function scoreCurrentRulesetId(entry, ch, keysHint){
+  const keys = keysHint || (typeof chartKeyMode === "function" && chartKeyMode(entry, ch)) || "7K";
   const miss = typeof DIFFS !== "undefined" && DIFFS[settings.diff] ? DIFFS[settings.diff].missDmg : null;
   return rulesetOf({ keys, judgeMode: settings.judgeMode || "bpm",
     keyTiming: settings.keyTiming === "chart" ? "chart" : "press",
@@ -288,7 +288,7 @@ function scoreCurrentRulesetId(entry, ch){
 /* records for one list row. mode "current": the current ruleset only;
    "any": the best clear across rulesets (ties: earlier). Returns
    { chartId, summary, legacy } — summary null when not played (new system) */
-function scoreForRow(entry, chartIdx, mode){
+function scoreForRow(entry, chartIdx, mode, keysHint){
   const key = entry.id + ":" + chartIdx;
   const chartId = scoreIdx.keyChart.get(key) || null;
   const legacy = scoreIdx.legacy.get(key) || null;
@@ -302,7 +302,7 @@ function scoreForRow(entry, chartIdx, mode){
         if (a > b || (a === b && s.best && summary.best && s.best.at < summary.best.at)) summary = s;
       }
     } else {
-      const rid = scoreCurrentRulesetId(entry, entry.charts[chartIdx]);
+      const rid = scoreCurrentRulesetId(entry, entry.charts[chartIdx], keysHint);
       summary = list.find(s => s.rulesetId === rid) || null;
     }
   }

@@ -312,6 +312,7 @@ function applySettingsToUI(){
   segSel("ringLaneSeg", "ring", settings.ringLane || "none");
   segSel("ringVisSeg", "vis", settings.ringVis || "none");
   if ($("show5k")) $("show5k").checked = !!settings.show5k;
+  if ($("scoreAllRulesOn")) $("scoreAllRulesOn").checked = !!settings.scoreAllRules;
   $("speedRange").value = settings.speed;
   $("speedVal").textContent = "×" + settings.speed.toFixed(1);
   $("speedHud").textContent = "速度 ×" + settings.speed.toFixed(1);

@@ -8,6 +8,7 @@ const fileIssues = { failed:new Map(), unsupported:new Map() }; // fileName -> m
 let orphanOjms = [], systemOjms = [];  // unpaired .ojm file names / system .ojm file names
 let issuePanelOpen = false, issueSig = "";
 let songTab = "all", songScope = "all", sortKey = "title", sortDir = 1;
+let scoreFilter = "all";        /* S02: all | unplayed | uncleared | unfc */
 let currentRows = [], lastSelectedKey = "";
 const favorites = new Set();           // "entryId:chartIdx", this session only
 const ROW_H = 28;
@@ -492,6 +493,7 @@ function buildRows(){
         entry, chartIdx, chart: ch, tier: rowTier(entry, chartIdx),
         title: songDisplayTitle(entry), rawTitle: entry.title || "", level: ch.level || 0,
         keyMode: chartKeyMode(entry, ch),
+        score: null,        /* S02: filled below from the official records */
         /* missing genre/artist shows 「—」; a BMS genre of literal
            "Etc" and placeholder artists (Who???) count as missing,
            while OJN's real Etc category stays */
@@ -501,6 +503,19 @@ function buildRows(){
         file: entry.fileName || entry.ojnName || "—",
         key: entry.id + ":" + chartIdx
       });
+      /* S02 record columns (new records first, old-format as a fallback) */
+      const r = rows[rows.length - 1];
+      const sc = typeof rowScore === "function" ? rowScore(entry, chartIdx, r.keyMode || "7K") : null;
+      const s = sc && sc.summary;
+      if (s){
+        r.score = s.best ? s.best.score : null; r.acc = s.life.bestAcc; r.plays = s.life.plays;
+        r.recent = s.life.lastPlayedAt || 0; r.played = true; r.cleared = !!s.best; r.fc = s.life.fcCount > 0;
+      } else {
+        const lg = getRecord(entry, chartIdx);
+        r.legacyScore = lg ? lg.score : null;
+        r.acc = lg ? lg.acc : -1; r.plays = 0; r.recent = lg ? lg.at || 0 : 0;
+        r.played = !!lg; r.cleared = !!(lg && (lg.clear || (lg.best && lg.best.clear))); r.fc = !!(lg && recFc(lg));
+      }
     });
   }
   return rows;
@@ -517,6 +532,10 @@ function filteredRows(){
     if (songScope === "fav" && !favorites.has(r.key)) return false;
     if (!tiers.has(r.tier)) return false;
     if (!settings.show5k && chartKeyMode(r.entry, r.chart) === "5K") return false;
+    /* S02 record filters */
+    if (scoreFilter === "unplayed" && r.played) return false;
+    if (scoreFilter === "uncleared" && (!r.played || r.cleared)) return false;
+    if (scoreFilter === "unfc" && (!r.cleared || r.fc)) return false;
     if (query){
       const hay = (r.title + " " + r.rawTitle + " " + (r.entry.artist || "") + " " + r.noter + " " +
                    r.genre + " " + r.file).toLowerCase();
@@ -540,6 +559,15 @@ function filteredRows(){
     else if (sortKey === "genre") c = cmpText(a.genre, b.genre);
     else if (sortKey === "noter") c = cmpText(a.noter, b.noter);
     else if (sortKey === "file") c = cmpText(a.file, b.file);
+    /* S02: never-played rows sort after played ones in either direction */
+    else if (sortKey === "score" || sortKey === "acc" || sortKey === "plays" || sortKey === "recent"){
+      const v = r => sortKey === "score" ? (r.score != null ? r.score : r.legacyScore != null ? r.legacyScore : null)
+                   : sortKey === "acc" ? (r.played ? r.acc : null)
+                   : sortKey === "plays" ? (r.played ? r.plays : null) : (r.recent || null);
+      const va = v(a), vb = v(b);
+      if ((va == null) !== (vb == null)) return va == null ? 1 : -1;
+      c = (va || 0) - (vb || 0);
+    }
     if (!c) c = cmpText(a.title, b.title) || TIER_ORDER[a.tier] - TIER_ORDER[b.tier];
     return c * sortDir;
   });
@@ -557,7 +585,10 @@ function measureTitleText(text){
   return titleMeasureCtx.measureText(text).width;
 }
 function applyColWidths(){
+  /* 4 widths = saved before the score column existed: insert its default */
   if (Array.isArray(settings.colWidths) && settings.colWidths.length === 4)
+    settings.colWidths = settings.colWidths.slice(0, 3).concat([64], settings.colWidths.slice(3));
+  if (Array.isArray(settings.colWidths) && settings.colWidths.length === 5)
     document.documentElement.style.setProperty("--col-template",
       settings.colWidths.map(w => Math.round(w) + "px").join(" "));
   else
@@ -611,13 +642,17 @@ function renderTableRows(){
         (favorites.has(r.key) ? '<span class="fav-star">★</span>' : "") +
         mediaTagsHtml(r.entry) +
         (r.keyMode === "5K" ? '<span class="keymode-tag" title="5K 譜面：音符在中間五軌 D F Space J K">5K</span>' : "") +
-        recordTagHtml(r.entry, r.chartIdx) +
+        recordTagHtml(r.entry, r.chartIdx, r.keyMode || "7K") +
         '<span class="title-clip"><span class="title-text' + marquee + '">' +
         escapeHtml(r.title) + "</span></span></span>" +
       '<span class="diff-' + r.tier + '">' + DIFFS[r.tier].name + "</span>" +
       '<span class="c-level"' +
         (!r.level && r.entry.kind === "bms" ? ' title="未標等級（#PLAYLEVEL 為 0 或缺失）"' : "") +
         ">" + (r.level || "—") + "</span>" +
+      /* S02: best score; 「—」= no clear yet, gray = old-format record */
+      (r.score != null ? '<span class="c-score">' + r.score.toLocaleString() + "</span>"
+        : r.legacyScore != null ? '<span class="c-score legacy" title="舊格式紀錄（規則不明）">' + r.legacyScore.toLocaleString() + "</span>"
+        : '<span class="c-score none" title="' + (r.played ? "還沒通關" : "還沒玩過") + '">—</span>') +
       '<span title="' + escapeHtml(r.file) + '">' + escapeHtml(r.file) + "</span></div>";
   }
   spacer.innerHTML = html;

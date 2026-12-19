@@ -394,13 +394,13 @@
     background:#f2f6fa; box-shadow:0 10px 26px rgba(0,12,26,.4);
   }
   .table-scroll{ overflow:auto; }
-  .table-inner{ min-width:338px; }
+  .table-inner{ min-width:404px; }
   .trow{
     display:grid; align-items:center;
     /* title gets the room; difficulty/level/file stay narrow. Dragging a
        header edge sets --col-template to explicit px widths. */
     grid-template-columns:var(--col-template,
-      minmax(180px,3fr) 40px 34px 84px);
+      minmax(180px,3fr) 40px 34px 64px 84px);
   }
   .thead{
     background:linear-gradient(180deg,#eef4f9,#c3d2de); border-bottom:2px solid #9fb2c3;
@@ -461,6 +461,11 @@
     .song-row:hover .title-text.marquee{ animation:none; }
   }
   .song-row .c-level{ font-variant-numeric:tabular-nums; }
+  .song-row .c-score{ font-variant-numeric:tabular-nums; text-align:right; padding-right:6px; font-weight:800; }
+  .song-row .c-score.legacy{ color:#8a99a8; font-weight:700; }
+  .song-row .c-score.none{ color:#9aa8b5; text-align:center; }
+  .rec-tag.legacy{ opacity:.6; filter:saturate(.4); }
+  .toolbar select{ min-height:34px; font-size:13px; font-weight:800; border-radius:8px; }
   .keymode-tag{
     display:inline-block; flex:none; padding:0 4px; border-radius:5px;
     font-size:10px; font-weight:900; line-height:15px; vertical-align:1px;

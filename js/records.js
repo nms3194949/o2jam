@@ -51,16 +51,41 @@ function saveRecord(entry, chartIdx, r){
   return { isNew, prev };
 }
 
+/* S02: which records the song list shows — the current rules (default) or
+   the best clear under any rules */
+const scoreViewMode = () => settings.scoreAllRules ? "any" : "current";
+/* new official record for a row, or null (not played / index not ready) */
+function rowScore(entry, chartIdx, keysHint){
+  if (typeof scoreForRow !== "function" || typeof scoreIdx === "undefined" || !scoreIdx.ready || !entry) return null;
+  return scoreForRow(entry, chartIdx, scoreViewMode(), keysHint);
+}
 /* FC ever achieved on this chart (lifetime), even if the best-score run was not FC */
 const recFc = r => !!(r.fc || (r.best && r.best.fc));
-function recordTagHtml(entry, chartIdx){
+function recordTagHtml(entry, chartIdx, keysHint){
+  const sc = rowScore(entry, chartIdx, keysHint);
+  if (sc && sc.summary){
+    const s = sc.summary, b = s.best, fc = s.life.fcCount > 0;
+    if (!b) return '<span class="rec-tag grade-F" title="還沒通關（失敗 ' + s.life.failCount + ' 次）">未通</span>';
+    return '<span class="rec-tag grade-' + b.grade + '" title="最佳 ' + b.score.toLocaleString() +
+      " · " + b.grade + " · 準確率 " + b.acc.toFixed(1) + "% · 最大連擊 " + b.maxCombo +
+      " · 遊玩 " + s.life.plays + " 次" + (fc ? " · Full Combo " + s.life.fcCount + " 次" : "") + '">' +
+      b.grade + (fc ? "<b>FC</b>" : "") + "</span>";
+  }
   const r = getRecord(entry, chartIdx);
   if (!r) return "";
-  return '<span class="rec-tag grade-' + r.grade + '" title="最佳 ' + r.score.toLocaleString() +
-    " · " + r.grade + " · 準確率 " + r.acc.toFixed(1) + "% · 最大連擊 " + r.maxCombo +
-    (recFc(r) ? " · Full Combo" : "") + '">' + r.grade + (recFc(r) ? "<b>FC</b>" : "") + "</span>";
+  /* old-format record (before S01): shown, marked, never mixed in */
+  return '<span class="rec-tag legacy grade-' + r.grade + '" title="舊格式紀錄（S01 之前）：最佳 ' + r.score.toLocaleString() +
+    " · " + r.grade + " · 準確率 " + r.acc.toFixed(1) + "%" + (recFc(r) ? " · Full Combo" : "") +
+    '，規則不明，不與新紀錄比較">' + r.grade + (recFc(r) ? "<b>FC</b>" : "") + "</span>";
 }
 function recordSummary(entry, chartIdx){
+  const sc = rowScore(entry, chartIdx);
+  if (sc && sc.summary){
+    const b = sc.summary.best;
+    return b ? "最佳 " + b.score.toLocaleString() + "（" + b.grade + (sc.summary.life.fcCount ? "・FC" : "") + "）"
+             : "尚未通關";
+  }
   const r = getRecord(entry, chartIdx);
+  if (r) return "舊紀錄 " + r.score.toLocaleString() + "（" + r.grade + (recFc(r) ? "・FC" : "") + "）";
   return r ? "最佳 " + r.score.toLocaleString() + "（" + r.grade + (recFc(r) ? "・FC" : "") + "）" : "";
 }

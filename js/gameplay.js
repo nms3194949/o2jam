@@ -579,7 +579,10 @@ function finishGame(failed){
         scoreSaveRun(ctx, { score: stats.score, grade, acc, maxCombo: stats.maxCombo, maxJam: stats.maxJam,
           cool: stats.cool, good: stats.good, bad: stats.bad, miss: stats.miss, pillsUsed: stats.pillsUsed,
           lifeZero: !!stats.lifeZero, clear: !failed, fc, notes: chart.length })
-          .then(res => { if (state === "finished" && scoreRun === ctx) showOfficialRecord(res, fc); });
+          .then(res => {
+            if (state === "finished" && scoreRun === ctx) showOfficialRecord(res, fc);
+            if (res && res.ok && typeof renderLibrary === "function") renderLibrary();   /* S02 list columns */
+          });
       }
     }
   } else if (settings.autoPlay || stats.usedAuto) recEl.textContent = "使用過自動演奏，不列入紀錄";
