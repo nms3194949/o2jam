@@ -479,7 +479,8 @@ function showOfficialRecord(res, fc){
       (s.best ? " · 通關最佳 " + s.best.score.toLocaleString() : " · 尚未通關");
   }
   const ruleEl = $("resultRule");
-  if (ruleEl && s.life) ruleEl.textContent += " · 這張譜第 " + s.life.plays + " 場";
+  if (ruleEl && s.life) ruleEl.textContent += " · 這張譜第 " + s.life.plays + " 場" +
+    (typeof syncRunLabel === "function" ? " · " + syncRunLabel() : "");
 }
 /* Mirror / Random rings remap lanes once per play. 5K charts only
    permute the middle five so notes never land on the unused outer keys. */

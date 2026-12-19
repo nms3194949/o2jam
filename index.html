@@ -9,8 +9,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/main.css?v=20261220-13">
-<link rel="stylesheet" href="css/skin-sprites.css?v=20261220-13">
+<link rel="stylesheet" href="css/main.css?v=20261220-14">
+<link rel="stylesheet" href="css/skin-sprites.css?v=20261220-14">
 </head>
 </head>
 <body>
@@ -632,6 +632,12 @@
       <input type="file" id="scoreImportInput" accept=".json,application/json" hidden>
     </div>
     <div id="scoreBackupInfo" class="hint"></div>
+    <div class="btn-row" style="justify-content:flex-start;flex-wrap:wrap;align-items:center;margin-top:8px">
+      <label class="check-row" style="display:inline-flex;align-items:center;gap:8px;font-weight:800"><input type="checkbox" id="scoreSyncOn">☁ 雲端同步成績（桌機、筆電、平板共用）</label>
+      <button class="regen-btn" id="scoreSyncNowBtn" type="button" style="width:auto;margin:0;padding:7px 14px">立即同步</button>
+    </div>
+    <p class="hint" style="margin:4px 0 0">用雲端曲庫同一個登入（lib.momowinwin.com）。斷線照樣能玩，成績先存本機，連上後自動補傳；兩台裝置的場次會合併，不會互相蓋掉。</p>
+    <div id="scoreSyncInfo" class="hint" style="color:#E9D18A"></div>
 
     <h2>保存設定</h2>
     <p class="hint" style="margin-top:0">速度、判定偏移、音樂偏移、音量、特效風格、背景來源與封面暗度、死亡判定、錄影、標題編碼、背景風格、音符樣式與鍵位可匯出成設定檔，下次匯入即可還原。舊版設定檔裡已移除的項目會自動略過。</p>
@@ -654,35 +660,35 @@
 </aside>
 </div>
 
-<script src="js/assets-bg.js?v=20261220-13"></script>
-<script src="js/core.js?v=20261220-13"></script>
-<script src="js/assets-skin.js?v=20261220-13"></script>
-<script src="js/state.js?v=20261220-13"></script> <script src="js/records.js?v=20261220-13"></script> <script src="js/score-store.js?v=20261220-13"></script>
-<script src="js/audio.js?v=20261220-13"></script>
-<script src="js/encoding.js?v=20261220-13"></script>
+<script src="js/assets-bg.js?v=20261220-14"></script>
+<script src="js/core.js?v=20261220-14"></script>
+<script src="js/assets-skin.js?v=20261220-14"></script>
+<script src="js/state.js?v=20261220-14"></script> <script src="js/records.js?v=20261220-14"></script> <script src="js/score-store.js?v=20261220-14"></script>
+<script src="js/audio.js?v=20261220-14"></script>
+<script src="js/encoding.js?v=20261220-14"></script>
 <script src="js/vendor/opencc-js/opencc-cn2t.js?v=1.4.2"></script>
-<script src="js/title-normalize.js?v=20261220-13"></script>
-<script src="js/parsers/ojn.js?v=20261220-13"></script>
-<script src="js/parsers/bms.js?v=20261220-13"></script>
-<script src="js/gameplay.js?v=20261220-13"></script>
-<script src="js/render.js?v=20261220-13"></script>
-<script src="js/hitfx.js?v=20261220-13"></script>
-<script src="js/record.js?v=20261220-13"></script>
-<script src="js/loaders.js?v=20261220-13"></script>
-<script src="js/video.js?v=20261220-13"></script>
-<script src="js/djmax-bga.js?v=20261220-13"></script>
-<script src="js/parsers/pt.js?v=20261220-13"></script>
-<script src="js/songlist.js?v=20261220-13"></script> <script src="js/score-center.js?v=20261220-13"></script> <script src="js/preview.js?v=20261220-13"></script>
-<script src="js/audio-cache.js?v=20261220-13"></script>
-<script src="js/perf.js?v=20261220-13"></script>
-<script src="js/library-store.js?v=20261220-13"></script>
-<script src="js/cloud-library.js?v=20261220-13"></script>
-<script src="js/djmax-bga-scan.js?v=20261220-13"></script>
-<script src="js/audio-debug.js?v=20261220-13"></script>
-<script src="js/format-loaders.js?v=20261220-13"></script>
-<script src="js/organize.js?v=20261220-13"></script>
-<script src="js/settings-ui.js?v=20261220-13"></script>
-<script src="js/input.js?v=20261220-13"></script>
-<script src="js/main.js?v=20261220-13"></script>
+<script src="js/title-normalize.js?v=20261220-14"></script>
+<script src="js/parsers/ojn.js?v=20261220-14"></script>
+<script src="js/parsers/bms.js?v=20261220-14"></script>
+<script src="js/gameplay.js?v=20261220-14"></script>
+<script src="js/render.js?v=20261220-14"></script>
+<script src="js/hitfx.js?v=20261220-14"></script>
+<script src="js/record.js?v=20261220-14"></script>
+<script src="js/loaders.js?v=20261220-14"></script>
+<script src="js/video.js?v=20261220-14"></script>
+<script src="js/djmax-bga.js?v=20261220-14"></script>
+<script src="js/parsers/pt.js?v=20261220-14"></script>
+<script src="js/songlist.js?v=20261220-14"></script> <script src="js/score-center.js?v=20261220-14"></script> <script src="js/preview.js?v=20261220-14"></script>
+<script src="js/audio-cache.js?v=20261220-14"></script>
+<script src="js/perf.js?v=20261220-14"></script>
+<script src="js/library-store.js?v=20261220-14"></script>
+<script src="js/cloud-library.js?v=20261220-14"></script> <script src="js/score-sync.js?v=20261220-14"></script>
+<script src="js/djmax-bga-scan.js?v=20261220-14"></script>
+<script src="js/audio-debug.js?v=20261220-14"></script>
+<script src="js/format-loaders.js?v=20261220-14"></script>
+<script src="js/organize.js?v=20261220-14"></script>
+<script src="js/settings-ui.js?v=20261220-14"></script>
+<script src="js/input.js?v=20261220-14"></script>
+<script src="js/main.js?v=20261220-14"></script>
 </body>
 </html>

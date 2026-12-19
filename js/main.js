@@ -493,6 +493,7 @@ function applySettingsObject(s){
     if (s.noteStyle === 0 || s.noteStyle === 1) settings.noteStyle = s.noteStyle;
     if (typeof s.show5k === "boolean") settings.show5k = s.show5k;
     if (typeof s.scoreAllRules === "boolean") settings.scoreAllRules = s.scoreAllRules;
+    if (typeof s.scoreSync === "boolean") settings.scoreSync = s.scoreSync;
     if (s.judgeMode === "bpm" || s.judgeMode === "fixed") settings.judgeMode = s.judgeMode;
     if (s.scrollMode === "bpm" || s.scrollMode === "constant") settings.scrollMode = s.scrollMode;
     if (typeof s.endAfterLastNote === "boolean") settings.endAfterLastNote = s.endAfterLastNote;
@@ -827,7 +828,19 @@ $("scoreImportInput").addEventListener("change", async e => {
   }catch(err){ $("scoreBackupInfo").textContent = "匯入失敗：" + (err && err.message || err); }
 });
 { const miscTab = document.querySelector('button[data-ptab="misc"]');
-  if (miscTab) miscTab.addEventListener("click", () => scoreBackupInfo("")); }
+  if (miscTab) miscTab.addEventListener("click", () => { scoreBackupInfo(""); syncRenderStatus(); }); }
+/* S03: cloud score sync switch (off by default) */
+$("scoreSyncOn").addEventListener("change", e => {
+  settings.scoreSync = e.target.checked;
+  e.target.blur();
+  if (settings.scoreSync){ scoreSync.failures = 0; scoreSync.nextAt = 0; scoreSyncNow(); }
+  else { scoreSync.state = "off"; clearTimeout(scoreSync.timer); syncCountPending().then(n => { scoreSync.pending = n; syncRenderStatus(); }); }
+});
+$("scoreSyncNowBtn").addEventListener("click", e => {
+  e.currentTarget.blur();
+  if (!settings.scoreSync){ showToast("先勾選「雲端同步成績」"); return; }
+  scoreSync.failures = 0; scoreSync.nextAt = 0; scoreSyncNow();
+});
 
 /* ---------------- 新版本提示 ----------------
    This page knows its own build from the ?v= on its main.js tag. Every few

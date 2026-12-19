@@ -215,6 +215,7 @@ async function scoreDeleteRun(runId){
   await done;
   if (s) scoreIndexNote(s); else scoreIdx.sums.delete(r.chartId + "|" + r.rulesetId);
   scoreIndexRebuildByChart();
+  if (typeof scoreSyncSoon === "function") scoreSyncSoon();
   return true;
 }
 
@@ -355,6 +356,7 @@ async function scoreSaveRun(ctx, res){
     tx.objectStore("syncQueue").put({ runId: r.runId, at: finishedAt, state: "pending" });
     await done;
     scoreIndexNote(s, ctx.legacyKey, chartId);
+    if (typeof scoreSyncSoon === "function") scoreSyncSoon();            /* S03 */
     return { ok: true, isNew, prev: prevSum ? prevSum.best : null, summary: s, chartId, run: r,
              legacy: legacyRow ? legacyRow.record : null };
   }catch(e){
@@ -545,6 +547,7 @@ async function scoreImport(data){
   await done;
   if (pairs.size) await recomputeSummaries([...pairs.values()]);
   await scoreIndexLoad();          /* aliases / legacy rows may have changed */
+  if (res.added && typeof scoreSyncSoon === "function") scoreSyncSoon();
   return res;
 }
 setTimeout(() => { scoreIndexLoad(); }, 1200);
