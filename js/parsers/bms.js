@@ -258,6 +258,9 @@ function parseBms(arrayBuffer, fileName, titleEncoding){
     points.sort((a,b) => a.beat - b.beat);
     for (const p of points){
       if (p.beat > beat) break;
+      /* a STOP on the note's own beat starts AFTER the note (LR2 /
+         beatoraja): the note plays at the start of the freeze */
+      if (p.stop && p.beat >= beat - 1e-9) break;
       time += (p.beat - lastBeat) * 60 / bpm;
       lastBeat = p.beat;
       /* extreme BPMs are scroll gimmicks (54321 jump, 0.00001 end

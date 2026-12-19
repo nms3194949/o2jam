@@ -556,8 +556,12 @@ function finishGame(failed){
   $("cCool").textContent = stats.cool; $("cGood").textContent = stats.good;
   $("cBad").textContent = stats.bad;   $("cMiss").textContent = stats.miss;
   setOverlayHidden("resultOverlay", false);
-  if (settings.autoRecord && recState)
-    setTimeout(stopRecording, 900); /* let the last notes ring out */
+  if (settings.autoRecord && recState){
+    /* let the last notes ring out — but only stop THIS take: a restart
+       within 0.9 s starts a new recording that must keep running */
+    const take = recState;
+    setTimeout(() => { if (recState === take) stopRecording(); }, 900);
+  }
 }
 /* Chart position of what the player is HEARING right now, on the
    AudioContext clock (never performance.now): an event scheduled at

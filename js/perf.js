@@ -247,6 +247,8 @@ function perfHudTick(now){
   perf.lastHud = now;
   const el = $("perfHudText"); if (!el) return;
   const from = Math.max(0, perf.n - 600);          /* last ~5-10 s for the live numbers */
+  /* live numbers only: a full-run perfSummary(0) here copied + sorted
+     every frame of the run 4×/s and caused the stalls it measures */
   const s = perfSummary(from);
   if (typeof measureAudioCache === "function" && now - audioCacheStats.lastCheck > 2000) measureAudioCache();
   const f = v => v == null ? "—" : v.toFixed(1);
@@ -257,7 +259,7 @@ function perfHudTick(now){
     "Frame ms  P50 " + f(s.frameMs.p50) + "  P95 " + f(s.frameMs.p95) + "  max " + f(s.frameMs.max) + "\n" +
     "判定 " + f(s.updateMs.p95) + " ms　渲染 " + f(s.renderMs.p95) + " ms（P95）\n" +
     "掃描音符/幀  判定 " + (s.scannedNotesPerFrame.update ?? "—") + "  繪製 " + (s.scannedNotesPerFrame.draw ?? "—") + "\n" +
-    "時鐘偏差 " + f(s.clockDriftMs.p95) + " ms　輸入延遲 " + f(perfSummary(0).inputLagMs.p95) + " ms\n" +
+    "時鐘偏差 " + f(s.clockDriftMs.p95) + " ms　輸入延遲 " + f(seriesStats(perf.inputLag.slice(-500)).p95) + " ms\n" +
     "音訊延誤 " + perf.lateAudio.length + " 次　輸出/基礎延遲 " + lat + " ms\n" +
     "音訊快取 " + fmtMiB(audioCacheStats.bytes) + " / " + fmtMiB(audioBudgetBytes()) +
     (performance.memory ? "　JS heap " + Math.round(performance.memory.usedJSHeapSize / 1048576) + " MB" : "");

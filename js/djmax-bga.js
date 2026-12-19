@@ -130,16 +130,48 @@ function djImage(st, name){
   try{
     const data = extractPakFile(st.pak, rec);
     const type = /\.png$/i.test(name) ? "image/png" : /\.bmp$/i.test(name) ? "image/bmp" : "image/jpeg";
-    createImageBitmap(new Blob([data], { type }), { premultiplyAlpha: "none", colorSpaceConversion: "none" })
-      .then(bmp => { it.bmp = bmp; it.w = bmp.width; it.h = bmp.height; it.ready = true; })
+    const blob = new Blob([data], { type });
+    rec._data = null;   /* the Blob holds its own copy; don't keep the unpacked bytes too */
+    createImageBitmap(blob, { premultiplyAlpha: "none", colorSpaceConversion: "none" })
+      .then(bmp => {
+        /* released (song changed / context lost) while decoding: drop it */
+        if (st.imgs.get(name) !== it){ try{ bmp.close(); }catch(e){} return; }
+        it.bmp = bmp; it.w = bmp.width; it.h = bmp.height; it.ready = true;
+      })
       .catch(() => {});
   }catch(e){}
   return null;
 }
 
 /* ---------- WebGL renderer (one shared 800×600 canvas) ---------- */
-const djGL = { cvs: null, gl: null, prog: null, buf: null, loc: null };
+const djGL = { cvs: null, gl: null, prog: null, buf: null, loc: null, failed: false };
+/* the song state whose images currently sit on the GPU (one at a time) */
+let djActive = null;
+/* free one song's decoded images + textures; they re-decode lazily if the
+   song is played again */
+function djBgaRelease(st){
+  if (!st) return;
+  const gl = djGL.gl && !djGL.gl.isContextLost() ? djGL.gl : null;
+  for (const it of st.imgs.values()){
+    if (it.tex && gl){ try{ gl.deleteTexture(it.tex); }catch(e){} }
+    it.tex = null;
+    if (it.bmp){ try{ it.bmp.close(); }catch(e){} it.bmp = null; }
+    it.ready = false;
+  }
+  st.imgs.clear();
+  st._preloaded = false;
+  if (djActive === st) djActive = null;
+}
 function djGLInit(){
+  if (djGL.failed) return null;
+  if (djGL.gl && djGL.gl.isContextLost()){
+    /* GPU reset / too many contexts: every texture is gone. Drop the dead
+       context and the active song's images (they re-decode), then build a
+       fresh context below. */
+    const st = djActive;
+    if (st){ for (const it of st.imgs.values()) it.tex = null; djBgaRelease(st); djActive = st; }
+    Object.assign(djGL, { cvs: null, gl: null, prog: null, buf: null, loc: null });
+  }
   if (djGL.gl) return djGL.gl;
   const cvs = document.createElement("canvas");
   cvs.width = DJ_W; cvs.height = DJ_H;
@@ -153,7 +185,10 @@ function djGLInit(){
   gl.attachShader(prog, sh(gl.FRAGMENT_SHADER,
     "#version 300 es\nprecision mediump float;in vec2 vuv;uniform sampler2D tex;uniform vec4 col;out vec4 o;void main(){o=texture(tex,vuv)*col;}"));
   gl.linkProgram(prog);
-  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return null;
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)){
+    djGL.failed = true;   /* don't create a new WebGL2 context for every song */
+    return null;
+  }
   gl.useProgram(prog);
   const buf = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, buf);
@@ -173,6 +208,8 @@ function djTexture(gl, it){
   gl.bindTexture(gl.TEXTURE_2D, tex);
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, it.bmp);
+  try{ it.bmp.close(); }catch(e){}   /* uploaded: the texture is the only copy kept */
+  it.bmp = null;
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
@@ -243,6 +280,7 @@ function djBgaFrame(entry, t){
   if (!st || st.failed) return null;
   const gl = djGLInit();
   if (!gl){ st.failed = true; return null; }
+  if (djActive !== st){ djBgaRelease(djActive); djActive = st; }
   if (!st.layers){
     try { st.layers = parseVcq(extractPakFile(st.pak, st.vcqRec)); }
     catch (e){ st.failed = true; return null; }
@@ -269,7 +307,11 @@ function djBgaFrame(entry, t){
 /* decode every image of the song ahead of play, so the first loop is smooth */
 function djBgaPreload(entry){
   const st = entry && entry.djBga;
-  if (!st || st._preloaded) return;
+  if (!st) return;
+  /* a different song's images are still on the GPU: free them first */
+  if (djActive && djActive !== st) djBgaRelease(djActive);
+  djActive = st;
+  if (st._preloaded) return;
   st._preloaded = true;
   for (const f of st.pak.files)
     if (/\.(png|jpe?g|bmp)$/i.test(f.name) && !/eyecatch/i.test(f.path)) djImage(st, f.name.toLowerCase());

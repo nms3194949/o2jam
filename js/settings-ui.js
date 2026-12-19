@@ -408,11 +408,25 @@ function setQuickVol(kind, v, silent){
   applyVolumes(); applySettingsToUI();
   if (!silent) showToast((kind === "bgm" ? "音樂" : kind === "key" ? "音效" : "總") + "音量 " + Math.round(v * 100) + "%");
 }
+/* Setting .value only inserts setValueAtTime(now): a ramp still scheduled
+   after it (the end-of-song fade to 0) would keep running and leave the
+   bus silent for the next run. Clear pending automation first. */
+function setGainNow(node, v){
+  if (!node) return;
+  const p = node.gain;
+  try{
+    p.cancelScheduledValues(0);
+    p.setValueAtTime(v, actx ? actx.currentTime : 0);
+  }catch(e){ p.value = v; }
+}
 function applyVolumes(){
-  if (master) master.gain.value = settings.volume;
-  if (headroom) headroom.gain.value = headroomGain();
-  if (keyGain) keyGain.gain.value = settings.keyVol;
-  if (bgmGain) bgmGain.gain.value = settings.bgmVol;
+  setGainNow(master, settings.volume);
+  setGainNow(headroom, headroomGain());
+  /* a settings change during the outro fade must not undo the fade
+     (startGame / quitToMenu / finishGame clear endFade first) */
+  if (endFade && state === "playing") return;
+  setGainNow(keyGain, settings.keyVol);
+  setGainNow(bgmGain, settings.bgmVol);
 }
 function setKeyVol(v){
   settings.keyVol = Math.max(0, Math.min(1, Math.round(v * 20) / 20));
