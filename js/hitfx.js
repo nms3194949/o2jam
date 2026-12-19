@@ -3,11 +3,14 @@
    All sizes are in skin pixels × layout.scale (= laneAreaW / 198, the
    playfield scale every other skin sprite uses), so FX scale with the
    window exactly like the lanes, notes and keyboard.
-     Note_Click: 80×80 frames, CLICK_FRAMES[style] frames per style row
-     Long flare: 64×64 frames, 14 frames
-   Defaults (size 100% = native sprite size, centred on lane centre ×
-   judgement line, 340 ms / 45 ms per frame) are a calibration starting
-   point; they have NOT yet been measured against original footage. */
+     Note_Click: atlas rows = Note_Click{N}_1, frames stored at 128 px
+       (half of the original 256×256), CLICK_FRAMES[style] per row
+     Long flare: longflare0–13 at their native 128×128
+   Geometry and timing come from O2Mania Skin.xml (Flare_N and FlareLongN):
+     Flare      256×256 skin px, origin (128,128) at x=FLARE_X[lane],
+                y=480 (judge line +1), Draw_ColorAdd, 33.3 ms per frame
+     FlareLong  128×128, origin (69,53) at x=FLARE_X[lane], y=510
+                (judge line +31), Draw_ColorAdd, 33.3 ms per frame, loops */
 const fxLab = {
   on: false, paused: false, t: 0, last: 0, overlay: true,
   loop: false, loopMs: 700, loopLast: 0, lnMode: false,
@@ -78,15 +81,17 @@ function drawKeyBeam(beamOn, beamPower){
 }
 
 /* ---------- geometry helpers (shared by the game and the lab overlay) ---------- */
+const FLARE_X = [18, 44, 69, 99, 129, 154, 179];   /* Skin.xml Flare*_0 / FlareLong* x */
+const CLICK_PX = 128, LONG_PX = 128, FX_FRAME_MS = 33.3;
 function clickFxRect(lane){
-  const k = layout.scale, s = 80 * k * fxSet("fxSize");
-  const cx = laneCenter(lane) + fxSet("clickOffX") * k, cy = layout.judgeY + fxSet("clickOffY") * k;
+  const k = layout.scale, s = 256 * k;
+  const cx = layout.laneX + FLARE_X[lane] * k, cy = layout.judgeY + 1 * k;
   return { x: cx - s / 2, y: cy - s / 2, s, cx, cy };
 }
 function longFxRect(lane){
-  const k = layout.scale, s = 64 * k * fxSet("lnSize");
-  const cx = laneCenter(lane) + fxSet("lnOffX") * k, cy = layout.judgeY + fxSet("lnOffY") * k;
-  return { x: cx - s / 2, y: cy - s / 2, s, cx, cy };
+  const k = layout.scale, s = 128 * k;
+  const x = layout.laneX + (FLARE_X[lane] - 69) * k, y = layout.judgeY + (31 - 53) * k;
+  return { x, y, s, cx: x + 64 * k, cy: y + 64 * k };
 }
 
 /* ---------- hit FX: always the top layer of the hit zone ---------- */
@@ -99,40 +104,30 @@ function drawHitFx(holdingLanes, fxStyle){
       for (let i = 0; i < 7; i++) flares.push({ lane: i, at: now });
     }
   }
-  const clickPower = fxSet("fxPower"), lnPower = fxSet("lnPower");
-  if (lnPower > 0 && clickPower > 0 && imgReady(skin.longflare) && holdingLanes.length){
-    const frame = Math.floor(now / Math.max(10, fxSet("lnFrameMs"))) % 14;
-    g.save();
-    g.globalCompositeOperation = "lighter";
+  const { laneX, laneAreaW } = layout;
+  g.save();
+  /* original screen ends at the keyboard's bottom edge (Panel keyboard
+     y=600): FX may spill over the keys, never past them or the lane panel */
+  g.beginPath(); g.rect(laneX, 0, laneAreaW, layout.judgeY + layout.kbH); g.clip();
+  g.globalCompositeOperation = "lighter";
+  g.globalAlpha = 1;
+  if (imgReady(skin.longflare) && holdingLanes.length){
+    const frame = Math.floor(now / FX_FRAME_MS) % 14;
     for (const lane of holdingLanes){
       const r = longFxRect(lane);
-      g.globalAlpha = Math.min(1, lnPower);
-      g.drawImage(skin.longflare, frame * 64, 0, 64, 64, r.x, r.y, r.s, r.s);
-      if (lnPower > 1){
-        g.globalAlpha = (lnPower - 1) * 0.85;
-        g.drawImage(skin.longflare, frame * 64, 0, 64, 64, r.x, r.y, r.s, r.s);
-      }
+      g.drawImage(skin.longflare, frame * LONG_PX, 0, LONG_PX, LONG_PX, r.x, r.y, r.s, r.s);
     }
-    g.restore();
   }
-  if (clickPower > 0 && imgReady(skin.click)){
-    const dur = Math.max(60, fxSet("clickDurMs"));
+  if (imgReady(skin.click)){
+    const total = CLICK_FRAMES[fxStyle], dur = total * FX_FRAME_MS;
     flares = flares.filter(f => now - f.at < dur && now >= f.at - 5);
-    const total = CLICK_FRAMES[fxStyle];
-    g.save();
-    g.globalCompositeOperation = "lighter";
     for (const f of flares){
-      const frame = Math.min(total - 1, Math.floor((now - f.at) / dur * total));
+      const frame = Math.min(total - 1, Math.max(0, Math.floor((now - f.at) / FX_FRAME_MS)));
       const r = clickFxRect(f.lane);
-      g.globalAlpha = Math.min(1, 0.85 * clickPower);
-      g.drawImage(skin.click, frame * 80, fxStyle * 80, 80, 80, r.x, r.y, r.s, r.s);
-      if (clickPower > 1){
-        g.globalAlpha = (clickPower - 1) * 0.85;
-        g.drawImage(skin.click, frame * 80, fxStyle * 80, 80, 80, r.x, r.y, r.s, r.s);
-      }
+      g.drawImage(skin.click, frame * CLICK_PX, fxStyle * CLICK_PX, CLICK_PX, CLICK_PX, r.x, r.y, r.s, r.s);
     }
-    g.restore();
   }
+  g.restore();
 }
 function spawnHitFx(lane){ flares.push({ lane, at: fxClock() }); }
 

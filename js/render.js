@@ -203,6 +203,11 @@ function draw(now){
     g.globalAlpha = 1;
   };
   const holdingLanes = [];
+  /* Layer order follows O2Mania Skin.xml: Note → ChannelActive (beam) →
+     LongNote → Flare. Tap notes are drawn first, then the key beams, then
+     long notes (body, tail, head) on top, so a held body is never
+     brightened by the additive beam. */
+  const lnDraws = [];
   if ((state === "playing" || state === "paused") && !beatTest){
     for (const n of chart){
       perfScan.draw++;
@@ -210,47 +215,9 @@ function draw(now){
       const headY = judgeY - ((n.sp ?? n.time) - ts) * pxPerSec;
       const tailY = n.dur ? judgeY - ((n.sq ?? n.time + n.dur) - ts) * pxPerSec : headY;
       if (n.state !== "holding" && (headY < -50 || tailY > judgeY + 30)) continue;
-      if (n.dur > 0){
-        /* a missed / released long note keeps falling exactly like a live
-           one (original behaviour): no grey-out, no fade */
-        const broken = false;
-        const top = Math.max(0, tailY);
-        const bot = n.state === "holding" ? judgeY : Math.min(headY, judgeY + 24);
-        if (bot > top){
-          const bx = laneLeft(n.lane) + laneWidth(n.lane) * 0.04;
-          const bw = laneWidth(n.lane) * 0.92;
-          const src = NOTE_SRC[LANE_TYPE[n.lane]];
-          const v = (settings.noteStyle === 1 ? 174 : 143) + noteFrame * 8;
-          const body = (y0, y1, k) => {
-            /* solid underlay so the body can never vanish while held */
-            g.globalAlpha = (broken ? 0.45 : 0.9) * k;
-            g.fillStyle = broken ? "#5a646e"
-              : ["#dfe6ec", "#2fb9e8", "#f2c53d"][LANE_TYPE[n.lane]];
-            g.fillRect(bx, y0, bw, y1 - y0);
-            if (!broken && imgReady(skin.main)){
-              g.globalAlpha = (n.state === "holding" ? 0.95 : 0.75) * k;
-              g.drawImage(skin.main, src.u, v, src.w, settings.noteStyle === 1 ? 1 : 5,
-                          bx, y0, bw, y1 - y0);
-            }
-          };
-          if (ringVis === "none") body(top, bot, 1);
-          else {
-            /* Hidden/Sudden/Dark: body faded slice by slice like the heads */
-            const step = Math.max(6, judgeY / 40);
-            for (let y0 = top; y0 < bot; y0 += step){
-              const y1 = Math.min(bot, y0 + step + 0.5);
-              const k = visAt((y0 + y1) / 2);
-              if (k > 0.01) body(y0, y1, k);
-            }
-          }
-          g.globalAlpha = 1;
-        }
-        if (tailY > -20 && tailY < judgeY) drawNote(n.lane, tailY, broken ? 0.4 : 1);
-      }
-      if (n.state === "holding") drawNote(n.lane, judgeY);
-      else if (headY > -30 && headY < judgeY + 24)
-        drawNote(n.lane, headY, 1);
       if (n.state === "holding") holdingLanes.push(n.lane);
+      if (n.dur > 0){ lnDraws.push(n, headY, tailY); continue; }
+      if (headY > -30 && headY < judgeY + 24) drawNote(n.lane, headY, 1);
     }
   } else if (!beatTest && !fxLab.on){
     const et = (now - idleT0) / 1000;
@@ -261,9 +228,45 @@ function draw(now){
     }
   }
 
-  /* key beams: foreground layer above the red check zone, judgement line
-     and notes (below the keyboard, judgement sprites and hit FX) */
+  /* key beams: above tap notes, the red check zone and the judgement line;
+     below long notes, the keyboard, judgement sprites and hit FX */
   drawKeyBeam(beamOn, beamPower);
+
+  /* long notes: Skin.xml LongNote Part1 = rows 1–5 of the head frame
+     stretched over the body (FullUV), drawn opaque at the lane's full
+     note width; round style uses its 1-px row with alpha test, i.e.
+     opaque wherever the sprite is. A missed / released long note keeps
+     falling exactly like a live one (original behaviour). */
+  for (let i = 0; i < lnDraws.length; i += 3){
+    const n = lnDraws[i], headY = lnDraws[i + 1], tailY = lnDraws[i + 2];
+    const top = Math.max(0, tailY);
+    const bot = n.state === "holding" ? judgeY : Math.min(headY, judgeY + 24);
+    if (bot > top && imgReady(skin.main)){
+      const w = laneWidth(n.lane) * 0.98, bx = laneCenter(n.lane) - w / 2;
+      const src = NOTE_SRC[LANE_TYPE[n.lane]];
+      const round = settings.noteStyle === 1;
+      const v = (round ? 174 : 143) + noteFrame * 8, vh = round ? 1 : 5;
+      const body = (y0, y1, k) => {
+        g.globalAlpha = k;
+        g.drawImage(skin.main, src.u, v, src.w, vh, bx, y0, w, y1 - y0);
+        if (round) g.drawImage(skin.main, src.u, v, src.w, vh, bx, y0, w, y1 - y0);
+      };
+      if (ringVis === "none") body(top, bot, 1);
+      else {
+        /* Hidden/Sudden/Dark: body faded slice by slice like the heads */
+        const step = Math.max(6, judgeY / 40);
+        for (let y0 = top; y0 < bot; y0 += step){
+          const y1 = Math.min(bot, y0 + step + 0.5);
+          const k = visAt((y0 + y1) / 2);
+          if (k > 0.01) body(y0, y1, k);
+        }
+      }
+      g.globalAlpha = 1;
+    }
+    if (tailY > -20 && tailY < judgeY) drawNote(n.lane, tailY, 1);
+    if (n.state === "holding") drawNote(n.lane, judgeY);
+    else if (headY > -30 && headY < judgeY + 24) drawNote(n.lane, headY, 1);
+  }
 
   /* combo + judgement sprites (hidden during 節拍測試: autoplay judges itself) */
   if (stats && (state === "playing" || state === "paused") && !beatTest){
