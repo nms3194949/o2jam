@@ -155,6 +155,7 @@ const LANE_X = [5,33,55,83,115,143,165];
 const LANE_W = [28,22,28,32,28,22,28];
 const LANE_TYPE = [0,1,0,2,0,1,0]; /* 0 white, 1 blue, 2 yellow(space) */
 const NOTE_SRC = [ {u:225,w:28}, {u:254,w:22}, {u:277,w:32} ];
+const LOOKAHEAD_S = 2.0;   /* seconds on screen at speed ×1 (see render.js draw) */
 const CA_SRC = [ {u:425,w:28,h:266}, {u:455,w:22,h:480}, {u:478,w:32,h:480} ];
 const KEYDOWN_SRC = [
   {u:1,v:315,w:31,h:46,x:3},{u:33,v:315,w:22,h:42,x:33},{u:56,v:315,w:30,h:46,x:54},

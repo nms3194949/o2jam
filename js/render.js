@@ -88,7 +88,12 @@ function draw(now){
   }
 
   const t = (state === "playing" || state === "paused") ? songTime() : -1;
-  const approach = 1.65 / settings.speed;
+  /* look-ahead (time a note is visible before the judge line) is fixed per
+     speed and independent of the window's height. Calibrated against the
+     old O2Mania recording of the same song: 1596 px field at 2710 px/s =
+     589 ms visible; the remake showed 486 ms with 1.65/speed, so the
+     constant is 1.65 × 589 / 486 ≈ 2.0. Judgement and audio are untouched. */
+  const approach = LOOKAHEAD_S / settings.speed;
   const pxPerSec = judgeY / approach;
   const ts = t > -1 ? scrollOf(t) : t;           /* scroll position now (變速) */
 
