@@ -151,6 +151,7 @@ let beatTest = null, pendingBeatTest = false, lastBeatTest = null;
    Purely visual: does not touch startAt, audio or judgement. */
 const AUTO_HINT_MS = 1800;
 let autoHint = null;              /* { at: performance.now() } */
+let scoreRun = null;              /* S01: score-store context of the current run */
 function armAutoHint(){ autoHint = { at: performance.now() }; }
 function startBeatTest(){
   if (!selEntry() || !selChart()){ showToast("請先在歌單選一首歌"); return; }
@@ -416,6 +417,10 @@ async function startGame(){
                 death: !!settings.death, speed: settings.speed,
                 musicOffsetMs: settings.musicOffsetMs, offsetMs: settings.offsetMs,
                 keys: chartKeyMode(entry, ch), rulesVersion: 2 };
+  /* S01: fix the run's identity + ruleset now (the chart fingerprint is
+     hashed in the background while the song plays) */
+  scoreRun = (!beatTest && typeof scoreRunBegin === "function")
+    ? scoreRunBegin(entry, ch, entry.charts.indexOf(ch), stats.run, playMissDmg) : null;
   laneDown.fill(false); particles = []; flares = [];
   judgeFx = { kind:"", at:0 };
   startAt = actx.currentTime + 1.5;
@@ -449,6 +454,25 @@ async function startGame(){
   if (settings.autoRecord){
     if (recState) stopRecording(); /* restart: close out the previous take */
     startRecording(); /* marker lands in the 1.5 s countdown */
+  }
+}
+function showOfficialRecord(res, fc){
+  const recEl = $("resultRecord");
+  recEl.className = "result-record";
+  if (!res || !res.ok){
+    recEl.textContent = "⚠ 成績保存失敗" + (res && res.error ? "（" + res.error + "）" : "") + "，舊格式紀錄已保存";
+    return;
+  }
+  const s = res.summary, r = res.run;
+  if (r.clear){
+    if (res.isNew){
+      recEl.textContent = "★ NEW RECORD" + (res.prev ? "（+" + (r.score - res.prev.score).toLocaleString() + "）" : "") +
+                          (fc ? " · FULL COMBO" : "");
+      recEl.classList.add("new");
+    } else recEl.textContent = "最佳 " + s.best.score.toLocaleString() + (fc ? " · FULL COMBO" : "");
+  } else {
+    recEl.textContent = "未通關 · 已記入失敗紀錄" +
+      (s.best ? " · 通關最佳 " + s.best.score.toLocaleString() : " · 尚未通關");
   }
 }
 /* Mirror / Random rings remap lanes once per play. 5K charts only
@@ -489,6 +513,7 @@ function resumeGame(){
    song list; otherwise (a new song was picked) show that song's start card */
 function quitToMenu(toList){
   toList = toList === true;
+  scoreRun = null;               /* S01: a run left early is never recorded */
   playSession++;
   endFade = false;
   if (typeof applyVolumes === "function") applyVolumes();
@@ -547,6 +572,15 @@ function finishGame(failed){
                           "最佳 " + prev.score.toLocaleString()) + (fc ? " · FULL COMBO" : "");
       if (isNew) recEl.classList.add("new");
       renderLibrary();
+      /* S01: the official record (per chart fingerprint + ruleset, clears
+         only for the best score) replaces the line above once saved */
+      if (scoreRun && typeof scoreSaveRun === "function"){
+        const ctx = scoreRun;
+        scoreSaveRun(ctx, { score: stats.score, grade, acc, maxCombo: stats.maxCombo, maxJam: stats.maxJam,
+          cool: stats.cool, good: stats.good, bad: stats.bad, miss: stats.miss, pillsUsed: stats.pillsUsed,
+          lifeZero: !!stats.lifeZero, clear: !failed, fc, notes: chart.length })
+          .then(res => { if (state === "finished" && scoreRun === ctx) showOfficialRecord(res, fc); });
+      }
     }
   } else if (settings.autoPlay || stats.usedAuto) recEl.textContent = "使用過自動演奏，不列入紀錄";
   renderErrorSummary(stats.errs || [], stats.outErrs || []);
