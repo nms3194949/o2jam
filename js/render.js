@@ -455,19 +455,18 @@ function draw(now){
     const countsX = px + pw - pad - countsW;
     const titleX = px + pad + speedW + colGap;
     const titleW = countsX - colGap - titleX;
-    /* speed + time (left, like original 4.0 / 0:08) */
+    /* time played (left column) */
     const fmtTime = sec => {
       sec = Math.max(0, Math.floor(sec));
       return Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0");
     };
     const elapsed = (state === "playing" || state === "paused") ? Math.max(0, t) : 0;
+    /* speed is no longer shown here (the speed dropdown at the top right
+       is the one place for it); the left column is the time played */
     g.textAlign = "center";
-    g.fillStyle = "#8fe9ff";
-    fitFs(settings.speed.toFixed(1), speedW, Math.max(14, ph * 0.34), mono);
-    g.fillText(settings.speed.toFixed(1), px + pad + speedW / 2, py + ph * 0.30);
     g.fillStyle = "#ffffff";
-    fitFs(fmtTime(elapsed), speedW, Math.max(12, ph * 0.30), mono);
-    g.fillText(fmtTime(elapsed), px + pad + speedW / 2, py + ph * 0.72);
+    fitFs(fmtTime(elapsed), speedW, Math.max(12, ph * 0.34), mono);
+    g.fillText(fmtTime(elapsed), px + pad + speedW / 2, py + ph * 0.52);
     /* TITLE + song title (centre, only when it fits without crowding counts) */
     if (titleW >= 56){
       g.textAlign = "left";
