@@ -28,9 +28,16 @@ function stopPreview(fast){
   }, (d + 0.05) * 1000);
 }
 
+/* the preview belongs to the song list: it only plays while the 選曲／設定
+   panel is open, and stops (with a short fade) whenever the panel closes —
+   ✕ button, Esc, the menu toggle, starting a song or anything else that
+   removes the panel's "open" class. Reopening the panel previews the
+   selected song again. */
+const previewPanelOpen = () => { const p = $("panel"); return !p || p.classList.contains("open"); };
 function schedulePreview(entry, ch){
   stopPreview(true);
   if (settings.preview === false || !entry || !ch || entry.cloudPending) return;
+  if (!previewPanelOpen()) return;
   if ((state !== "idle" && state !== "finished") || starting) return;
   const token = preview.token;
   /* wait a moment: scrolling through the list shouldn't start every song */
@@ -43,7 +50,7 @@ function previewSample(entry, id){
 }
 
 async function startPreview(entry, ch, token){
-  if (token !== preview.token) return;
+  if (token !== preview.token || !previewPanelOpen()) return;
   if ((state !== "idle" && state !== "finished") || starting) return;
   ensureAudio();
   try{ if (actx.state === "suspended") await actx.resume(); }catch(e){}
@@ -72,6 +79,7 @@ async function startPreview(entry, ch, token){
     plan.push({ time: 0, buffer: custom.buffer, vol: 1 });
   } else return; /* built-in synth demo songs: no preview */
   if (token !== preview.token || (state !== "idle" && state !== "finished") || starting) return;
+  if (!previewPanelOpen()) return;
 
   const gn = actx.createGain();
   gn.connect(bgmGain || master);
@@ -109,3 +117,16 @@ async function startPreview(entry, ch, token){
   preview.timer = setTimeout(() => { if (token === preview.token) stopPreview(); },
                              (PREVIEW_LEN + 0.3) * 1000);
 }
+
+(function watchPanelForPreview(){
+  const panel = $("panel");
+  if (!panel || typeof MutationObserver !== "function") return;
+  let wasOpen = panel.classList.contains("open");
+  new MutationObserver(() => {
+    const open = panel.classList.contains("open");
+    if (open === wasOpen) return;
+    wasOpen = open;
+    if (!open) stopPreview();
+    else if (selEntry() && (state === "idle" || state === "finished")) schedulePreview(selEntry(), selChart());
+  }).observe(panel, { attributes: true, attributeFilter: ["class"] });
+})();
