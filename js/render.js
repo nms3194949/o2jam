@@ -617,46 +617,26 @@ function roundRectPath(x, y, w, h, r){
   g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r);
   g.arcTo(x, y, x + w, y, r); g.closePath();
 }
+/* LIFE meter = O2Mania Skin.xml LifeBar: a 10-frame sprite strip in
+   main.png (u = 77 + 12·n, v = 1, 11×301), 33.3 ms per frame (skin.life
+   holds clean copies of those frames from the original main.png). The glass
+   LEDs and the bright sweep are baked into the frames, so the original
+   material and its ~333 ms cycle (measured 300–333 ms in the old
+   recording) come straight from the art. The fill is clipped from the
+   bottom by the life fraction; below 30% the lit part pulses gently. */
+const LIFE_FRAMES = 10, LIFE_FRAME_MS = 33.3;
 function drawLifeMeter(x, y, w, h, frac, now, danger){
   x = devSnap(x); y = devSnap(y); w = devSnap(w); h = devSnap(h);
-  const k = canvas.width / Math.max(1, layout.wCss);
   g.save();
-  roundRectPath(x, y, w, h, Math.min(4, w * 0.3));
-  g.fillStyle = "rgba(4,14,24,.88)"; g.fill();
-  const n = Math.max(20, Math.min(56, Math.round(h / 9)));
-  const pitch = h / n, gap = Math.max(1 / k, pitch * 0.24);
-  const segW = w - 2 * Math.max(1 / k, w * 0.12), segX = x + (w - segW) / 2;
-  const lit = frac * n;
-  const wave = ((now / 1100) % 1.35) - 0.15;            /* shimmer rising through the lit part */
-  const pulse = danger ? 0.5 + 0.5 * Math.sin(now / 140) : 0;
-  for (let i = 0; i < n; i++){
-    const p = i / (n - 1);
-    const hue = 2 + p * 186;                              /* red → orange → yellow → green → cyan */
-    const sy = devSnap(y + h - (i + 1) * pitch + gap / 2), sh = Math.max(1 / k, devSnap(pitch - gap));
-    const on = Math.max(0, Math.min(1, lit - i));
-    if (on <= 0){
-      g.fillStyle = "hsla(" + hue + ",45%,24%,.55)";
-      g.fillRect(segX, sy, segW, sh);
-      continue;
-    }
-    const shine = Math.max(0, 1 - Math.abs(i / n - wave) * 7);
-    const light = 52 + 14 * shine + (danger ? 8 * pulse : 0);
-    g.globalAlpha = 0.35 + 0.65 * on;
-    g.fillStyle = danger ? "hsl(" + (hue * (1 - pulse * 0.85)) + ",100%," + light + "%)"
-                         : "hsl(" + hue + ",100%," + light + "%)";
-    g.fillRect(segX, sy, segW, sh);
-    g.fillStyle = "rgba(255,255,255," + (0.28 + 0.3 * shine) + ")";   /* glossy top edge */
-    g.fillRect(segX, sy, segW, Math.max(1 / k, sh * 0.38));
-    g.globalAlpha = 1;
-  }
-  if (lit > 0.3){                                        /* soft glow at the fill level */
-    const topY = y + h - Math.min(n, lit) * pitch;
-    const hue = 2 + Math.min(1, frac) * 186;
-    const gr = g.createRadialGradient(x + w / 2, topY, 0, x + w / 2, topY, w * 1.3);
-    gr.addColorStop(0, "hsla(" + hue + ",100%,70%,.55)"); gr.addColorStop(1, "hsla(" + hue + ",100%,60%,0)");
-    g.globalCompositeOperation = "lighter";
-    g.fillStyle = gr; g.fillRect(x - w, topY - w * 1.3, w * 3, w * 2.6);
-    g.globalCompositeOperation = "source-over";
+  g.fillStyle = "rgba(4,10,18,.92)";
+  g.fillRect(x, y, w, h);
+  if (frac > 0 && imgReady(skin.life)){
+    const n = Math.floor(now / LIFE_FRAME_MS) % LIFE_FRAMES;
+    const litH = devSnap(h * frac);
+    g.beginPath(); g.rect(x, y + h - litH, w, litH); g.clip();
+    if (danger) g.globalAlpha = 0.72 + 0.28 * (0.5 + 0.5 * Math.cos(now / 160));
+    g.imageSmoothingEnabled = true;
+    g.drawImage(skin.life, 11 * n, 0, 11, 301, x, y, w, h);
   }
   g.restore();
 }
