@@ -129,8 +129,9 @@ $("helpCloseBtn").addEventListener("click", e => {
 /* ---------------- panel wiring ---------------- */
 function openPanelMobile(){ $("panel").classList.add("open"); }
 function closePanelMobile(){ $("panel").classList.remove("open"); }
-$("settingsBtn").addEventListener("click", openPanelMobile);
-$("menuSettingsBtn").addEventListener("click", openPanelMobile);
+/* U03: toolbar buttons never keep focus (Space is a lane key) */
+$("settingsBtn").addEventListener("click", e => { openPanelMobile(); e.currentTarget.blur(); });
+$("menuSettingsBtn").addEventListener("click", e => { openPanelMobile(); e.currentTarget.blur(); });
 $("closePanel").addEventListener("click", closePanelMobile);
 $("startBtn").addEventListener("click", e => { startGame(); e.currentTarget.blur(); });
 /* U02: the AUTO PLAY chip turns autoplay off (the run still does not count) */

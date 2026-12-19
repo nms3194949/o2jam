@@ -391,7 +391,8 @@ function draw(now){
      reserve its whole footprint plus a gap so the panel never slides
      underneath it, and size the count columns for 4 tabular digits. */
   const narrow = W < 760;
-  const barX = narrow ? 4 : lifeX + lifeW + 2;
+  /* U03: the dashboard starts right of the V07 LIFE shell (one layout) */
+  const barX = narrow ? 4 : lm.shellBounds.x + lm.shellBounds.w + 2;
   const barW = W - barX - (narrow ? 4 : 0);
   if (barW > 170){
     const barH = narrow ? 66 : Math.max(64, Math.min(kbH * 0.86, 132)), barY = H - barH;
@@ -407,7 +408,7 @@ function draw(now){
     const grad = g.createLinearGradient(0, py, 0, py + ph);
     /* opaque on phones: the strip sits over the keyboard art and nothing
        underneath may show through behind the count digits */
-    const ga = narrow ? 1 : 0.95;
+    const ga = 1;   /* U03: opaque everywhere, no old TITLE art showing through */
     grad.addColorStop(0, "rgba(23,116,168," + ga + ")");
     grad.addColorStop(0.55, "rgba(8,64,104," + ga + ")");
     grad.addColorStop(1, "rgba(4,40,70," + ga + ")");
@@ -477,9 +478,10 @@ function draw(now){
          thin bar + time left. Replaces the old strip along the top edge. */
       if ((state === "playing" || state === "paused") && duration > 0){
         const lblW = g.measureText("TITLE").width + 8;
-        const leftTxt = "-" + fmtTime(Math.max(0, duration - Math.max(0, t)));
+        /* U03: say it is the time LEFT (the left column is time played) */
+        const leftTxt = "剩 " + fmtTime(Math.max(0, duration - Math.max(0, t)));
         g.font = "900 " + Math.max(9, ph * 0.18) + "px " + mono;
-        const remW = g.measureText("-00:00").width;
+        const remW = g.measureText("剩 00:00").width;
         const barX = titleX + lblW, barW = titleW - lblW - remW - 6;
         if (barW >= 24){
           const frac = Math.max(0, Math.min(1, t / duration));
@@ -497,9 +499,17 @@ function draw(now){
       }
       g.fillStyle = "#ffffff";
       g.font = "900 " + Math.max(12, ph * 0.30) + "px " + sans;
-      let shownTitle = selEntry() ? selEntry().title : "";
-      while (shownTitle.length > 2 && g.measureText(shownTitle).width > titleW)
-        shownTitle = shownTitle.slice(0, -1);
+      /* U03: during a run (and on its result) show the song being played,
+         not whatever is highlighted in the list; long titles end in … */
+      const inRunHud = state === "playing" || state === "paused" || state === "finished";
+      const hudEntry = inRunHud && playEntry ? playEntry : selEntry();
+      const hudChart = inRunHud && playEntry ? chartData : selChart();
+      let shownTitle = hudEntry ? hudEntry.title : "";
+      if (g.measureText(shownTitle).width > titleW){
+        while (shownTitle.length > 1 && g.measureText(shownTitle + "…").width > titleW)
+          shownTitle = shownTitle.slice(0, -1);
+        shownTitle += "…";
+      }
       g.fillText(shownTitle, titleX, py + ph * 0.52);
       g.fillStyle = "#bdeaff";
       g.font = "800 " + Math.max(9, ph * 0.19) + "px " + sans;
@@ -518,8 +528,23 @@ function draw(now){
       const autoTag = settings.autoPlay ? "AUTO PLAY"
         : autoRunExcluded() ? "不計分（用過自動演奏）" : "";
       if (autoTag) subPiece(autoTag + "  ", settings.autoPlay ? "#ffd666" : "#f3c77a");
-      subPiece((selEntry() ? Math.round(selEntry().bpm) + " BPM" : "") +
-               (settings.death ? " · 死亡判定開" : ""), "#bdeaff");
+      /* secondary line: BPM · difficulty · key mode · play modifiers */
+      const runCfg = inRunHud && stats && stats.run ? stats.run : null;
+      const ringL = runCfg ? runCfg.ringLane : settings.ringLane;
+      const ringV = runCfg ? runCfg.ringVis : settings.ringVis;
+      const subParts = [];
+      if (hudEntry) subParts.push(Math.round(hudEntry.bpm) + " BPM");
+      if (hudChart && hudChart.label) subParts.push(hudChart.label + (hudChart.level ? " Lv." + hudChart.level : ""));
+      if (hudEntry && hudChart && typeof chartKeyMode === "function"){
+        /* cached on the chart: BMS key mode scans every note */
+        let km = hudChart._hudKeyMode;
+        if (!km){ km = chartKeyMode(hudEntry, hudChart) || "7K"; if (hudChart.notes && hudChart.notes.length) hudChart._hudKeyMode = km; }
+        if (!(hudChart.label || "").includes(km)) subParts.push(km);
+      }
+      if (ringL === "mirror") subParts.push("Mirror"); else if (ringL === "random") subParts.push("Random");
+      if (ringV && ringV !== "none") subParts.push({ hidden:"Hidden", sudden:"Sudden", dark:"Dark" }[ringV] || ringV);
+      if (runCfg ? runCfg.death : settings.death) subParts.push("死亡判定開");
+      subPiece(subParts.join(" · "), "#bdeaff");
     }
     /* MAX COMBO + counts (right): label left, number right-aligned in its
        reserved column, so digits grow leftwards into reserved space and
