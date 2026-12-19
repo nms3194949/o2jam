@@ -486,6 +486,8 @@
   .rec-tag.grade-C{ background:linear-gradient(180deg,#59d88a,#23955a); }
   .rec-tag.grade-F{ background:linear-gradient(180deg,#8a8f96,#5b6067); }
   .result-record{ min-height:1.2em; margin:4px 0 0; font-weight:800; color:#cfe8f7; letter-spacing:.04em; }
+  .result-rule{ min-height:1em; margin:2px 0 0; font-size:12px; font-weight:700; color:#8fb0c4; letter-spacing:.02em; }
+  .result-rule.official{ color:#9fd8b0; }
   .result-record.new{ color:#ffe066; text-shadow:0 0 10px rgba(255,200,60,.7); }
   /* song media badges in the list: video BGA / image BGA / cover art */
   .media-tag{

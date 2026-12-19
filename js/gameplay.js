@@ -469,11 +469,17 @@ function showOfficialRecord(res, fc){
       recEl.textContent = "★ NEW RECORD" + (res.prev ? "（+" + (r.score - res.prev.score).toLocaleString() + "）" : "") +
                           (fc ? " · FULL COMBO" : "");
       recEl.classList.add("new");
-    } else recEl.textContent = "最佳 " + s.best.score.toLocaleString() + (fc ? " · FULL COMBO" : "");
+    } else {
+      const gap = s.best.score - r.score;
+      recEl.textContent = "最佳 " + s.best.score.toLocaleString() +
+        (gap > 0 ? "（差 " + gap.toLocaleString() + "）" : "（與最佳同分）") + (fc ? " · FULL COMBO" : "");
+    }
   } else {
     recEl.textContent = "未通關 · 已記入失敗紀錄" +
       (s.best ? " · 通關最佳 " + s.best.score.toLocaleString() : " · 尚未通關");
   }
+  const ruleEl = $("resultRule");
+  if (ruleEl && s.life) ruleEl.textContent += " · 這張譜第 " + s.life.plays + " 場";
 }
 /* Mirror / Random rings remap lanes once per play. 5K charts only
    permute the middle five so notes never land on the unused outer keys. */
@@ -560,6 +566,15 @@ function finishGame(failed){
   /* personal best (autoplay never counts) */
   const recEl = $("resultRecord");
   recEl.textContent = ""; recEl.className = "result-record";
+  /* S02: say whether this run counts and under which rules */
+  const ruleEl = $("resultRule");
+  if (ruleEl){
+    const counts = playEntry && chartData && !settings.autoPlay && !stats.usedAuto && !stats.beatTest;
+    ruleEl.className = "result-rule" + (counts ? " official" : "");
+    ruleEl.textContent = counts
+      ? "正式紀錄 · " + (scoreRun && typeof rulesetLabel === "function" ? rulesetLabel(scoreRun.ruleset.rules) : "")
+      : stats.beatTest ? "節拍測試，不列入紀錄" : "不列入正式紀錄";
+  }
   if (playEntry && chartData && !settings.autoPlay && !stats.usedAuto && !stats.beatTest){
     const idx = playEntry.charts.indexOf(chartData);
     if (idx >= 0){
