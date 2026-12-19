@@ -784,6 +784,51 @@ $("djCmpBtn").addEventListener("click", e => { e.currentTarget.blur(); djmaxComp
 $("djCmpBtn2").addEventListener("click", e => { e.currentTarget.blur(); djmaxComparePickNew(); });
 $("mania5kBtn").addEventListener("click", e => { e.currentTarget.blur(); mania5kScan(); });
 
+/* ---------------- S02 成績備份 / 還原 ---------------- */
+function downloadText(text, name, type){
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+const scoreFileStamp = () => { const d = new Date(); return d.getFullYear() + String(d.getMonth() + 1).padStart(2, "0") + String(d.getDate()).padStart(2, "0"); };
+async function scoreBackupInfo(prefix){
+  try{
+    const st = await scoreStats();
+    $("scoreBackupInfo").textContent = (prefix ? prefix + " " : "") + "目前正式成績 " + st.runs + " 場、" + st.summaries +
+      " 組譜面＋規則；舊格式紀錄 " + st.legacy + " 筆。";
+  }catch(e){ $("scoreBackupInfo").textContent = (prefix || "") + " 讀不到成績資料庫：" + (e && e.message || e); }
+}
+async function scoreExportClick(kind, btn){
+  btn.blur();
+  try{
+    const data = await scoreExportAll();
+    if (kind === "json") downloadText(JSON.stringify(data, null, 1), "o2jam-scores-" + scoreFileStamp() + ".json", "application/json");
+    else if (kind === "runs") downloadText(scoreRunsCsv(data), "o2jam-scores-runs-" + scoreFileStamp() + ".csv", "text/csv");
+    else downloadText(scoreSummaryCsv(data), "o2jam-scores-summary-" + scoreFileStamp() + ".csv", "text/csv");
+    scoreBackupInfo("已匯出。");
+  }catch(e){ $("scoreBackupInfo").textContent = "匯出失敗：" + (e && e.message || e); }
+}
+$("scoreExportJsonBtn").addEventListener("click", e => scoreExportClick("json", e.currentTarget));
+$("scoreExportRunsCsvBtn").addEventListener("click", e => scoreExportClick("runs", e.currentTarget));
+$("scoreExportSumCsvBtn").addEventListener("click", e => scoreExportClick("sum", e.currentTarget));
+$("scoreImportInput").addEventListener("change", async e => {
+  const file = e.target.files && e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  try{
+    const r = await scoreImport(JSON.parse(await file.text()));
+    await scoreBackupInfo("匯入完成：新增 " + r.added + " 場、已有 " + r.duplicate + " 場" +
+      (r.deleted ? "、套用刪除 " + r.deleted + " 場" : "") +
+      (r.conflict ? "、同 ID 內容不同而保留原資料 " + r.conflict + " 場" : "") +
+      (r.invalid ? "、無法匯入 " + r.invalid + " 筆（" + r.reasons.join("；") + "）" : "") +
+      (r.legacyAdded ? "、舊格式紀錄 " + r.legacyAdded + " 筆" : "") + "。");
+    renderLibrary();
+  }catch(err){ $("scoreBackupInfo").textContent = "匯入失敗：" + (err && err.message || err); }
+});
+{ const miscTab = document.querySelector('button[data-ptab="misc"]');
+  if (miscTab) miscTab.addEventListener("click", () => scoreBackupInfo("")); }
+
 /* ---------------- 新版本提示 ----------------
    This page knows its own build from the ?v= on its main.js tag. Every few
    minutes (and when the tab comes back) it fetches index.html with the

@@ -403,4 +403,148 @@ async function scoreStats(){
     .map(n => idbReq(tx.objectStore(n).count())));
   return { runs, summaries: sums, legacy, charts };
 }
+/* ---- S02 backup / restore ----
+   JSON is the full, restorable backup (same run shape the S03 sync will
+   send); CSV is for reading in a spreadsheet only. Import validates every
+   field, merges by runId (the same backup imported twice changes nothing),
+   never overwrites a different run with the same id (counted as conflict),
+   applies deletions, adds old-format rows that are missing, then rebuilds
+   the affected summaries from their runs. */
+const SCORE_BACKUP_APP = "o2jam-scores";
+async function scoreExportAll(){
+  const db = await scoreDb();
+  const tx = db.transaction(["runs", "legacy", "aliases", "charts"]);
+  const [runs, legacy, aliases, charts] = await Promise.all(["runs", "legacy", "aliases", "charts"]
+    .map(n => idbReq(tx.objectStore(n).getAll())));
+  return { app: SCORE_BACKUP_APP, schema: SCORE_SCHEMA, exportedAt: new Date().toISOString(),
+           deviceId: await scoreDeviceId(), chartIdVersion: CHART_ID_VERSION, rulesetVersion: RULESET_VERSION,
+           runs, legacy, aliases, charts };
+}
+const csvCell = v => {
+  const s = v == null ? "" : String(v);
+  return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+};
+const csvOf = rows => "\ufeff" + rows.map(r => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
+function scoreRunsCsv(data){
+  const head = ["runId", "finishedAt", "title", "displayTitle", "chartLabel", "level", "chartId", "rulesetId",
+    "score", "grade", "acc", "maxCombo", "maxJam", "cool", "good", "bad", "miss", "pillsUsed",
+    "clear", "fc", "lifeZero", "deleted", "deviceId"];
+  const rows = data.runs.slice().sort((a, b) => a.finishedAt - b.finishedAt).map(r => [
+    r.runId, new Date(r.finishedAt).toISOString(), r.title, r.displayTitle, r.chartLabel, r.level, r.chartId, r.rulesetId,
+    r.score, r.grade, r.acc, r.maxCombo, r.maxJam, r.cool, r.good, r.bad, r.miss, r.pillsUsed,
+    r.clear ? 1 : 0, r.fc ? 1 : 0, r.lifeZero ? 1 : 0, r.deleted ? 1 : 0, r.deviceId || ""]);
+  return csvOf([head].concat(rows));
+}
+function scoreSummaryCsv(data){
+  const charts = new Map(data.charts.map(c => [c.chartId, c]));
+  const sums = new Map();
+  for (const r of data.runs.slice().sort((a, b) => a.finishedAt - b.finishedAt || (a.runId < b.runId ? -1 : 1))){
+    const k = r.chartId + "|" + r.rulesetId;
+    sums.set(k, summaryAdd(sums.get(k) || null, r).s);
+  }
+  const head = ["displayTitle", "chartLabel", "level", "chartId", "rules", "bestScore", "bestGrade", "bestAcc",
+    "bestCombo", "plays", "clears", "fails", "fcCount", "firstPlayed", "lastPlayed"];
+  const rows = [...sums.values()].filter(Boolean).map(s => {
+    const c = charts.get(s.chartId) || {};
+    return [c.displayTitle || (c.titles || [])[0] || "", c.chartLabel || "", c.level || "", s.chartId,
+      typeof rulesetLabel === "function" ? rulesetLabel(s.rules) : s.rulesetId,
+      s.best ? s.best.score : "", s.best ? s.best.grade : "", s.life.bestAcc, s.life.bestCombo,
+      s.life.plays, s.life.clearCount, s.life.failCount, s.life.fcCount,
+      new Date(s.life.firstPlayedAt).toISOString(), new Date(s.life.lastPlayedAt).toISOString()];
+  });
+  return csvOf([head].concat(rows));
+}
+/* returns the cleaned run, or a reason string */
+function scoreValidateRun(r){
+  if (!r || typeof r !== "object") return "不是物件";
+  const isInt = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+  const isNum = (v, lo, hi) => typeof v === "number" && isFinite(v) && v >= lo && v <= hi;
+  const str = (v, max) => typeof v === "string" && v.length <= max;
+  if (!str(r.runId, 64) || !/^[A-Za-z0-9-]{8,64}$/.test(r.runId)) return "runId 格式不對";
+  if (!str(r.chartId, 80) || !/^c1:[0-9a-f]{64}$/.test(r.chartId)) return "chartId 格式不對";
+  if (!str(r.rulesetId, 200) || !r.rulesetId.startsWith(RULESET_VERSION + "|")) return "rulesetId 格式不對";
+  const now = Date.now() + 86400000;
+  if (!isInt(r.finishedAt, 1577836800000, now) || !isInt(r.startedAt == null ? r.finishedAt : r.startedAt, 1577836800000, now)) return "時間不合理";
+  if (!isInt(r.score, 0, 100000000)) return "分數不合理";
+  if (!isNum(r.acc, 0, 100)) return "準確率不合理";
+  for (const k of ["maxCombo", "maxJam", "cool", "good", "bad", "miss", "pillsUsed"])
+    if (!isInt(r[k] == null ? 0 : r[k], 0, 1000000)) return k + " 不合理";
+  if (!["S", "A", "B", "C", "D", "F"].includes(r.grade)) return "評級不合理";
+  for (const k of ["title", "displayTitle", "chartLabel", "songId", "legacyKey", "kind", "deviceId"])
+    if (r[k] != null && !str(r[k], 600)) return k + " 太長";
+  const rules = r.rules && typeof r.rules === "object" ? r.rules : null;
+  return {
+    runId: r.runId, schema: SCORE_SCHEMA, chartId: r.chartId, rulesetId: r.rulesetId, rules,
+    songId: r.songId || null, kind: r.kind || null, legacyKey: r.legacyKey || null,
+    title: r.title || "", displayTitle: r.displayTitle || r.title || "", chartLabel: r.chartLabel || "",
+    level: isInt(r.level, 0, 1000) ? r.level : 0,
+    score: r.score, grade: r.grade, acc: r.acc, maxCombo: r.maxCombo | 0, maxJam: r.maxJam | 0,
+    cool: r.cool | 0, good: r.good | 0, bad: r.bad | 0, miss: r.miss | 0, pillsUsed: r.pillsUsed | 0,
+    lifeZero: !!r.lifeZero, clear: !!r.clear, fc: !!r.fc, notes: isInt(r.notes, 0, 1000000) ? r.notes : 0,
+    startedAt: r.startedAt == null ? r.finishedAt : r.startedAt, finishedAt: r.finishedAt,
+    duration: isInt(r.duration, 0, 86400000) ? r.duration : 0,
+    meta: r.meta && typeof r.meta === "object" ? { speed: +r.meta.speed || 0, musicOffsetMs: +r.meta.musicOffsetMs || 0, offsetMs: +r.meta.offsetMs || 0 } : null,
+    valid: true, eligibility: "official",
+    cloudChartId: typeof r.cloudChartId === "string" ? r.cloudChartId.slice(0, 80) : null,
+    cloudChartMatch: typeof r.cloudChartMatch === "boolean" ? r.cloudChartMatch : null,
+    deviceId: typeof r.deviceId === "string" ? r.deviceId.slice(0, 64) : null,
+    deleted: !!r.deleted, deletedAt: r.deleted && isInt(r.deletedAt, 0, now) ? r.deletedAt : (r.deleted ? Date.now() : undefined)
+  };
+}
+const runSig = r => JSON.stringify([r.runId, r.chartId, r.rulesetId, r.score, r.grade, r.acc, r.maxCombo, r.maxJam,
+  r.cool, r.good, r.bad, r.miss, r.pillsUsed, !!r.clear, !!r.fc, r.finishedAt]);
+async function scoreImport(data){
+  if (!data || data.app !== SCORE_BACKUP_APP) throw new Error("這不是 o2jam 成績備份檔");
+  if (data.schema !== SCORE_SCHEMA) throw new Error("備份格式版本 " + data.schema + " 不支援");
+  if (!Array.isArray(data.runs)) throw new Error("備份檔裡沒有場次資料");
+  const res = { added: 0, duplicate: 0, conflict: 0, deleted: 0, invalid: 0, reasons: [], legacyAdded: 0 };
+  const clean = [];
+  for (const raw of data.runs){
+    const v = scoreValidateRun(raw);
+    if (typeof v === "string"){ res.invalid++; if (res.reasons.length < 10) res.reasons.push(v); }
+    else clean.push(v);
+  }
+  const db = await scoreDb();
+  const tx = db.transaction(["runs", "legacy", "aliases", "charts", "syncQueue"], "readwrite");
+  const done = idbDone(tx);
+  const runs = tx.objectStore("runs"), pairs = new Map();
+  for (const r of clean){
+    const have = await idbReq(runs.get(r.runId));
+    if (!have){
+      runs.add(r); res.added++;
+      tx.objectStore("syncQueue").put({ runId: r.runId, at: Date.now(), state: "pending" });
+      pairs.set(r.chartId + "|" + r.rulesetId, [r.chartId, r.rulesetId]);
+    } else if (runSig(have) === runSig(r)){
+      if (r.deleted && !have.deleted){
+        have.deleted = true; have.deletedAt = r.deletedAt || Date.now(); runs.put(have); res.deleted++;
+        pairs.set(have.chartId + "|" + have.rulesetId, [have.chartId, have.rulesetId]);
+      } else res.duplicate++;
+    } else res.conflict++;                      /* same id, different content: keep ours */
+  }
+  for (const l of Array.isArray(data.legacy) ? data.legacy : []){
+    if (!l || typeof l.legacyKey !== "string" || l.legacyKey.length > 600 || !l.record || typeof l.record !== "object") continue;
+    const have = await idbReq(tx.objectStore("legacy").get(l.legacyKey));
+    if (!have){ tx.objectStore("legacy").put({ legacyKey: l.legacyKey, record: l.record, chartId: typeof l.chartId === "string" ? l.chartId : null,
+      comparable: false, note: l.note || "", importedAt: Date.now() }); res.legacyAdded++; }
+  }
+  for (const a of Array.isArray(data.aliases) ? data.aliases : []){
+    if (!a || typeof a.alias !== "string" || a.alias.length > 700 || typeof a.chartId !== "string" || !/^c1:[0-9a-f]{64}$/.test(a.chartId)) continue;
+    const have = await idbReq(tx.objectStore("aliases").get(a.alias));
+    if (!have) tx.objectStore("aliases").put({ alias: a.alias, chartId: a.chartId, kind: a.kind === "songChart" ? "songChart" : "legacyKey", at: Date.now() });
+  }
+  for (const c of Array.isArray(data.charts) ? data.charts : []){
+    if (!c || typeof c.chartId !== "string" || !/^c1:[0-9a-f]{64}$/.test(c.chartId)) continue;
+    const have = await idbReq(tx.objectStore("charts").get(c.chartId));
+    const arr = v => Array.isArray(v) ? v.filter(x => typeof x === "string" && x.length <= 600).slice(0, 50) : [];
+    if (!have) tx.objectStore("charts").put({ chartId: c.chartId, kind: typeof c.kind === "string" ? c.kind : null,
+      songIds: arr(c.songIds), legacyKeys: arr(c.legacyKeys), titles: arr(c.titles),
+      displayTitle: typeof c.displayTitle === "string" ? c.displayTitle.slice(0, 600) : "",
+      chartLabel: typeof c.chartLabel === "string" ? c.chartLabel.slice(0, 100) : "", level: Number.isInteger(c.level) ? c.level : 0,
+      firstSeenAt: Date.now() });
+  }
+  await done;
+  if (pairs.size) await recomputeSummaries([...pairs.values()]);
+  await scoreIndexLoad();          /* aliases / legacy rows may have changed */
+  return res;
+}
 setTimeout(() => { scoreIndexLoad(); }, 1200);
