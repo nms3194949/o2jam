@@ -29,27 +29,51 @@ const FX_DEFAULTS = {
 const FX_KEYS = Object.keys(FX_DEFAULTS);
 const fxSet = k => (typeof settings[k] === "number" && isFinite(settings[k])) ? settings[k] : FX_DEFAULTS[k];
 
-/* ---------- key beam (foreground layer) ---------- */
+/* ---------- key beam (foreground layer) ----------
+   Geometry follows O2Mania Skin.xml ChannelActive*: white-key beams
+   (u425, 28×266) are drawn at native height anchored on the judge line
+   (y=479, orgy=265 → 266/480 of the play area); blue and space beams
+   (h=480, y=0) cover the full lane. Measured against the old O2Mania
+   recording, white beams start ~45–54% down the lane and blue/space keep
+   a dark ~RGB16 floor to the top.
+   Each beam type is pre-rendered once into an offscreen canvas and given
+   a vertical falloff (destination-in, offscreen only) so the faint upper
+   floor fades out smoothly instead of hazing the lane; it is then drawn
+   once with "lighter" — never stacked. */
+const BEAM_FADE = 0.3;                  /* top 30% of each sprite fades in from 0 */
+let beamCache = null, beamCacheImg = null;
+function beamSprites(){
+  if (beamCache && beamCacheImg === skin.main) return beamCache;
+  beamCacheImg = skin.main;
+  beamCache = CA_SRC.map(src => {
+    const c = document.createElement("canvas");
+    c.width = src.w; c.height = src.h;
+    const x = c.getContext("2d");
+    x.drawImage(skin.main, src.u, 1, src.w, src.h, 0, 0, src.w, src.h);
+    const gr = x.createLinearGradient(0, 0, 0, src.h);
+    gr.addColorStop(0, "rgba(0,0,0,0)");
+    gr.addColorStop(BEAM_FADE, "rgba(0,0,0,1)");
+    gr.addColorStop(1, "rgba(0,0,0,1)");
+    x.globalCompositeOperation = "destination-in";
+    x.fillStyle = gr; x.fillRect(0, 0, src.w, src.h);
+    return c;
+  });
+  return beamCache;
+}
 function drawKeyBeam(beamOn, beamPower){
   if (!(beamPower > 0) || !imgReady(skin.main)) return;
   const { laneX, laneAreaW, judgeY } = layout;
+  const spr = beamSprites();
   g.save();
   g.beginPath(); g.rect(laneX, 0, laneAreaW, judgeY); g.clip();     /* never spill onto other UI */
-  /* additive: the beam sprite's upper part is opaque black, so a normal
-     draw on top of the notes hid held long notes (and notes passing
-     through a lit lane). "lighter" adds only the glow. */
+  /* additive: notes and held long notes stay visible under the beam */
   g.globalCompositeOperation = "lighter";
+  g.globalAlpha = Math.min(1, beamPower);
   for (let i = 0; i < 7; i++){
     if (!beamOn[i]) continue;
-    const src = CA_SRC[LANE_TYPE[i]];
-    g.globalAlpha = Math.min(1, beamPower);
-    g.drawImage(skin.main, src.u, 1, src.w, src.h, laneLeft(i), 0, laneWidth(i), judgeY);
-    if (beamPower > 1){
-      g.globalAlpha = (beamPower - 1) * 0.85;
-      g.drawImage(skin.main, src.u, 1, src.w, src.h, laneLeft(i), 0, laneWidth(i), judgeY);
-    }
+    const t = LANE_TYPE[i], h = judgeY * CA_SRC[t].h / 480;
+    g.drawImage(spr[t], laneLeft(i), judgeY - h, laneWidth(i), h);
   }
-  g.globalCompositeOperation = "source-over";
   g.restore();
 }
 
