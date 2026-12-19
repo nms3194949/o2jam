@@ -22,7 +22,7 @@ let laneDown = new Array(7).fill(false);
 let autoBeamUntil = new Array(7).fill(0); /* autoplay key-beam flash expiry (performance.now) */
 let particles = [], flares = [];
 let judgeFx = { kind:"", at:0 };
-let layout = { wCss:0, h:0, laneX:0, laneAreaW:0, scale:1, judgeY:0, kbH:0, lifeX:0, lifeW:0 };
+let layout = { wCss:0, h:0, laneX:0, laneAreaW:0, scale:1, judgeY:0, kbH:0, lifeX:0, lifeW:0, panelR:0 };
 let idleT0 = performance.now();
 let listeningLane = -1;
 

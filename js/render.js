@@ -17,7 +17,13 @@ function resize(){
   else layout.laneAreaW = Math.min(r.width * 0.76, 430);
   layout.laneX = 2;
   layout.scale = layout.laneAreaW / 198;
-  layout.lifeX = layout.laneX + layout.laneAreaW + 2;
+  /* Horizontal bounds, all in lane scale k (Skin.xml Panel): lanes 0–198,
+     right lane frame 198–204, keyboard panel 0–204 (its 6-px rim is the
+     frame's foot), LIFE / pill column starts at x=204. Everything to the
+     right (life column, dashboard, recording overlay) keys off panelR so
+     the keyboard, JAM bar and score can never overlap the life bar. */
+  layout.panelR = layout.laneX + 204 * layout.scale;
+  layout.lifeX = layout.panelR;
   layout.lifeW = Math.max(22, Math.min(74, layout.laneAreaW * 0.21));
 }
 window.addEventListener("resize", resize);
@@ -106,8 +112,9 @@ function draw(now){
   g.fillRect(laneX, 0, laneAreaW, judgeY);
   if (imgReady(skin.main)){
     g.drawImage(skin.main, 199, 1, 3, 160, laneX - 3, 0, 3, judgeY);
-    g.drawImage(skin.main, 203, 1, 9, 250, laneX + laneAreaW, 0, 7, judgeY * 0.52);
-    g.drawImage(skin.main, 213, 1, 9, 230, laneX + laneAreaW, judgeY * 0.52, 7, judgeY * 0.48);
+    const fw = layout.panelR - (laneX + laneAreaW);   /* = 6·k, fills up to the life column */
+    g.drawImage(skin.main, 203, 1, 9, 250, laneX + laneAreaW, 0, fw, judgeY * 0.52);
+    g.drawImage(skin.main, 213, 1, 9, 230, laneX + laneAreaW, judgeY * 0.52, fw, judgeY * 0.48);
   }
 
   /* Key beams (channel-active): pressing a lane lights the whole lane
