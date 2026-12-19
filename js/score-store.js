@@ -29,6 +29,7 @@
    the read side over. */
 const SCORE_DB = "o2jam-scores", SCORE_DB_VERSION = 1;
 const CHART_ID_VERSION = "c1", RULESET_VERSION = "rs1", SCORE_SCHEMA = 1;
+const SCORE_RULES_VERSION = 2;     /* = stats.run.rulesVersion in gameplay.js */
 let scoreDbPromise = null;
 function scoreDb(){
   if (scoreDbPromise) return scoreDbPromise;
@@ -126,6 +127,25 @@ function scoreRunBegin(entry, ch, chartIdx, run, missDmg){
   return ctx;
 }
 
+/* ---- device id (S02/S03: which device a run came from) ---- */
+let scoreDeviceIdCache = null;
+async function scoreDeviceId(){
+  if (scoreDeviceIdCache) return scoreDeviceIdCache;
+  try{
+    const db = await scoreDb();
+    const tx = db.transaction("migrationMeta", "readwrite"), st = tx.objectStore("migrationMeta");
+    const done = idbDone(tx);
+    let row = await idbReq(st.get("device"));
+    if (!row){
+      row = { key: "device", deviceId: (crypto.randomUUID ? crypto.randomUUID() : "d-" + Date.now().toString(36) + Math.random().toString(36).slice(2)),
+              createdAt: Date.now() };
+      st.put(row);
+    }
+    await done;
+    scoreDeviceIdCache = row.deviceId;
+  }catch(e){ scoreDeviceIdCache = null; }
+  return scoreDeviceIdCache;
+}
 /* ---- summaries ---- */
 function runBrief(r){
   return { runId: r.runId, score: r.score, grade: r.grade, acc: r.acc, maxCombo: r.maxCombo, maxJam: r.maxJam,
@@ -134,6 +154,7 @@ function runBrief(r){
 }
 /* strict ">" keeps the earlier run on a tie (stable, never flips) */
 function summaryAdd(prev, r){
+  if (r.deleted) return { s: prev, isNew: false };
   const s = prev ? JSON.parse(JSON.stringify(prev)) : {
     key: r.chartId + "|" + r.rulesetId, chartId: r.chartId, rulesetId: r.rulesetId, rules: r.rules,
     best: null, bestFail: null,
@@ -152,6 +173,140 @@ function summaryAdd(prev, r){
     if (!s.best || r.score > s.best.score){ isNew = true; s.best = runBrief(r); }
   } else if (!s.bestFail || r.score > s.bestFail.score) s.bestFail = runBrief(r);
   return { s, isNew };
+}
+
+/* Rebuild one (chart, ruleset) summary from its runs (deleted runs skipped).
+   Runs are the source of truth: imports, sync and deletes all go through
+   here, so play counts are never added together. Same order every time
+   (finishedAt, then runId), so ties resolve the same way. */
+async function recomputeSummaryTx(tx, chartId, rulesetId){
+  const runs = (await idbReq(tx.objectStore("runs").index("chartRule").getAll([chartId, rulesetId])))
+    .filter(r => !r.deleted && r.valid !== false)
+    .sort((a, b) => a.finishedAt - b.finishedAt || (a.runId < b.runId ? -1 : 1));
+  const key = chartId + "|" + rulesetId;
+  if (!runs.length){ tx.objectStore("summaries").delete(key); return null; }
+  let s = null;
+  for (const r of runs) s = summaryAdd(s, r).s;
+  tx.objectStore("summaries").put(s);
+  return s;
+}
+async function recomputeSummaries(pairs){
+  const db = await scoreDb();
+  const tx = db.transaction(["runs", "summaries"], "readwrite");
+  const done = idbDone(tx);
+  const out = [];
+  for (const [c, r] of pairs) out.push(await recomputeSummaryTx(tx, c, r));
+  await done;
+  out.forEach((s, i) => { if (s) scoreIndexNote(s); else scoreIdx.sums.delete(pairs[i][0] + "|" + pairs[i][1]); });
+  scoreIndexRebuildByChart();
+  return out;
+}
+/* delete = tombstone (kept, never synced back to life by an older device) */
+async function scoreDeleteRun(runId){
+  const db = await scoreDb();
+  const tx = db.transaction(["runs", "summaries", "syncQueue"], "readwrite");
+  const done = idbDone(tx);
+  const r = await idbReq(tx.objectStore("runs").get(runId));
+  if (!r || r.deleted){ await done; return false; }
+  r.deleted = true; r.deletedAt = Date.now();
+  tx.objectStore("runs").put(r);
+  tx.objectStore("syncQueue").put({ runId, at: r.deletedAt, state: "pending", op: "delete" });
+  const s = await recomputeSummaryTx(tx, r.chartId, r.rulesetId);
+  await done;
+  if (s) scoreIndexNote(s); else scoreIdx.sums.delete(r.chartId + "|" + r.rulesetId);
+  scoreIndexRebuildByChart();
+  return true;
+}
+
+/* ---- in-memory read index for the song list (S02) ----
+   summaries by key, best summary per chartId, legacyKey → chartId (from
+   aliases + charts hashed in the background), legacy rows by legacyKey */
+const scoreIdx = { ready: false, sums: new Map(), byChart: new Map(), keyChart: new Map(), legacy: new Map() };
+function scoreIndexRebuildByChart(){
+  scoreIdx.byChart.clear();
+  for (const s of scoreIdx.sums.values()){
+    const arr = scoreIdx.byChart.get(s.chartId);
+    if (arr) arr.push(s); else scoreIdx.byChart.set(s.chartId, [s]);
+  }
+}
+function scoreIndexNote(s, legacyKey, chartId){
+  if (s){ scoreIdx.sums.set(s.key, s); scoreIndexRebuildByChart(); }
+  if (legacyKey && chartId) scoreIdx.keyChart.set(legacyKey, chartId);
+}
+async function scoreIndexLoad(){
+  try{
+    await scoreMigrateLegacy();
+    const db = await scoreDb();
+    const tx = db.transaction(["summaries", "aliases", "legacy"]);
+    const [sums, aliases, legacy] = await Promise.all([
+      idbReq(tx.objectStore("summaries").getAll()), idbReq(tx.objectStore("aliases").getAll()),
+      idbReq(tx.objectStore("legacy").getAll())]);
+    scoreIdx.sums = new Map(sums.map(s => [s.key, s]));
+    scoreIndexRebuildByChart();
+    for (const a of aliases) if (a.kind === "legacyKey" || a.kind === "songChart")
+      scoreIdx.keyChart.set(a.kind === "legacyKey" ? a.alias : a.alias.replace(/^song:/, "").replace("#", ":"), a.chartId);
+    scoreIdx.legacy = new Map(legacy.map(l => [l.legacyKey, l]));
+    scoreIdx.ready = true;
+    if (typeof renderLibrary === "function") renderLibrary();
+    scoreIndexWarm();
+  }catch(e){ scoreIdx.ready = false; }
+}
+/* hash every loaded chart in the background (a few per frame) so rows of
+   songs never played since S01 still find their chart's records */
+let scoreWarmBusy = false;
+async function scoreIndexWarm(){
+  if (scoreWarmBusy || typeof library === "undefined") return;
+  scoreWarmBusy = true;
+  try{
+    let n = 0, found = 0;
+    for (const entry of library.slice()){
+      for (let i = 0; i < (entry.charts || []).length; i++){
+        const key = entry.id + ":" + i;
+        if (scoreIdx.keyChart.has(key)) continue;
+        const ch = entry.charts[i];
+        let id = null;
+        if (ch && ch.notes && ch.notes.length) id = await computeChartId(entry.kind, ch).catch(() => null);
+        else if (entry.cloudSong && entry.cloudSong.chartIds) id = entry.cloudSong.chartIds[i] || null;
+        else if (entry.cloudBms) id = entry.cloudBms.chartId || null;
+        else if (entry.cloudDj) id = entry.cloudDj.chartId || null;
+        if (id){ scoreIdx.keyChart.set(key, id); if (scoreIdx.byChart.has(id)) found++; }
+        if (++n % 25 === 0) await new Promise(r => setTimeout(r, 0));
+      }
+    }
+    if (found && typeof renderLibrary === "function") renderLibrary();
+  } finally { scoreWarmBusy = false; }
+}
+/* the ruleset the player would get right now for this chart */
+function scoreCurrentRulesetId(entry, ch){
+  const keys = (typeof chartKeyMode === "function" && chartKeyMode(entry, ch)) || "7K";
+  const miss = typeof DIFFS !== "undefined" && DIFFS[settings.diff] ? DIFFS[settings.diff].missDmg : null;
+  return rulesetOf({ keys, judgeMode: settings.judgeMode || "bpm",
+    keyTiming: settings.keyTiming === "chart" ? "chart" : "press",
+    ringLane: settings.ringLane || "none", ringVis: settings.ringVis || "none",
+    death: !!settings.death, rulesVersion: SCORE_RULES_VERSION }, miss).id;
+}
+/* records for one list row. mode "current": the current ruleset only;
+   "any": the best clear across rulesets (ties: earlier). Returns
+   { chartId, summary, legacy } — summary null when not played (new system) */
+function scoreForRow(entry, chartIdx, mode){
+  const key = entry.id + ":" + chartIdx;
+  const chartId = scoreIdx.keyChart.get(key) || null;
+  const legacy = scoreIdx.legacy.get(key) || null;
+  let summary = null;
+  if (chartId){
+    const list = scoreIdx.byChart.get(chartId) || [];
+    if (mode === "any"){
+      for (const s of list){
+        if (!summary) { summary = s; continue; }
+        const a = s.best ? s.best.score : -1, b = summary.best ? summary.best.score : -1;
+        if (a > b || (a === b && s.best && summary.best && s.best.at < summary.best.at)) summary = s;
+      }
+    } else {
+      const rid = scoreCurrentRulesetId(entry, entry.charts[chartIdx]);
+      summary = list.find(s => s.rulesetId === rid) || null;
+    }
+  }
+  return { chartId, summary, legacy, rulesets: chartId ? (scoreIdx.byChart.get(chartId) || []).length : 0 };
 }
 
 /* Save one official run. Resolves { ok, isNew, prev, summary, chartId,
@@ -173,7 +328,8 @@ async function scoreSaveRun(ctx, res){
       meta: ctx.run ? { speed: ctx.run.speed, musicOffsetMs: ctx.run.musicOffsetMs, offsetMs: ctx.run.offsetMs } : null,
       valid: true, eligibility: "official",
       cloudChartId: ctx.cloudChartId || null,
-      cloudChartMatch: ctx.cloudChartId ? ctx.cloudChartId === chartId : null
+      cloudChartMatch: ctx.cloudChartId ? ctx.cloudChartId === chartId : null,
+      deviceId: await scoreDeviceId(), deleted: false
     };
     const tx = db.transaction(["runs", "summaries", "charts", "aliases", "legacy", "syncQueue"], "readwrite");
     const done = idbDone(tx);
@@ -198,6 +354,7 @@ async function scoreSaveRun(ctx, res){
     }
     tx.objectStore("syncQueue").put({ runId: r.runId, at: finishedAt, state: "pending" });
     await done;
+    scoreIndexNote(s, ctx.legacyKey, chartId);
     return { ok: true, isNew, prev: prevSum ? prevSum.best : null, summary: s, chartId, run: r,
              legacy: legacyRow ? legacyRow.record : null };
   }catch(e){
@@ -246,4 +403,4 @@ async function scoreStats(){
     .map(n => idbReq(tx.objectStore(n).count())));
   return { runs, summaries: sums, legacy, charts };
 }
-setTimeout(() => { scoreMigrateLegacy(); }, 1500);
+setTimeout(() => { scoreIndexLoad(); }, 1200);
