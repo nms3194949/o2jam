@@ -296,10 +296,16 @@ async function cloudMaterializeDj(ph){
   if (!real) throw new Error("載入後找不到這個譜面");
   return real;
 }
+/* S01: keep the index's chart ids on the real entry; the run compares them
+   with the chart id computed from the downloaded chart (cloudChartMatch) */
+function cloudKeepChartIds(real, ids){
+  if (real && Array.isArray(ids) && ids.some(Boolean)) real.cloudChartIds = ids.slice();
+  return real;
+}
 async function cloudMaterialize(ph){
   if (!ph || !ph.cloudPending) return ph;
-  if (ph.cloudBms) return cloudMaterializeBms(ph);
-  if (ph.cloudDj) return cloudMaterializeDj(ph);
+  if (ph.cloudBms) return cloudMaterializeBms(ph).then(r => cloudKeepChartIds(r, [ph.cloudBms.chartId]));
+  if (ph.cloudDj) return cloudMaterializeDj(ph).then(r => cloudKeepChartIds(r, [ph.cloudDj.chartId]));
   if (cloud.pending.has(ph.id)) return cloud.pending.get(ph.id);
   const s = ph.cloudSong, pre = cloudLocalPrefix(s.folder);
   const p = (async () => {
@@ -324,7 +330,7 @@ async function cloudMaterialize(ph){
               || library.find(e => e.id === "ojn:" + pre + s.base);
     if (!real) throw new Error("載入後找不到這首歌");
     library = library.filter(e => e !== ph);
-    return real;
+    return cloudKeepChartIds(real, s.chartIds);
   })();
   cloud.pending.set(ph.id, p);
   try { return await p; }
@@ -344,6 +350,13 @@ async function listOjFiles(dir){
     out.set(name.toLowerCase(), { name, handle: h, file: await h.getFile() });
   }
   return out;
+}
+/* index fields shared with S01 / M01; missing helpers just leave them out */
+async function cloudChartIdOf(kind, ch){
+  try{ return typeof computeChartId === "function" ? await computeChartId(kind, ch) : null; }catch(e){ return null; }
+}
+function cloudTitleMeta(raw, hint){
+  return typeof titleMetaFields === "function" ? titleMetaFields(raw, hint) : {};
 }
 async function cloudBuildIndexFrom(root, onProgress){
   const folders = [];
@@ -407,14 +420,20 @@ async function cloudBuildIndexFrom(root, onProgress){
         raw: h.rawText ? [hex(h.rawText.title), hex(h.rawText.artist), hex(h.rawText.noter)] : null,
         title: text.title || base, artist: text.artist || "", noter: text.noter || "",
         bpm: Math.round(h.bpm * 100) / 100, genre: h.genre,
-        levels: h.levels, notes: parsed.charts.map(c => c.notes.length)
+        levels: h.levels, notes: parsed.charts.map(c => c.notes.length),
+        /* index v4 (optional fields, older indexes still load): S01 chart
+           fingerprints per difficulty + M01 display title */
+        songId: "ojn:" + cloudLocalPrefix(f.tag) + base, textEncoding: text.encoding || null,
+        chartIds: await Promise.all(parsed.charts.map(c => cloudChartIdOf("ojn", c))),
+        ...cloudTitleMeta(text.title || base, text.encoding)
       });
     }
   }
   const skipped5k = [];
   const bms = bmsRoot ? await cloudScanBms(bmsRoot, onProgress, skipped5k) : [];
   const djmax = djRoot ? await cloudScanDjmax(djRoot, onProgress, skipped5k) : [];
-  return { version: 3, generated: new Date().toISOString(), songs, bms, djmax,
+  return { version: 4, chartIdVersion: typeof CHART_ID_VERSION !== "undefined" ? CHART_ID_VERSION : null,
+           generated: new Date().toISOString(), songs, bms, djmax,
            stats: { songs: songs.length, bmsCharts: bms.length, djmaxCharts: djmax.length,
                     djmaxPaks: new Set(djmax.map(d => d.pak).filter(Boolean)).size,
                     djmaxAnimPaks: new Set(djmax.filter(d => d.anim > 0).map(d => d.pak)).size,
@@ -438,7 +457,9 @@ async function cloudScanBms(bmsRoot, onProgress, skipped5k = []){
         out.push({ pack, chart: r, zip: "BMS/" + pack + ".zip",
                    title: p.title, artist: p.artist || "", genre: p.genre || "",
                    bpm: Math.round((p.bpm || 0) * 100) / 100, level: ch.level || 0,
-                   label: ch.label || "", keyMode: ch.keyMode || "", notes: (ch.notes || []).length });
+                   label: ch.label || "", keyMode: ch.keyMode || "", notes: (ch.notes || []).length,
+                   songId: "bms:" + (pack + "/" + r).toLowerCase(), chartId: await cloudChartIdOf("bms", ch),
+                   ...cloudTitleMeta(p.title, null) });
         if (onProgress && out.length % 10 === 0) onProgress(out.length, "BMS");
       }catch(e){ /* unreadable chart: skip */ }
     }
@@ -514,7 +535,10 @@ async function cloudScanDjmax(djRoot, onProgress, skipped5k = []){
                pakAddons: best && best.addons.length ? best.addons.map(a => ({ key: "DJMAX/" + a.rel, size: a.size })) : undefined,
                title: p.title, label: p.label, mode: p.mode, level: (p.charts[0] || {}).level || 0,
                bpm: Math.round((p.bpm || 0) * 100) / 100,
-               notes: (p.charts[0] && p.charts[0].notes || []).length });
+               notes: (p.charts[0] && p.charts[0].notes || []).length,
+               songId: "djmax:" + it.rel.split("/").pop().toLowerCase(),
+               chartId: p.charts[0] ? await cloudChartIdOf("djmax", p.charts[0]) : null,
+               ...cloudTitleMeta(p.title, null) });
   }
   return out;
 }

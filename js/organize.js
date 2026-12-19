@@ -363,12 +363,19 @@ async function exportLibraryPack(){
         keyMode: chartKeyMode(entry, c) || "7K", duration: c.duration,
         headerDuration: c.headerDuration || c.duration, trimSec: c.trimSec || 0,
         notes: c.notes, autoplay: c.autoplay, beatTimes: c.beatTimes || [],
+        tempo: c.tempo || [],          /* BPM changes / STOPs (scroll + S01 chart id) */
         bgaEvents: c.bgaEvents || entry.bgaEvents || []
       }))
     };
+    /* S01 chart fingerprints, computed from the same charts written above */
+    const packChartIds = await Promise.all(entry.charts.map(c =>
+      typeof computeChartId === "function" ? computeChartId(entry.kind, c).catch(() => null) : null));
     const manifest = {
-      format: "o2pack", version: 1,
+      format: "o2pack", version: 2,       /* v2 adds optional fields only; v1 packs still load */
       title: entry.title, artist: entry.artist || "", genre: entry.genre || "",
+      /* M01: original title above stays as-is; these are for display/search */
+      ...(typeof titleMetaFields === "function" ? titleMetaFields(entry.title, entry.textEncoding) : {}),
+      textEncoding: entry.textEncoding || null, songId: entry.id,
       bpm: entry.bpm, sourceKind: entry.kind, sourceFile: entry.fileName || "",
       noter: entry.noter || "",
       /* level keeps the original value (0 = unmarked, e.g. BMS
@@ -379,6 +386,7 @@ async function exportLibraryPack(){
                                           ? "未標等級（原始 #PLAYLEVEL 為 0 或缺失）"
                                           : "未標等級" }),
                                         notes: c.notes.length,
+                                        chartId: packChartIds[entry.charts.indexOf(c)] || null,
                                         duration: Math.round(c.duration) })),
       samples: sampleMap, cover: coverName, bga: bgaInfo,
       missing: entry.missingSamples || []
@@ -468,6 +476,7 @@ async function loadUnifiedPacks(records, job, onProgress){
         label: c.label, level: c.level || 0, keyMode: c.keyMode || null,
         notes: c.notes,
         autoplay: c.autoplay, beatTimes: c.beatTimes || [],
+        ...(Array.isArray(c.tempo) && c.tempo.length ? { tempo: c.tempo } : {}),
         bgaEvents: c.bgaEvents || [], trimSec: c.trimSec || 0,
         duration: c.duration, headerDuration: c.headerDuration || c.duration
       }));
@@ -485,6 +494,8 @@ async function loadUnifiedPacks(records, job, onProgress){
       const entry = {
         id: kind + ":pack:" + dir.toLowerCase(), kind, packed: true,
         title: manifest.title, artist: manifest.artist, noter: manifest.noter || manifest.artist,
+        textEncoding: manifest.textEncoding || undefined, packSongId: manifest.songId || null,
+        packChartIds: (manifest.charts || []).map(c => c && c.chartId || null),
         fileName: manifest.sourceFile || man.path, dir,
         genre: manifest.genre || "", bpm: manifest.bpm || 120,
         charts, samples, decoded: false,

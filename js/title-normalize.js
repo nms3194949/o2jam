@@ -69,5 +69,12 @@ function songDisplayTitle(entry){
   if (alias && alias.title) return alias.title;
   return normalizeSongText(entry.title || "", entry.textEncoding);
 }
+/* M01 fields written into the cloud index and .o2pack manifests: the
+   original title stays the source of truth, these are display helpers */
+function titleMetaFields(rawTitle, hint){
+  const display = normalizeSongText(rawTitle || "", hint);
+  const aliases = [...new Set([rawTitle || "", display].filter(Boolean))];
+  return { displayTitle: display, aliases, normalizationVersion: TITLE_NORM_VERSION };
+}
 /* search: a simplified or traditional query finds the same song */
 function normalizeSearchQuery(q){ return normalizeSongText(q, "gbk"); }

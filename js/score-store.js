@@ -115,8 +115,10 @@ function scoreRunBegin(entry, ch, chartIdx, run, missDmg){
     legacyKey: legacyKeyOf(entry, chartIdx), title: entry.title || "",
     displayTitle: typeof songDisplayTitle === "function" ? songDisplayTitle(entry) : entry.title || "",
     chartLabel: ch.label || "", level: ch.level || 0,
-    cloudChartId: (entry.cloudSong && entry.cloudSong.chartIds && entry.cloudSong.chartIds[chartIdx]) ||
-                  (entry.cloudBms && entry.cloudBms.chartId) || (entry.cloudDj && entry.cloudDj.chartId) || null,
+    /* the id the cloud index / .o2pack recorded for this chart, if any:
+       checked against the id hashed from the chart actually played */
+    cloudChartId: (entry.cloudChartIds && entry.cloudChartIds[chartIdx]) ||
+                  (entry.packChartIds && entry.packChartIds[chartIdx]) || null,
     ruleset: rulesetOf(run || {}, missDmg), run: run ? { ...run } : null,
     chartIdPromise: null
   };
