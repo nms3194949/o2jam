@@ -667,7 +667,7 @@ function renderDetail(){
     cover.hidden = true; empty.hidden = false;
     empty.textContent = entry && entry.kind === "djmax" ? "🎧" : entry && entry.kind === "bms" ? "🎹" : entry && entry.kind === "custom" ? "🎵" : "💿";
   }
-  if (!entry || !ch){ $("detailInfo").innerHTML = ""; return; }
+  if (!entry || !ch){ $("detailInfo").innerHTML = ""; if (typeof renderScoreDetail === "function") renderScoreDetail(null); return; }
   const tier = rowTier(entry, selected.chartIdx);
   const kindName = { ojn:"O2JAM", bms:"BMS", djmax:"DJMAX", builtin:"內建示範", custom:"自動生譜" }[entry.kind];
   const audioInfo = entry.kind === "ojn"
@@ -744,6 +744,7 @@ function renderDetail(){
   const favKey = entry.id + ":" + selected.chartIdx;
   $("favBtn").textContent = favorites.has(favKey) ? "★ 已在收藏夾（移除）" : "☆ 加入收藏夾";
   $("detailStartBtn").disabled = !ch.notes.length;
+  if (typeof renderScoreDetail === "function") renderScoreDetail(entry, selected.chartIdx);   /* S02 */
 }
 function collectIssues(){
   const unpaired = orphanOjms.map(n =>

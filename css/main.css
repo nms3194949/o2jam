@@ -531,6 +531,32 @@
   .detail-info{ font-size:12.5px; line-height:1.75; margin-top:9px; color:#d3ecfa; word-break:break-word; }
   .detail-info b{ color:#fff; }
   .detail-info .d-title{ font-size:14.5px; font-weight:900; color:#fff; line-height:1.45; }
+  /* S02 personal records under the detail box */
+  .detail-score{ grid-column:1 / -1; font-size:12.5px; line-height:1.7; color:#d3ecfa; margin-top:10px; }
+  .detail-score:empty{ display:none; }
+  .detail-score .ds-head{ font-weight:900; color:#E9D18A; letter-spacing:.06em; margin-top:4px; }
+  .detail-score .ds-rule{ width:100%; margin:3px 0; font-size:12px; font-weight:800; border-radius:7px; }
+  .detail-score .ds-rule-text, .detail-score .ds-dim{ color:#8fb0c4; font-size:11.5px; }
+  .detail-score .ds-best{ font-size:17px; font-weight:900; color:#fff; font-variant-numeric:tabular-nums; }
+  .detail-score .ds-best b{ display:inline-block; min-width:1.4em; text-align:center; border-radius:5px; padding:0 4px; background:#46525e; }
+  .detail-score .ds-best b.grade-S{ background:linear-gradient(180deg,#ffd84a,#e89b00); color:#4a2a00; }
+  .detail-score .ds-best b.grade-A{ background:linear-gradient(180deg,#ff6fa8,#d6246b); }
+  .detail-score .ds-best b.grade-B{ background:linear-gradient(180deg,#4fc3ff,#1f7fd6); }
+  .detail-score .ds-best b.grade-C{ background:linear-gradient(180deg,#59d88a,#23955a); }
+  .detail-score .ds-best.ds-nofc{ font-size:14px; color:#f3c77a; }
+  .detail-score .ds-fc{ font-size:11px; color:#fff3a8; letter-spacing:.06em; }
+  .detail-score .ds-counts{ font-variant-numeric:tabular-nums; }
+  .detail-score .c-cool{ color:#5ee7f5; } .detail-score .c-good{ color:#5ee08a; }
+  .detail-score .c-bad{ color:#ffb04d; } .detail-score .c-miss{ color:#e6edf2; }
+  .detail-score .ds-chart{ width:100%; height:64px; display:block; margin:4px 0;
+    background:rgba(0,0,0,.22); border-radius:8px; }
+  .detail-score .ds-runs summary{ cursor:pointer; font-weight:800; color:#bdeaff; }
+  .detail-score .ds-runlist{ max-height:180px; overflow:auto; }
+  .detail-score .ds-run{ display:grid; grid-template-columns:82px 1fr 22px 48px 34px; gap:4px;
+    font-variant-numeric:tabular-nums; font-size:11.5px; }
+  .detail-score .ds-run b{ text-align:right; color:#fff; }
+  .detail-score .ds-run.fail{ color:#8a99a8; }
+  .detail-score .ds-legacy{ margin-top:8px; padding-top:6px; border-top:1px dashed rgba(190,230,250,.3); }
   .detail-btn{
     width:100%; margin-top:9px; border-radius:11px; padding:9px 8px; font-weight:900; font-size:13px;
     border:1.5px solid rgba(150,220,250,.6); background:rgba(53,196,232,.14); color:#bdeaff;
