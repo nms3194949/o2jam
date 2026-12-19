@@ -112,7 +112,8 @@ function draw(now){
   if (imgReady(skin.main)){
     g.drawImage(skin.main, 199, 1, 3, 160, laneX - 3, 0, 3, judgeY);
     const fw = layout.panelR - (laneX + laneAreaW);   /* = 6·k, fills up to the life column */
-    g.drawImage(skin.main, 203, 1, 9, 250, laneX + laneAreaW, 0, fw, judgeY * 0.52);
+    /* top piece without the pill-slot ends baked into it (V07) */
+    g.drawImage(laneFrameTopClean(), 0, 0, 9, 250, laneX + laneAreaW, 0, fw, judgeY * 0.52);
     g.drawImage(skin.main, 213, 1, 9, 230, laneX + laneAreaW, judgeY * 0.52, fw, judgeY * 0.48);
   }
 
@@ -305,24 +306,20 @@ function draw(now){
     if (stats.jamCount > 0) drawJamCounter(cx, judgeY * 0.30, laneAreaW, stats.jamCount, now - stats.jamAt);
   }
 
-  /* life strip (original equalizer column) */
-  if (imgReady(skin.main2)){
-    g.drawImage(skin.main2, 0, 0, 37, 213, lifeX, 0, lifeW, judgeY * 0.36);
-    g.drawImage(skin.main2, 38, 0, 27, 345, lifeX, judgeY * 0.36, lifeW, H - judgeY * 0.36);
-    if (stats && (state === "playing" || state === "paused" || state === "finished"))
-      drawPills(lifeX, lifeW, judgeY * 0.36, stats, now);
-  }
+  /* LIFE module (V07): one layout for shell, pill sockets, LIFE label and
+     LED groove. The vector shell is cached (rebuilt on resize / DPR change
+     only); pills and the V06 LifeBar frames are drawn on top each frame. */
+  const lm = lifeModuleLayout();
+  drawLifeShell(lm);
+  if (stats && (state === "playing" || state === "paused" || state === "finished"))
+    drawPills(lm, stats, now);
   const life = Math.max(0, Math.min(100, stats ? stats.life : 100));
   if (imgReady(skin.main)){
-    /* LIFE groove inner rect inside the main2 strip drawn above:
-       src x 39–47 of 38+27, src y 36–336 of 345, segment top judgeY*0.36 */
-    const segTop = judgeY * 0.36, segH = H - segTop;
-    const eqX = lifeX + lifeW * (1.5 / 27), eqW = lifeW * (8 / 27);
-    const eqTop = segTop + segH * (36 / 345);
-    const eqBottom = segTop + segH * (336 / 345);
-    const eqH = eqBottom - eqTop;
+    /* same rect as before V07: src x 39–47 × y 36–336 of the 27×345 main2
+       LIFE piece, segment top judgeY·0.36 */
+    const m = lm.lifeMeterRect;
     const frac = Math.max(0, Math.min(1, life / 100));
-    drawLifeMeter(eqX, eqTop, eqW, eqH, frac, now, life < 30);
+    drawLifeMeter(m.x, m.y, m.w, m.h, frac, now, life < 30);
   }
 
   /* keyboard panel (original art) + JAM + score */
@@ -776,53 +773,340 @@ function skinBgSource(style){
   return c;
 }
 
-/* ---- pills: the five hatched slots at the top of the LIFE strip ----
-   Slot k (0 = top) sits at src x 1–24, y 2+31k … 29+31k of the 37×213
-   main2 top piece; pills fill from the bottom slot up, like the original. */
-function drawPills(lifeX, lifeW, topH, st, now){
-  const sx = lifeW / 37, sy = topH / 213;
+/* The right lane frame's top piece (main.png 203,1 9×250) carries the left
+   ends of the five pill slots (src x 207–211, y 3–157). It is drawn at
+   judgeY·0.52 while the pill bay is judgeY·0.36, so those ends never lined
+   up with the slots and showed as stray hatched fragments. V07 draws its
+   own sockets inside the LIFE column, so a cleaned copy fills that part of
+   the frame with the plain silver of the row just below the slots (src
+   y 160); the skin image itself is not changed. */
+const lfClean = { src: null, cv: null };
+function laneFrameTopClean(){
+  if (!imgReady(skin.main)) return null;
+  if (lfClean.src !== skin.main){
+    const cv = document.createElement("canvas");
+    cv.width = 9; cv.height = 250;
+    const c = cv.getContext("2d");
+    c.drawImage(skin.main, 203, 1, 9, 250, 0, 0, 9, 250);
+    c.drawImage(skin.main, 207, 160, 5, 1, 4, 2, 5, 156);
+    lfClean.src = skin.main; lfClean.cv = cv;
+  }
+  return lfClean.cv;
+}
+/* ---- V07 LIFE module: shell, pill sockets, LIFE label, LED groove ------
+   The column right of the keyboard used to be two main2 pieces (37×213
+   pill top + 27×345 LIFE strip) stretched to lifeW by different x/y
+   ratios, so the stem stepped where they met, the hatched slots and the
+   LIFE lettering blurred, and drawPills() worked out its own slot grid
+   (lifeW/37, topH/213) on top of slots already baked into the art.
+   Everything now comes from lifeModuleLayout(): the sockets, the pills and
+   their flashes all use the same pillSlots[] rects; the shell is vector
+   paths rendered once per size/DPR into an offscreen canvas; the LED
+   groove keeps the exact rect the V06 meter used. The original skin art
+   is untouched (main2 is still used by the dashboard). Horizontal bounds
+   stay inside [lifeX, lifeX + lifeW] (lifeX = panelR, V05). */
+const LIFE_MOD = {
+  SLOT_CX: 0.36, SLOT_W: 0.58,          /* pill sockets: centre line, width (× lifeW) */
+  STACK_END: 0.74,                      /* sockets end at 74% of the pill bay (orig. 157/213) */
+  METER_X: 1.5 / 27, METER_W: 8 / 27,   /* V06 LED rect (src x 39–47 of 38+27) */
+  METER_T: 36 / 345, METER_B: 336 / 345,
+  PILL_ANGLE: -0.62                     /* capsule tilt, as before */
+};
+function lifeModuleLayout(){
+  const { lifeW: w, judgeY, h: H } = layout;
+  const x = devSnap(layout.lifeX);
+  const topH = judgeY * 0.36, segH = Math.max(1, H - topH);
+  const bayTop = Math.max(2, topH * 0.012), stackEnd = topH * LIFE_MOD.STACK_END;
+  const pitch = (stackEnd - bayTop) / PILL_MAX;
+  const gap = Math.max(2, pitch * 0.12);
+  const sw = w * LIFE_MOD.SLOT_W, sh = Math.max(4, pitch - gap);
+  const scx = x + w * LIFE_MOD.SLOT_CX;
+  const pillSlots = [];
+  for (let i = 0; i < PILL_MAX; i++)          /* i = 0 is the top socket */
+    pillSlots.push({ x: scx - sw / 2, y: bayTop + gap / 2 + i * pitch, w: sw, h: sh,
+                     r: Math.min(sw, sh) * 0.16 });
+  const mT = topH + segH * LIFE_MOD.METER_T, mB = topH + segH * LIFE_MOD.METER_B;
+  const lifeMeterRect = { x: layout.lifeX + w * LIFE_MOD.METER_X, y: mT,
+                          w: w * LIFE_MOD.METER_W, h: mB - mT };
+  /* LIFE: squared engraved letters in the silver band right of the groove,
+     reading top to bottom with the letter tops facing outward (original) */
+  const cap = w * 0.29, glyphs = LIFE_GLYPHS.reduce((s, gl) => s + gl.w, 0);
+  const len = cap * (glyphs + LIFE_GLYPH_GAP * (LIFE_GLYPHS.length - 1));
+  const lcx = x + w * 0.655, lcy = topH + segH * 0.50;
+  const lifeLabelRect = { x: lcx - cap / 2, y: lcy - len / 2, w: cap, h: len };
+  const footH = Math.max(4, segH * 0.03);
+  return { x, w, H, topH, segH, footH, bayTop, stackEnd, gap,
+           shellBounds: { x, y: 0, w, h: H }, pillSlots, lifeMeterRect, lifeLabelRect,
+           key: [x, w, topH, H, canvas.width / Math.max(1, layout.wCss)].map(v => v.toFixed(2)).join() };
+}
+/* squared letter strokes in cap units (u along the word, v across) */
+const LIFE_GLYPH_GAP = 0.26, LIFE_STROKE = 0.2;
+const LIFE_GLYPHS = [
+  { w: 0.62, r: s => [[0, 0, s, 1], [0, 1 - s, 0.62, s]] },                                  /* L */
+  { w: 0.2,  r: s => [[0, 0, 0.2, 1]] },                                                     /* I */
+  { w: 0.62, r: s => [[0, 0, s, 1], [0, 0, 0.62, s], [0, 0.5 - s / 2, 0.52, s]] },             /* F */
+  { w: 0.62, r: s => [[0, 0, s, 1], [0, 0, 0.62, s], [0, 0.5 - s / 2, 0.52, s], [0, 1 - s, 0.62, s]] } /* E */
+];
+/* right outline of the shell, as points with vertical tangents at the
+   extremes so the curve is C1-continuous from the pill bay to the foot */
+function lifeShellPath(c, L){
+  const { w, topH, segH, H, footH, stackEnd } = L;
+  const X = f => w * f;                       /* cache space: x = 0 is lifeX */
+  const yB = topH * 0.30, yN = topH + segH * 0.035;
+  const yW1 = topH + segH * 0.28, yW2 = topH + segH * 0.72, yE = H - footH - segH * 0.03;
+  c.beginPath();
+  c.moveTo(0, 0);
+  c.lineTo(X(0.84), 0);
+  c.bezierCurveTo(X(0.875), topH * 0.08, X(0.91), topH * 0.18, X(0.91), yB);
+  c.bezierCurveTo(X(0.91), stackEnd + topH * 0.10, X(0.50), yN - topH * 0.07, X(0.50), yN);
+  c.bezierCurveTo(X(0.50), yN + segH * 0.07, X(0.90), yW1 - segH * 0.11, X(0.90), yW1);
+  c.lineTo(X(0.90), yW2);
+  c.bezierCurveTo(X(0.90), yW2 + segH * 0.10, X(0.70), yE - segH * 0.09, X(0.70), yE);
+  c.lineTo(X(0.70), H - footH);
+  c.lineTo(0, H - footH);
+  c.closePath();
+}
+function rrPath(c, x, y, w, h, r){
+  r = Math.max(0, Math.min(r, w / 2, h / 2));
+  c.beginPath();
+  c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r);
+  c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r);
+  c.arcTo(x, y, x + w, y, r); c.closePath();
+}
+/* inner shadow along a closed path: the outside region casts a blurred
+   shadow inward (shadow offsets/blur are in device px, not transformed) */
+function innerShade(c, pathFn, color, blur, ox, oy, dpr, big){
+  c.save();
+  pathFn(); c.clip();
+  c.shadowColor = color; c.shadowBlur = blur * dpr;
+  c.shadowOffsetX = ox * dpr; c.shadowOffsetY = oy * dpr;
+  pathFn();
+  c.rect(-big, -big, big * 3, big * 3);
+  c.fillStyle = "#000";
+  c.fill("evenodd");
+  c.restore();
+}
+const lifeModCache = { key: "", dpr: 1, shell: null, socket: null, pill: null };
+function lifeModCanvas(wCss, hCss, dpr){
+  const cv = document.createElement("canvas");
+  cv.width = Math.max(1, Math.ceil(wCss * dpr)); cv.height = Math.max(1, Math.ceil(hCss * dpr));
+  const c = cv.getContext("2d");
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { cv, c };
+}
+function buildLifeShell(L, dpr){
+  const { w, H, x: ox } = L;
+  const { cv, c } = lifeModCanvas(w, H, dpr);
+  const px = 1 / dpr, big = Math.max(w, H);
+  const shell = () => lifeShellPath(c, L);
+  /* body: brushed silver, lit from the upper left like the skin art */
+  c.save();
+  c.shadowColor = "rgba(0,0,0,.55)"; c.shadowBlur = 2.5 * dpr;
+  c.shadowOffsetX = 1.2 * dpr; c.shadowOffsetY = 0.6 * dpr;
+  shell();
+  const body = c.createLinearGradient(0, 0, w * 0.92, 0);
+  body.addColorStop(0, "#b4bac2"); body.addColorStop(0.16, "#dde1e6");
+  body.addColorStop(0.42, "#f2f4f6"); body.addColorStop(0.72, "#d4d8dd");
+  body.addColorStop(1, "#9ea5ae");
+  c.fillStyle = body; c.fill();
+  c.restore();
+  const sheen = c.createLinearGradient(0, 0, 0, H);      /* faint vertical sheen */
+  sheen.addColorStop(0, "rgba(255,255,255,.18)"); sheen.addColorStop(0.35, "rgba(255,255,255,0)");
+  sheen.addColorStop(0.75, "rgba(0,0,0,0)"); sheen.addColorStop(1, "rgba(0,0,0,.10)");
+  c.save(); shell(); c.clip(); c.fillStyle = sheen; c.fillRect(0, 0, w, H); c.restore();
+  /* thickness: shade inside the outer curve, light inside the upper-left */
+  innerShade(c, shell, "rgba(40,46,58,.55)", Math.max(2, w * 0.07), -Math.max(1.5, w * 0.035), 0, dpr, big);
+  innerShade(c, shell, "rgba(255,255,255,.75)", 1.5, 1, 1, dpr, big);
+  /* outline */
+  shell();
+  c.lineJoin = "round";
+  c.strokeStyle = "rgba(38,42,50,.95)"; c.lineWidth = Math.max(1, w / 60); c.stroke();
+
+  /* pill sockets: recessed metal wells, hatch kept fine and low-contrast */
+  for (const s of L.pillSlots){
+    const sx = s.x - ox, sy = s.y, sw = s.w, sh = s.h, r = s.r;
+    const rim = Math.max(1, Math.min(sw, sh) * 0.06);
+    rrPath(c, sx - px, sy + px, sw + 2 * px, sh + px, r + px);      /* lip highlight below */
+    c.fillStyle = "rgba(255,255,255,.85)"; c.fill();
+    rrPath(c, sx, sy, sw, sh, r);
+    c.fillStyle = "#3a3e45"; c.fill();
+    const ix = sx + rim, iy = sy + rim, iw = sw - 2 * rim, ih = sh - 2 * rim, ir = Math.max(0, r - rim);
+    const well = () => rrPath(c, ix, iy, iw, ih, ir);
+    well();
+    const wg = c.createLinearGradient(0, iy, 0, iy + ih);
+    wg.addColorStop(0, "#5f646c"); wg.addColorStop(1, "#767b83");
+    c.fillStyle = wg; c.fill();
+    c.save(); well(); c.clip();
+    const per = Math.max(3.2, iw / 6.5), sw2 = per * 0.42;
+    c.fillStyle = "rgba(205,212,222,.2)";
+    for (let t = -ih; t < iw + ih; t += per){                       /* "/" stripes */
+      c.beginPath();
+      c.moveTo(ix + t, iy + ih); c.lineTo(ix + t + sw2, iy + ih);
+      c.lineTo(ix + t + sw2 + ih, iy); c.lineTo(ix + t + ih, iy); c.closePath(); c.fill();
+    }
+    c.restore();
+    innerShade(c, well, "rgba(0,0,0,.7)", Math.max(1.5, ih * 0.12), 0, Math.max(1, ih * 0.06), dpr, big);
+  }
+
+  /* LED groove housing around the V06 meter rect */
+  const m = L.lifeMeterRect;
+  const gp = Math.max(1.2, w * 0.03);
+  const gx = m.x - ox - gp, gy = m.y - gp * 1.4, gw = m.w + gp * 2, gh = m.h + gp * 2.4;
+  const groove = () => rrPath(c, gx, gy, gw, gh, gw * 0.42);
+  rrPath(c, gx - px, gy + px, gw + 2 * px, gh + px, gw * 0.42);
+  c.fillStyle = "rgba(255,255,255,.8)"; c.fill();
+  groove(); c.fillStyle = "#2d3138"; c.fill();
+  rrPath(c, gx + gp * 0.45, gy + gp * 0.45, gw - gp * 0.9, gh - gp * 0.9, (gw - gp) * 0.42);
+  c.fillStyle = "#151a22"; c.fill();
+  innerShade(c, groove, "rgba(0,0,0,.8)", Math.max(1.5, gw * 0.12), Math.max(0.8, gw * 0.05), 0, dpr, big);
+
+  /* LIFE lettering: debossed (light lip below/right, dark letter) */
+  const lb = L.lifeLabelRect, cap = lb.w;
+  const word = c2 => {
+    c2.beginPath();
+    let u = 0;
+    for (const gl of LIFE_GLYPHS){
+      for (const [a, b, rw, rh] of gl.r(LIFE_STROKE))
+        c2.rect((u + a) * cap, (b - 0.5) * cap, rw * cap, rh * cap);
+      u += gl.w + LIFE_GLYPH_GAP;
+    }
+  };
+  const lcx = lb.x - ox + lb.w / 2, lcy = lb.y;
+  for (const [dx, dy, col] of [[0.8 * px + w * 0.008, 0.8 * px + w * 0.008, "rgba(255,255,255,.9)"],
+                               [0, 0, "#7d838c"]]){
+    c.save();
+    c.translate(lcx + dx, lcy + dy);
+    c.rotate(Math.PI / 2);
+    word(c); c.fillStyle = col; c.fill();
+    c.restore();
+  }
+  c.save();                                                           /* inner shadow in the letters */
+  c.translate(lcx, lcy); c.rotate(Math.PI / 2);
+  word(c); c.clip();
+  c.rotate(-Math.PI / 2);
+  c.fillStyle = "rgba(40,44,52,.45)";
+  c.fillRect(-cap, -cap * 0.2, cap * 0.6 + cap, lb.h + cap * 0.4);
+  c.restore();
+
+  /* foot plate */
+  const fy = H - L.footH, fw = w * 0.94;
+  const fg = c.createLinearGradient(0, fy, 0, H);
+  fg.addColorStop(0, "#a8aeb6"); fg.addColorStop(0.35, "#868c95"); fg.addColorStop(1, "#5b616a");
+  rrPath(c, 0, fy, fw, L.footH + 2, Math.min(3, L.footH * 0.4));
+  c.fillStyle = fg; c.fill();
+  c.strokeStyle = "rgba(38,42,50,.95)"; c.lineWidth = Math.max(1, w / 60); c.stroke();
+  c.fillStyle = "rgba(255,255,255,.55)"; c.fillRect(1, fy + px, fw - 3, px);
+  return cv;
+}
+/* backing plate for an occupied socket (one size for all five) */
+function buildPillSocket(L, dpr){
+  const s = L.pillSlots[0];
+  const { cv, c } = lifeModCanvas(s.w, s.h, dpr);
+  const rim = Math.max(1, Math.min(s.w, s.h) * 0.06), pad = rim + Math.max(0.8, Math.min(s.w, s.h) * 0.04);
+  const x = pad, y = pad, w = s.w - 2 * pad, h = s.h - 2 * pad, r = Math.max(0, s.r - pad * 0.7);
+  const plate = () => rrPath(c, x, y, w, h, r);
+  plate();
+  const pg = c.createLinearGradient(0, y, 0, y + h);
+  pg.addColorStop(0, "#33475f"); pg.addColorStop(0.5, "#1f3047"); pg.addColorStop(1, "#142234");
+  c.fillStyle = pg; c.fill();
+  const cg = c.createRadialGradient(x + w / 2, y + h * 0.55, 0, x + w / 2, y + h * 0.55, Math.max(w, h) * 0.6);
+  cg.addColorStop(0, "rgba(130,180,240,.28)"); cg.addColorStop(1, "rgba(130,180,240,0)");
+  c.fillStyle = cg; c.fill();
+  innerShade(c, plate, "rgba(0,0,0,.65)", Math.max(1.2, h * 0.1), 0, Math.max(0.8, h * 0.05), dpr, s.w + s.h);
+  plate();
+  c.strokeStyle = "rgba(160,205,255,.42)"; c.lineWidth = Math.max(0.8, 1 / dpr); c.stroke();
+  return cv;
+}
+/* the capsule itself, supersampled ×2 into a socket-sized sprite. Size: the
+   tilted capsule's end caps just clear the socket's inner padding. */
+function pillSize(s){
+  const th = Math.abs(LIFE_MOD.PILL_ANGLE), ca = Math.cos(th), sa = Math.sin(th), q = 0.42;
+  const pad = Math.max(2, Math.min(s.w, s.h) * 0.1);
+  const L = Math.min((s.w - 2 * pad) / ((1 - q) * ca + q), (s.h - 2 * pad) / ((1 - q) * sa + q));
+  return { L, T: L * q };
+}
+function buildPill(Lm, dpr){
+  const s = Lm.pillSlots[0], ps = pillSize(s);
+  const ss = dpr * 2;
+  const { cv, c } = lifeModCanvas(s.w, s.h, ss);
+  const L = ps.L, T = ps.T, r = T / 2;
+  c.translate(s.w / 2, s.h / 2);
+  c.rotate(LIFE_MOD.PILL_ANGLE);
+  const cap = () => rrPath(c, -L / 2, -T / 2, L, T, r);
+  c.save();                                                  /* contact shadow on the plate */
+  c.shadowColor = "rgba(0,0,0,.55)"; c.shadowBlur = Math.max(1.5, T * 0.25) * ss;
+  c.shadowOffsetY = Math.max(0.8, T * 0.12) * ss;
+  cap(); c.fillStyle = "#8a1020"; c.fill();
+  c.restore();
+  c.save(); cap(); c.clip();
+  let gr = c.createLinearGradient(0, -T / 2, 0, T / 2);
+  gr.addColorStop(0, "#ff9ba8"); gr.addColorStop(0.28, "#f2384f");
+  gr.addColorStop(0.7, "#c4142e"); gr.addColorStop(1, "#7a0a1b");
+  c.fillStyle = gr; c.fillRect(-L / 2, -T / 2, L / 2, T);
+  gr = c.createLinearGradient(0, -T / 2, 0, T / 2);
+  gr.addColorStop(0, "#ffffff"); gr.addColorStop(0.35, "#f4f7fa");
+  gr.addColorStop(0.75, "#d3dae3"); gr.addColorStop(1, "#97a3b2");
+  c.fillStyle = gr; c.fillRect(0, -T / 2, L / 2, T);
+  const ends = c.createLinearGradient(-L / 2, 0, L / 2, 0);   /* rounded ends read as 3-D */
+  ends.addColorStop(0, "rgba(0,0,0,.28)"); ends.addColorStop(0.16, "rgba(0,0,0,0)");
+  ends.addColorStop(0.84, "rgba(0,0,0,0)"); ends.addColorStop(1, "rgba(0,0,0,.22)");
+  c.fillStyle = ends; c.fillRect(-L / 2, -T / 2, L, T);
+  c.fillStyle = "rgba(60,20,30,.45)";                         /* seam */
+  c.fillRect(-Math.max(0.5, T * 0.04), -T / 2, Math.max(1, T * 0.08), T);
+  c.fillStyle = "rgba(255,255,255,.62)";                      /* gloss */
+  rrPath(c, -L / 2 + r * 0.55, -T / 2 + T * 0.13, L - r * 1.1, T * 0.2, T * 0.1); c.fill();
+  c.restore();
+  cap(); c.strokeStyle = "rgba(50,10,20,.6)"; c.lineWidth = Math.max(0.7, T * 0.06); c.stroke();
+  return { cv, w: s.w, h: s.h };
+}
+function lifeModAssets(L){
+  if (lifeModCache.key !== L.key){
+    const dpr = canvas.width / Math.max(1, layout.wCss);
+    lifeModCache.key = L.key; lifeModCache.dpr = dpr;
+    lifeModCache.shell = buildLifeShell(L, dpr);
+    lifeModCache.socket = buildPillSocket(L, dpr);
+    lifeModCache.pill = buildPill(L, dpr);
+  }
+  return lifeModCache;
+}
+function drawLifeShell(L){
+  const a = lifeModAssets(L);
+  const dpr = canvas.width / Math.max(1, layout.wCss);
+  g.drawImage(a.shell, L.x, 0, a.shell.width / dpr, a.shell.height / dpr);
+}
+/* pills fill from the bottom socket up and are used from the top, as before;
+   the gain pop and the use flash stay inside their own socket */
+function drawPills(L, st, now){
+  const a = lifeModAssets(L);
   const gained = now - st.pillAt, used = now - st.pillUsedAt;
   for (let k = 0; k < PILL_MAX; k++){
-    const slot = PILL_MAX - 1 - k;                  /* k-th pill → slot from bottom */
-    const x = lifeX + 1.5 * sx, y = (2.5 + 31 * slot) * sy;
-    const w = 22.5 * sx, h = 26.5 * sy;
+    const s = L.pillSlots[PILL_MAX - 1 - k];          /* k-th pill → socket from bottom */
     if (k >= st.pills){
-      if (k === st.pills && used < 320){            /* just consumed: white flash */
-        g.fillStyle = "rgba(255,255,255," + (0.7 * (1 - used / 320)).toFixed(3) + ")";
-        roundRectPath(x, y, w, h, Math.min(w, h) * 0.18); g.fill();
+      if (k === st.pills && used < 320){              /* just consumed: white flash */
+        g.save();
+        roundRectPath(s.x, s.y, s.w, s.h, s.r); g.clip();
+        g.fillStyle = "rgba(255,255,255," + (0.75 * (1 - used / 320)).toFixed(3) + ")";
+        g.fillRect(s.x, s.y, s.w, s.h);
+        g.restore();
       }
       continue;
     }
+    g.drawImage(a.socket, s.x, s.y, a.socket.width / a.dpr, a.socket.height / a.dpr);
     const isNew = k === st.pills - 1 && gained < 500;
-    const pop = isNew ? 1 + 0.35 * Math.sin(Math.min(1, gained / 500) * Math.PI) : 1;
+    const pop = isNew ? 1 + 0.14 * Math.sin(Math.min(1, gained / 500) * Math.PI) : 1;
+    const pw = a.pill.w * pop, ph = a.pill.h * pop;
     g.save();
-    g.translate(x + w / 2, y + h / 2);
-    g.rotate(-0.62);
-    const L = Math.min(w, h) * 1.02 * pop, T = L * 0.44, r = T / 2;
-    g.fillStyle = "rgba(0,0,0,.35)";                 /* shadow */
-    roundRectPath(-L / 2 + 1, -T / 2 + 1.5, L, T, r); g.fill();
-    g.save();
-    roundRectPath(-L / 2, -T / 2, L, T, r); g.clip();
-    let gr = g.createLinearGradient(0, -T / 2, 0, T / 2);
-    gr.addColorStop(0, "#ff8a99"); gr.addColorStop(0.5, "#e8243f"); gr.addColorStop(1, "#9c0f24");
-    g.fillStyle = gr; g.fillRect(-L / 2, -T / 2, L / 2, T);
-    gr = g.createLinearGradient(0, -T / 2, 0, T / 2);
-    gr.addColorStop(0, "#ffffff"); gr.addColorStop(0.55, "#e9eef4"); gr.addColorStop(1, "#aab6c4");
-    g.fillStyle = gr; g.fillRect(0, -T / 2, L / 2, T);
-    g.fillStyle = "rgba(255,255,255,.55)";           /* gloss */
-    roundRectPath(-L / 2 + r * 0.5, -T / 2 + T * 0.12, L - r, T * 0.22, T * 0.11); g.fill();
-    g.restore();
-    g.strokeStyle = "rgba(40,10,20,.55)"; g.lineWidth = Math.max(1, T * 0.07);
-    roundRectPath(-L / 2, -T / 2, L, T, r); g.stroke();
-    g.restore();
+    roundRectPath(s.x, s.y, s.w, s.h, s.r); g.clip();
+    g.drawImage(a.pill.cv, s.x + (s.w - pw) / 2, s.y + (s.h - ph) / 2, pw, ph);
     if (isNew){
-      const gl = g.createRadialGradient(x + w / 2, y + h / 2, 0, x + w / 2, y + h / 2, w);
+      const cx = s.x + s.w / 2, cy = s.y + s.h / 2;
+      const gl = g.createRadialGradient(cx, cy, 0, cx, cy, Math.max(s.w, s.h) * 0.7);
       gl.addColorStop(0, "rgba(255,230,160," + (0.8 * (1 - gained / 500)).toFixed(3) + ")");
       gl.addColorStop(1, "rgba(255,230,160,0)");
       g.globalCompositeOperation = "lighter";
-      g.fillStyle = gl; g.fillRect(x - w / 2, y - h / 2, w * 2, h * 2);
-      g.globalCompositeOperation = "source-over";
+      g.fillStyle = gl; g.fillRect(s.x, s.y, s.w, s.h);
     }
+    g.restore();
   }
 }
 /* ---- 節拍測試 HUD over the (empty) lanes ---- */
