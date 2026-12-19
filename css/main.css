@@ -796,3 +796,20 @@ body.fs-play #quickHud{ top:52px; }
   color:#241800; background:linear-gradient(180deg,#ffe48f,#e9b43c);
   border-radius:99px; padding:0 12px; box-shadow:0 0 0 2px rgba(233,180,60,.35);
 }
+
+/* 新版本提示 (only on the song list / result screen, never during a run) */
+#updateBar{
+  position:absolute; top:10px; left:50%; transform:translateX(-50%); z-index:40;
+  display:flex; align-items:center; gap:10px; padding:8px 10px 8px 16px; border-radius:99px;
+  font:900 13.5px 'Noto Sans TC',sans-serif; color:#fff; max-width:calc(100% - 20px);
+  background:rgba(6,40,66,.94); border:1.5px solid rgba(233,180,60,.85);
+  box-shadow:0 6px 20px rgba(0,15,30,.55);
+}
+#updateBar[hidden]{ display:none; }
+#updateBar span{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#updateBar button{
+  flex:none; border-radius:99px; padding:6px 14px; font:900 13px 'Noto Sans TC',sans-serif; cursor:pointer;
+  border:1.5px solid rgba(190,230,250,.75); background:rgba(255,255,255,.08); color:#fff;
+}
+#updateBar #updateNowBtn{ color:#241800; background:linear-gradient(180deg,#ffe48f,#e9b43c); border-color:#fff3c4; }
+@media (max-width:760px){ #updateBar{ top:6px; font-size:12px; gap:6px; } }

@@ -766,3 +766,63 @@ $("djBgaScanBtn").addEventListener("click", e => { e.currentTarget.blur(); djmax
 $("djCmpBtn").addEventListener("click", e => { e.currentTarget.blur(); djmaxComparePickOld(); });
 $("djCmpBtn2").addEventListener("click", e => { e.currentTarget.blur(); djmaxComparePickNew(); });
 $("mania5kBtn").addEventListener("click", e => { e.currentTarget.blur(); mania5kScan(); });
+
+/* ---------------- 新版本提示 ----------------
+   This page knows its own build from the ?v= on its main.js tag. Every few
+   minutes (and when the tab comes back) it fetches index.html with the
+   browser cache bypassed and reads the ?v= there. A different build shows a
+   bar with 立即更新. The bar never appears during a run (playing / paused)
+   or while recording: it waits for the song list or the result screen.
+   立即更新 reloads through a one-off ?u= address so the cached index.html is
+   not reused, then the address is cleaned again. Settings/favourites are
+   saved first; records are already saved as each run ends. */
+const APP_VERSION = (() => {
+  const tag = [...document.scripts].find(x => /js\/main\.js\?v=/.test(x.src));
+  const m = tag && tag.src.match(/[?&]v=([^&#]+)/);
+  return m ? m[1] : "";
+})();
+let updateRemote = "", updateDismissed = "", updateChecking = false, updateLastCheck = 0;
+const UPDATE_EVERY_MS = 5 * 60 * 1000;
+(function cleanUpdateParam(){
+  try{
+    const u = new URL(location.href);
+    if (u.searchParams.has("u")){ u.searchParams.delete("u"); history.replaceState(null, "", u.pathname + u.search + u.hash); }
+  }catch(e){}
+})();
+async function checkForUpdate(){
+  if (!APP_VERSION || updateChecking || !/^https?:$/.test(location.protocol)) return;
+  updateChecking = true; updateLastCheck = Date.now();
+  try{
+    const res = await fetch(location.pathname.replace(/[^/]*$/, "") + "index.html?_=" + Date.now(), { cache: "no-store" });
+    if (!res.ok) return;
+    const m = (await res.text()).match(/js\/main\.js\?v=([^"'&#\s]+)/);
+    if (m && m[1] !== APP_VERSION) updateRemote = m[1];
+  }catch(e){ /* offline: try again later */ }
+  finally{ updateChecking = false; syncUpdateBar(); }
+}
+function syncUpdateBar(){
+  const bar = $("updateBar");
+  if (!bar) return;
+  const show = !!updateRemote && updateRemote !== updateDismissed &&
+               (state === "idle" || state === "finished") && !recState;
+  if (show) $("updateText").textContent = "有新版本（" + updateRemote + "），按「立即更新」載入";
+  if (bar.hidden === !show) return;
+  bar.hidden = !show;
+}
+$("updateNowBtn").addEventListener("click", () => {
+  try{ saveStoredState(); }catch(e){}
+  const u = new URL(location.href);
+  u.searchParams.set("u", updateRemote || String(Date.now()));
+  location.replace(u.pathname + u.search + u.hash);
+});
+$("updateLaterBtn").addEventListener("click", e => {
+  updateDismissed = updateRemote; syncUpdateBar(); e.currentTarget.blur();
+});
+setInterval(() => {
+  syncUpdateBar();
+  if (Date.now() - updateLastCheck > UPDATE_EVERY_MS && !document.hidden) checkForUpdate();
+}, 1000);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && Date.now() - updateLastCheck > 60 * 1000) checkForUpdate();
+});
+updateLastCheck = Date.now() - UPDATE_EVERY_MS + 20 * 1000;   /* first check ~20 s after load */
