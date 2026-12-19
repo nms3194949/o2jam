@@ -40,6 +40,8 @@ js/settings-ui.js   設定介面
 js/input.js         鍵盤/觸控輸入
 js/main.js          選單、面板、校準、啟動
 dist-single.html    拆分前的單檔備份版
+js/title-normalize.js  歌名顯示正名（簡體→臺灣正體，只改顯示，不改原始標題/ID/檔名）
+js/vendor/opencc-js/   OpenCC-JS 1.4.2 cn2t（MIT＋Apache-2.0，授權檔在同資料夾）
 ```
 
 JS 依 index.html 中的順序以一般 script 載入、共享全域作用域（拆分時不改邏輯）。

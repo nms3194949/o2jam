@@ -294,8 +294,8 @@ function refreshMenu(){
   const entry = selEntry(), ch = selChart();
   if (!entry || !ch) return;
   ensureCoverUrl(entry);
-  $("menuTitle").textContent = entry.title;
-  $("mbTitle").textContent = "Mania 1.2.0 :: " + entry.title + " :: 難度:" + ch.label;
+  $("menuTitle").textContent = songDisplayTitle(entry);
+  $("mbTitle").textContent = "Mania 1.2.0 :: " + songDisplayTitle(entry) + " :: 難度:" + ch.label;
   const cover = $("menuCover");
   if (entry.coverUrl){ cover.src = entry.coverUrl; cover.hidden = false; }
   else cover.hidden = true;
@@ -388,7 +388,7 @@ async function startGame(){
   chart = ch.notes.map(n => ({ ...n, state:"pending" }));
   applyLaneRing(chart, chartKeyMode(entry, ch) === "5K");
   chart.sort((a, b) => a.time - b.time || a.lane - b.lane);
-  duration = ch.duration; songTitle = entry.title;
+  duration = ch.duration; songTitle = songDisplayTitle(entry);
   JW = judgeWindowsFor(entry, ch);
   buildScrollMap(ch);
   for (const n of chart){ n.sp = scrollOf(n.time); n.sq = n.dur ? scrollOf(n.time + n.dur) : n.sp; }

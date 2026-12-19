@@ -196,6 +196,7 @@ function cloudAddPlaceholders(idx){
         const d = decodeTextGroup({ title: unhex(s.raw[0]), artist: unhex(s.raw[1]), noter: unhex(s.raw[2]) },
                                   settings.titleEncoding);
         s.title = d.title || s.title; s.artist = d.artist; s.noter = d.noter;
+        s._enc = d.encoding;          /* M01: same language hint as the real entry */
       }catch(e){}
     }
     const localId = "ojn:" + (cloudLocalPrefix(s.folder) + s.base).toLowerCase();
@@ -203,7 +204,7 @@ function cloudAddPlaceholders(idx){
     library.push({
       id: "cloud:" + s.folder + "/" + s.base, kind: "ojn", cloudPending: true, cloudSong: s,
       title: s.title || s.base, artist: s.artist || "", noter: s.noter || "", bpm: s.bpm || 0,
-      genre: GENRE_NAMES[s.genre] || "Etc",
+      textEncoding: s._enc, genre: GENRE_NAMES[s.genre] || "Etc",
       fileName: "☁ " + s.folder + "/" + s.base + ".ojn", ojnName: s.base + ".ojn",
       samples: new Map(), decoded: false, diagnostics: [],
       charts: (s.levels || [0, 0, 0]).map((lv, d) => ({

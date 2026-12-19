@@ -1,0 +1,73 @@
+"use strict";
+/* ---------------- M01: 歌名正名 / 簡體 → 臺灣正體（顯示用） ----------------
+   One shared entry point for every place that SHOWS a song title (song list,
+   search, detail box, start card, menu bar, HUD, result, recording overlay
+   and file name). entry.title stays the decoded original: ids, records,
+   favourites, folder/file names, BMS/OJM references and cloud indexes never
+   use the display title.
+   Conversion: OpenCC-JS cn → tw (s2tw: character forms only, no regional
+   vocabulary swaps), vendored in js/vendor/opencc-js (MIT + Apache-2.0).
+   Language rules (keep the original when unsure, never guess):
+   - no Han characters → unchanged (English, numbers, symbols)
+   - any kana → Japanese, unchanged; any Hangul → Korean, unchanged
+   - decoded as Big5 / Shift_JIS / EUC-KR → unchanged
+   - decoded as GBK → Chinese, converted
+   - otherwise (UTF-8, ASCII mix, unknown): converted only when it has a
+     character that is simplified-only, i.e. not also an ordinary Japanese
+     form (JP_SHARED). Pure-kanji Japanese titles stay as they are.
+   Song-specific corrections (official names) go in TITLE_ALIASES, keyed by
+   the entry id, and win over the conversion. Results are cached per
+   (hint, string); nothing is converted per frame. */
+const TITLE_NORM_VERSION = "opencc-js-1.4.2-s2tw-1";
+/* entry.id → { title, source }. Only add with evidence (source = where the
+   official name was confirmed). Empty on purpose: no names invented. */
+const TITLE_ALIASES = {};
+const HAN_RE = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/;
+const KANA_RE = /[\u3040-\u309f\u30a0-\u30ff\u31f0-\u31ff\uff66-\uff9f]/;
+const HANGUL_RE = /[\u1100-\u11ff\u3130-\u318f\uac00-\ud7af]/;
+/* simplified forms that are ALSO the normal Japanese form: on their own
+   they do not prove a title is Chinese */
+const JP_SHARED = new Set("国学会体来声当号与万台区旧双乱礼写宝余尽将状条争浅践残径茎恋湾蛮誉党参断属献点炉灯担胆壮弥蚕滞届医麦黄画励虫窃干后里面系");
+let s2twFn = null, s2twTried = false;
+function s2twConvert(str){
+  if (!s2twTried){
+    s2twTried = true;
+    try{ if (typeof OpenCC !== "undefined" && OpenCC.Converter) s2twFn = OpenCC.Converter({ from: "cn", to: "tw" }); }
+    catch(e){ s2twFn = null; }
+  }
+  return s2twFn ? s2twFn(str) : str;
+}
+const charChangeCache = new Map();
+function charIsSimplified(ch){
+  let v = charChangeCache.get(ch);
+  if (v === undefined){ v = s2twConvert(ch) !== ch; charChangeCache.set(ch, v); }
+  return v;
+}
+const titleNormCache = new Map();
+function normalizeSongText(raw, hint){
+  if (typeof raw !== "string" || !raw) return raw || "";
+  if (!HAN_RE.test(raw) || KANA_RE.test(raw) || HANGUL_RE.test(raw)) return raw;
+  if (hint === "big5" || hint === "shift_jis" || hint === "euc-kr") return raw;
+  const key = (hint || "") + "\u0001" + raw;
+  let v = titleNormCache.get(key);
+  if (v !== undefined) return v;
+  v = raw;
+  const conv = s2twConvert(raw);
+  if (conv !== raw){
+    let ok = hint === "gbk";
+    if (!ok) for (const ch of raw){ if (!JP_SHARED.has(ch) && charIsSimplified(ch)){ ok = true; break; } }
+    if (ok) v = conv;
+  }
+  if (titleNormCache.size > 20000) titleNormCache.clear();
+  titleNormCache.set(key, v);
+  return v;
+}
+/* the title to SHOW for a library entry */
+function songDisplayTitle(entry){
+  if (!entry) return "";
+  const alias = TITLE_ALIASES[entry.id];
+  if (alias && alias.title) return alias.title;
+  return normalizeSongText(entry.title || "", entry.textEncoding);
+}
+/* search: a simplified or traditional query finds the same song */
+function normalizeSearchQuery(q){ return normalizeSongText(q, "gbk"); }

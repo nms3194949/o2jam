@@ -504,7 +504,7 @@ function draw(now){
       const inRunHud = state === "playing" || state === "paused" || state === "finished";
       const hudEntry = inRunHud && playEntry ? playEntry : selEntry();
       const hudChart = inRunHud && playEntry ? chartData : selChart();
-      let shownTitle = hudEntry ? hudEntry.title : "";
+      let shownTitle = hudEntry ? songDisplayTitle(hudEntry) : "";
       if (g.measureText(shownTitle).width > titleW){
         while (shownTitle.length > 1 && g.measureText(shownTitle + "…").width > titleW)
           shownTitle = shownTitle.slice(0, -1);

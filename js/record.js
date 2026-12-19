@@ -76,7 +76,7 @@ function startRecording(){
   }
   const entry = selEntry(), ch = selChart();
   const meta = {
-    title: songTitle || (entry && entry.title) || "未選曲",
+    title: songTitle || (entry && songDisplayTitle(entry)) || "未選曲",
     diffLabel: (chartData && chartData.label) || (ch && ch.label) ||
                DIFFS[settings.diff].name
   };

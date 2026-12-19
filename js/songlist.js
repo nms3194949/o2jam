@@ -148,7 +148,7 @@ async function rebuildOjnEntries(job){
     const coverImg = prev && prev.coverImg ? prev.coverImg : null;
     const entry = {
       id: "ojn:" + base, kind: "ojn",
-      title: text.title || item.fileName.replace(/\.[^.]+$/, ""),
+      title: text.title || item.fileName.replace(/\.[^.]+$/, ""), textEncoding: text.encoding,
       artist: text.artist, noter: text.noter, bpm: header.bpm,
       genre: GENRE_NAMES[header.genre] || "Etc",
       ojnName: item.fileName, fileName: item.fileName,
@@ -490,7 +490,7 @@ function buildRows(){
     entry.charts.forEach((ch, chartIdx) => {
       rows.push({
         entry, chartIdx, chart: ch, tier: rowTier(entry, chartIdx),
-        title: entry.title, level: ch.level || 0,
+        title: songDisplayTitle(entry), rawTitle: entry.title || "", level: ch.level || 0,
         keyMode: chartKeyMode(entry, ch),
         /* missing genre/artist shows 「—」; a BMS genre of literal
            "Etc" and placeholder artists (Who???) count as missing,
@@ -507,6 +507,8 @@ function buildRows(){
 }
 function filteredRows(){
   const query = $("searchInput").value.trim().toLowerCase();
+  /* M01: 簡體 or 正體 typed → same song (display + original title both searched) */
+  const queryTw = query ? normalizeSearchQuery(query) : "";
   const tiers = new Set([...document.querySelectorAll(".diff-filter:checked")].map(el => el.value));
   let rows = buildRows().filter(r => {
     if (songTab === "o2jam" && r.entry.kind !== "ojn") return false;
@@ -515,8 +517,11 @@ function filteredRows(){
     if (songScope === "fav" && !favorites.has(r.key)) return false;
     if (!tiers.has(r.tier)) return false;
     if (!settings.show5k && chartKeyMode(r.entry, r.chart) === "5K") return false;
-    if (query && !(r.title + " " + (r.entry.artist || "") + " " + r.noter + " " +
-                   r.genre + " " + r.file).toLowerCase().includes(query)) return false;
+    if (query){
+      const hay = (r.title + " " + r.rawTitle + " " + (r.entry.artist || "") + " " + r.noter + " " +
+                   r.genre + " " + r.file).toLowerCase();
+      if (!hay.includes(query) && !hay.includes(queryTw)) return false;
+    }
     return true;
   });
   const cmpText = (a, b) => String(a).localeCompare(String(b), "zh-Hant", { numeric:true });
@@ -687,7 +692,7 @@ function renderDetail(){
       (ch.notes.some(n => n.lane === 0) ? "＋刮盤軌 S" : "") + "）<br>"
     : keyMode === "7K" ? "軌道：<b>7K</b><br>" : "";
   $("detailInfo").innerHTML =
-    '<div class="d-title">' + escapeHtml(entry.title) + "</div>" +
+    '<div class="d-title">' + escapeHtml(songDisplayTitle(entry)) + "</div>" +
     (cleanBmsField(entry.artist || "", "artist") &&
      cleanBmsField(entry.artist || "", "artist") !== entry.noter
        ? escapeHtml(cleanBmsField(entry.artist || "", "artist")) + "<br>" : "") +
