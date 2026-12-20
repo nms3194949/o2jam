@@ -103,6 +103,10 @@ async function handleFiles(fileList, existingJob){
     }
   };
   const selectLast = () => {
+    /* a ☁ download (quiet job) never moves the selection: the player may
+       have picked another song meanwhile; selectEntry / startGame select
+       the downloaded song themselves when it is still the one picked */
+    if (job.quiet) return;
     if (!lastEntry || !library.includes(lastEntry)){
       const dj = library.filter(e => e.kind === "djmax" && !beforeIds.has(e.id));
       if (dj.length) lastEntry = dj[dj.length - 1];

@@ -480,7 +480,9 @@ function selectEntry(entry, chartIdx){
     }).catch(() => {});
     return;
   }
-  if (typeof cloud !== "undefined" && !activeJob) cloud.want = null;
+  /* picking any other song cancels "select the ☁ song when it arrives"
+     (downloads no longer select what they loaded, so this is always the player) */
+  if (typeof cloud !== "undefined") cloud.want = null;
   selected = { entry, chartIdx: chartIdx || 0 };
   if (entry.kind === "ojn") settings.diff = DIFF_KEYS[selected.chartIdx] || settings.diff;
   syncDiffSeg();
