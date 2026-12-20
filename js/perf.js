@@ -312,8 +312,13 @@ function bootReportData(){
         try{ const u = new URL(r.name); name = (u.origin === location.origin ? "" : u.hostname) + u.pathname; }catch(e){}
         /* where it came from: Service Worker cache, browser cache, a quick
            "still the same?" check with the server (304), or a download */
+        /* other sites (cloud library, score sync, fonts) report no sizes
+           unless they allow it, so a 0 there says nothing about a cache;
+           sw.js never answers for them except the Google font files */
+        const same = r.name.startsWith(location.origin);
         const viaSw = r.workerStart > 0;
-        const src = r.transferSize === 0 ? (viaSw ? "SW 快取" : r.encodedBodySize > 0 ? "瀏覽器快取" : "快取")
+        const src = !same && r.transferSize === 0 && r.encodedBodySize === 0 ? "其他網站（大小不公開）"
+                  : r.transferSize === 0 ? (viaSw ? "SW 快取" : r.encodedBodySize > 0 ? "瀏覽器快取" : "快取")
                   : r.encodedBodySize > 0 && r.transferSize < 1200 && r.transferSize < r.encodedBodySize ? "向伺服器確認"
                   : "下載";
         return { name, kb: Math.round((r.encodedBodySize || r.transferSize || 0) / 1024), src,
@@ -327,6 +332,7 @@ function bootReportData(){
     out.sum = { files: out.files.length, downloadedKB: Math.round(out.files.reduce((a, f) => a + f.sent, 0) / 1024),
                 beforeFirst: before.length, beforeFirstKB: Math.round(before.reduce((a, f) => a + f.sent, 0) / 1024),
                 fromCache: out.files.filter(f => f.src.includes("快取")).length,
+                other: out.files.filter(f => f.src.startsWith("其他網站")).length,
                 checked: out.files.filter(f => f.src === "向伺服器確認").length };
     out.files = out.files.slice(0, 12);
   }catch(e){}
@@ -346,7 +352,7 @@ function bootReportText(){
     (d.nav.type ? "（" + d.nav.type + "）" : ""));
   if (d.sw) lines.push("Service Worker：" + d.sw);
   if (d.sum) lines.push("共 " + d.sum.files + " 個檔案，" + d.sum.fromCache + " 個來自快取、" + d.sum.checked +
-    " 個向伺服器確認，實際下載 " + d.sum.downloadedKB.toLocaleString() + " KB；第一個畫面前完成 " +
+    " 個向伺服器確認" + (d.sum.other ? "、" + d.sum.other + " 個其他網站" : "") + "，實際下載 " + d.sum.downloadedKB.toLocaleString() + " KB；第一個畫面前完成 " +
     d.sum.beforeFirst + " 個、下載 " + d.sum.beforeFirstKB.toLocaleString() + " KB");
   if (d.files.length){
     lines.push("花最久的檔案（大小、來源、花費時間、何時完成）：");
