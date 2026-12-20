@@ -233,6 +233,7 @@ function scoreIndexRebuildByChart(){
 function scoreIndexNote(s, legacyKey, chartId){
   if (s){ scoreIdx.sums.set(s.key, s); scoreIndexRebuildByChart(); }
   if (legacyKey && chartId) scoreIdx.keyChart.set(legacyKey, chartId);
+  if (typeof recoRefreshSoon === "function") recoRefreshSoon();   /* 推薦: a new play updates the skill */
 }
 async function scoreIndexLoad(){
   try{
@@ -248,6 +249,7 @@ async function scoreIndexLoad(){
       scoreIdx.keyChart.set(a.kind === "legacyKey" ? a.alias : a.alias.replace(/^song:/, "").replace("#", ":"), a.chartId);
     scoreIdx.legacy = new Map(legacy.map(l => [l.legacyKey, l]));
     scoreIdx.ready = true;
+    if (typeof recoRefreshSoon === "function") recoRefreshSoon();
     if (typeof renderLibrary === "function") renderLibrary();
     scoreIndexWarm();
   }catch(e){ scoreIdx.ready = false; }

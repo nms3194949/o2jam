@@ -502,7 +502,9 @@ function buildRows(){
           ? "—" : entry.genre || "—",
         noter: cleanBmsField(entry.noter || entry.artist || "", "artist") || "—",
         file: entry.fileName || entry.ojnName || "—",
-        key: entry.id + ":" + chartIdx
+        key: entry.id + ":" + chartIdx,
+        /* 推薦: difficulty computed from the notes, with this player's feedback */
+        rating: typeof recoAdjusted === "function" ? recoAdjusted(entry, chartIdx) : null
       });
       /* S02 record columns (new records first, old-format as a fallback) */
       const r = rows[rows.length - 1];
@@ -537,6 +539,11 @@ function filteredRows(){
     if (scoreFilter === "unplayed" && r.played) return false;
     if (scoreFilter === "uncleared" && (!r.played || r.cleared)) return false;
     if (scoreFilter === "unfc" && (!r.cleared || r.fc)) return false;
+    if (scoreFilter.startsWith("rec")){
+      r.reco = typeof recoGroupOf === "function" ? recoGroupOf(r) : null;
+      if (!r.reco) return false;
+      if (scoreFilter !== "rec" && scoreFilter !== "rec-" + r.reco) return false;
+    }
     if (query){
       const hay = (r.title + " " + r.rawTitle + " " + (r.entry.artist || "") + " " + r.noter + " " +
                    r.genre + " " + r.file).toLowerCase();
@@ -549,6 +556,16 @@ function filteredRows(){
      level order, either direction, never as the easiest chart */
   const levelCmp = (a, b) => (!a.level && !b.level) ? 0
     : !a.level ? 1 : !b.level ? -1 : a.level - b.level;
+  /* 推薦 view: groups in order (挑戰, 相近新歌, 舒適), closest to each
+     group's target difficulty first */
+  if (scoreFilter.startsWith("rec") && typeof RECO_GROUPS !== "undefined" && recoModel.skill > 0){
+    const S = recoModel.skill;
+    rows.sort((a, b) => {
+      const ga = RECO_GROUPS[a.reco], gb = RECO_GROUPS[b.reco];
+      return ga.order - gb.order || Math.abs(a.rating / S - ga.center) - Math.abs(b.rating / S - gb.center);
+    });
+    return rows;
+  }
   rows.sort((a, b) => {
     if ((sortKey === "level" || (sortKey === "tier" && a.tier === b.tier)) &&
         (!a.level) !== (!b.level))
@@ -561,8 +578,9 @@ function filteredRows(){
     else if (sortKey === "noter") c = cmpText(a.noter, b.noter);
     else if (sortKey === "file") c = cmpText(a.file, b.file);
     /* S02: never-played rows sort after played ones in either direction */
-    else if (sortKey === "score" || sortKey === "acc" || sortKey === "plays" || sortKey === "recent"){
-      const v = r => sortKey === "score" ? (r.score != null ? r.score : r.legacyScore != null ? r.legacyScore : null)
+    else if (sortKey === "score" || sortKey === "acc" || sortKey === "plays" || sortKey === "recent" || sortKey === "rating"){
+      const v = r => sortKey === "rating" ? r.rating
+                   : sortKey === "score" ? (r.score != null ? r.score : r.legacyScore != null ? r.legacyScore : null)
                    : sortKey === "acc" ? (r.played ? r.acc : null)
                    : sortKey === "plays" ? (r.played ? r.plays : null) : (r.recent || null);
       const va = v(a), vb = v(b);
@@ -589,7 +607,10 @@ function applyColWidths(){
   /* 4 widths = saved before the score column existed: insert its default */
   if (Array.isArray(settings.colWidths) && settings.colWidths.length === 4)
     settings.colWidths = settings.colWidths.slice(0, 3).concat([64], settings.colWidths.slice(3));
+  /* 5 widths = before the 推算 (computed difficulty) column */
   if (Array.isArray(settings.colWidths) && settings.colWidths.length === 5)
+    settings.colWidths = settings.colWidths.slice(0, 3).concat([38], settings.colWidths.slice(3));
+  if (Array.isArray(settings.colWidths) && settings.colWidths.length === 6)
     document.documentElement.style.setProperty("--col-template",
       settings.colWidths.map(w => Math.round(w) + "px").join(" "));
   else
@@ -621,7 +642,7 @@ function renderTableRows(){
     const media = entryMedia(r.entry);
     const badgeW = (favorites.has(r.key) ? 15 : 0) +
       (media.video ? 21 : 0) + (media.imageBga ? 31 : 0) +
-      (media.cover ? 21 : 0) + (r.keyMode === "5K" ? 27 : 0);
+      (media.cover ? 21 : 0) + (r.keyMode === "5K" ? 27 : 0) + (r.reco ? 40 : 0);
     const avail = Math.max(50, titleColW - 12 - badgeW);
     const textW = measureTitleText(r.title);
     const fontPx = textW <= avail ? 12.5
@@ -643,6 +664,7 @@ function renderTableRows(){
         (favorites.has(r.key) ? '<span class="fav-star">★</span>' : "") +
         mediaTagsHtml(r.entry) +
         (r.keyMode === "5K" ? '<span class="keymode-tag" title="5K 譜面：音符在中間五軌 D F Space J K">5K</span>' : "") +
+        (r.reco && typeof RECO_GROUPS !== "undefined" ? '<span class="reco-tag reco-' + r.reco + '">' + RECO_GROUPS[r.reco].name + "</span>" : "") +
         recordTagHtml(r.entry, r.chartIdx, r.keyMode || "7K") +
         '<span class="title-clip"><span class="title-text' + marquee + '">' +
         escapeHtml(r.title) + "</span></span></span>" +
@@ -650,6 +672,9 @@ function renderTableRows(){
       '<span class="c-level"' +
         (!r.level && r.entry.kind === "bms" ? ' title="未標等級（#PLAYLEVEL 為 0 或缺失）"' : "") +
         ">" + (r.level || "—") + "</span>" +
+      /* 推算: difficulty computed from the notes (… while it is being rated) */
+      '<span class="c-rating" title="' + (r.rating != null ? "推算難度 " + r.rating + "（依譜面音符計算，會依你的成績微調）" : "推算難度計算中") + '">' +
+        (r.rating != null ? r.rating.toFixed(1) : "…") + "</span>" +
       /* S02: best score; 「—」= no clear yet, gray = old-format record */
       (r.score != null ? '<span class="c-score">' + r.score.toLocaleString() + "</span>"
         : r.legacyScore != null ? '<span class="c-score legacy" title="舊格式紀錄（規則不明）">' + r.legacyScore.toLocaleString() + "</span>"
@@ -736,6 +761,9 @@ function renderDetail(){
     laneInfo +
     "等級：<b>" + (ch.level || (entry.kind === "bms" ? "—（未標等級）" : "—")) +
     "</b>　音符：<b>" + ch.notes.length + "</b><br>" +
+    (typeof recoAdjusted === "function" && recoAdjusted(entry, selected.chartIdx) != null
+      ? "推算難度：<b>" + recoAdjusted(entry, selected.chartIdx).toFixed(1) + "</b>" +
+        (recoModel.skill > 0 && recoModel.plays ? "（你目前約 " + recoModel.skill.toFixed(1) + "）" : "") + "<br>" : "") +
     "BPM：<b>" + Math.round(entry.bpm) + "</b>　時間：<b>" + fmtTime(ch.headerDuration || ch.duration) + "</b><br>" +
     "流派：" + escapeHtml((entry.kind === "bms" && /^etc\.?$/i.test(entry.genre || ""))
       ? "—" : entry.genre || "—") + "<br>" +
@@ -818,7 +846,8 @@ function renderLibrary(){
       '" title="拖拉調整欄寬，雙擊重設"></span>';
   });
   const songs = new Set(currentRows.map(r => r.entry.id)).size;
-  $("songCount").textContent = "共 " + songs + " 首 · " + currentRows.length +
+  $("songCount").textContent = (scoreFilter.startsWith("rec") && typeof recoSummaryText === "function" ? recoSummaryText() + " " : "") +
+    "共 " + songs + " 首 · " + currentRows.length +
     " 列（同一首歌每個難度一列）。點欄位標題排序，雙擊列開始演奏；拖拉欄位右緣調整欄寬（雙擊分隔線重設），長標題會縮小字體，選中或停留時捲動顯示全文。";
   const selKey = selected ? selected.entry.id + ":" + selected.chartIdx : "";
   const selIdx = currentRows.findIndex(r => r.key === selKey);

@@ -603,6 +603,8 @@ async function cloudBuildIndexFrom(root, onProgress){
            fingerprints per difficulty + M01 display title */
         songId: "ojn:" + cloudLocalPrefix(f.tag) + base, textEncoding: text.encoding || null,
         chartIds: await Promise.all(parsed.charts.map(c => cloudChartIdOf("ojn", c))),
+        /* 推薦: computed difficulty per chart, shown before download */
+        ratings: parsed.charts.map(c => typeof computeChartRating === "function" ? computeChartRating(c) : null),
         ...cloudTitleMeta(text.title || base, text.encoding)
       });
     }
@@ -637,6 +639,7 @@ async function cloudScanBms(bmsRoot, onProgress, skipped5k = []){
                    bpm: Math.round((p.bpm || 0) * 100) / 100, level: ch.level || 0,
                    label: ch.label || "", keyMode: ch.keyMode || "", notes: (ch.notes || []).length,
                    songId: "bms:" + (pack + "/" + r).toLowerCase(), chartId: await cloudChartIdOf("bms", ch),
+                   rating: typeof computeChartRating === "function" ? computeChartRating(ch) : null,
                    ...cloudTitleMeta(p.title, null) });
         if (onProgress && out.length % 10 === 0) onProgress(out.length, "BMS");
       }catch(e){ /* unreadable chart: skip */ }
@@ -740,6 +743,7 @@ async function cloudScanDjmax(djRoot, onProgress, skipped5k = []){
                notes: (p.charts[0] && p.charts[0].notes || []).length,
                songId: "djmax:" + it.rel.split("/").pop().toLowerCase(),
                chartId: p.charts[0] ? await cloudChartIdOf("djmax", p.charts[0]) : null,
+               rating: p.charts[0] && typeof computeChartRating === "function" ? computeChartRating(p.charts[0]) : null,
                ...cloudTitleMeta(p.title, null) });
   }
   return out;

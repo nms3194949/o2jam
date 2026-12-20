@@ -1,0 +1,339 @@
+"use strict";
+/* ---------------- 推薦：依遊玩紀錄自動推薦歌曲 ----------------
+   Everything here runs by itself; the player never collects or enters
+   anything.
+
+   1. Chart difficulty (推算難度) from the notes alone, never the labelled
+      level: every note gets a weight (chord notes a little less, fast
+      jacks and long-note releases more, notes played while other long
+      notes are held more), the weighted notes per second around each
+      note give a density curve, and the rating mixes its hardest 3 %,
+      its hardest 25 % and its average, with small extras for tempo
+      changes / STOPs and for long songs. The number reads roughly as
+      "weighted notes per second at the hard parts".
+      Local charts are rated in the background (a few ms at a time) and
+      remembered across visits; ☁ songs carry the rating in the cloud
+      index (index built from this version on).
+   2. Skill (實力) from the player's own manual plays: official runs (S01,
+      autoplay never counts) plus the history of old-format records. A
+      clear with high accuracy counts as success, a clear with low
+      accuracy as partial, a failed / life-zero run as failure; recent
+      plays weigh more (half weight after 45 days). The skill is the
+      rating at which a play is a coin flip between those, fitted to all
+      plays at once.
+   3. Feedback: a chart the player keeps doing better (or worse) on than
+      its rating predicts is moved down (or up), at most 25 %, so the
+      ratings fit this player more as they play.
+   4. 推薦 filter: 挑戰 (a little above the skill and not yet mastered),
+      相近新歌 (never played, near the skill), 舒適 (a little below).
+      With no plays yet it starts from the easier third of the library
+      and says so. */
+const RECO_V = 1;
+const RECO_CACHE_KEY = "o2jam-remake:reco-ratings";
+const recoModel = { ready: false, skill: null, conf: 0, plays: 0, cold: true, adj: new Map(), at: 0 };
+let recoCache = {};
+try{ recoCache = JSON.parse(localStorage.getItem(RECO_CACHE_KEY) || "{}") || {}; }catch(e){ recoCache = {}; }
+if (recoCache._v !== RECO_V) recoCache = { _v: RECO_V };
+
+/* ---------- 1. chart rating ---------- */
+function computeChartRating(ch){
+  const src = ch && ch.notes;
+  if (!src || !src.length) return null;
+  let notes = src;
+  for (let i = 1; i < src.length; i++)
+    if (src[i].time < src[i - 1].time){ notes = src.slice().sort((a, b) => a.time - b.time || a.lane - b.lane); break; }
+  const n = notes.length;
+  if (n < 4) return 0.5;
+  const w = new Float64Array(n);
+  const laneLast = new Map(), holdEnd = new Map();
+  for (let i = 0; i < n; i++){
+    const nt = notes[i], t = nt.time;
+    let wi = 1;
+    if (i > 0 && t - notes[i - 1].time < 0.012) wi = 0.85;              /* chord */
+    const prev = laneLast.get(nt.lane);
+    if (prev != null){ const g = Math.max(0, t - prev); if (g < 0.3) wi += 0.6 * (0.3 - g) / 0.3; }   /* jack */
+    let held = 0;
+    for (const [lane, end] of holdEnd) if (lane !== nt.lane && end > t + 0.02) held++;
+    wi += Math.min(0.6, 0.2 * held);                                      /* independence */
+    if (nt.dur > 0.15){ wi += 0.35; holdEnd.set(nt.lane, t + nt.dur); }   /* release */
+    laneLast.set(nt.lane, nt.dur > 0 ? t + nt.dur : t);
+    w[i] = wi;
+  }
+  /* weighted notes per second over the 2 s around each note */
+  const pre = new Float64Array(n + 1);
+  for (let i = 0; i < n; i++) pre[i + 1] = pre[i] + w[i];
+  const dens = new Float64Array(n);
+  let lo = 0, hi = 0;
+  for (let i = 0; i < n; i++){
+    const t = notes[i].time;
+    while (notes[lo].time < t - 1) lo++;
+    while (hi < n && notes[hi].time <= t + 1) hi++;
+    dens[i] = (pre[hi] - pre[lo]) / 2;
+  }
+  const sorted = Array.from(dens).sort((a, b) => b - a);
+  const top = f => { const k = Math.max(1, Math.round(n * f)); let s = 0; for (let i = 0; i < k; i++) s += sorted[i]; return s / k; };
+  let avg = 0; for (const d of dens) avg += d; avg /= n;
+  let r = 0.55 * top(0.03) + 0.35 * top(0.25) + 0.10 * avg;
+  /* tempo changes / STOPs make reading harder */
+  const tp = Array.isArray(ch.tempo) ? ch.tempo : [];
+  const t0 = notes[0].time, t1 = notes[n - 1].time;
+  let changes = 0;
+  for (let i = 1; i < tp.length; i++)
+    if (tp[i].time >= t0 - 1 && tp[i].time <= t1 && Math.abs((tp[i].bpm || 0) - (tp[i - 1].bpm || 0)) > Math.max(1, 0.02 * (tp[i - 1].bpm || 0))) changes++;
+  r *= 1 + Math.min(0.12, 0.01 * changes);
+  /* stamina: long songs a little harder */
+  r *= 1 + Math.min(0.08, Math.max(0, t1 - t0 - 60) / 1800);
+  return Math.round(r * 10) / 10;
+}
+function recoChartRating(ch){
+  if (!ch) return null;
+  if (ch._recoRating && ch._recoRating.v === RECO_V && ch._recoRating.n === ch.notes.length) return ch._recoRating.r;
+  const r = computeChartRating(ch);
+  Object.defineProperty(ch, "_recoRating", { value: { v: RECO_V, n: ch.notes.length, r }, writable: true, configurable: true, enumerable: false });
+  return r;
+}
+/* rating of a list row without computing (null = not rated yet) */
+function recoRatingOf(entry, idx){
+  if (!entry) return null;
+  if (entry.cloudPending){
+    if (entry.cloudSong && Array.isArray(entry.cloudSong.ratings)) return entry.cloudSong.ratings[idx] ?? null;
+    if (entry.cloudBms && entry.cloudBms.rating != null) return entry.cloudBms.rating;
+    if (entry.cloudDj && entry.cloudDj.rating != null) return entry.cloudDj.rating;
+    const k = typeof cloudRowRealKey === "function" ? cloudRowRealKey(entry, idx) : null;
+    const c = k && recoCache[k];
+    return c ? c[0] : null;
+  }
+  const ch = entry.charts && entry.charts[idx];
+  if (!ch) return null;
+  if (ch._recoRating && ch._recoRating.v === RECO_V && ch._recoRating.n === ch.notes.length) return ch._recoRating.r;
+  const c = recoCache[entry.id + ":" + idx];
+  if (c && c[1] === ch.notes.length) return c[0];
+  recoWarmSoon();
+  return null;
+}
+/* rating with this player's feedback applied */
+function recoAdjusted(entry, idx){
+  const r = recoRatingOf(entry, idx);
+  if (r == null) return null;
+  const k = entry.cloudPending && typeof cloudRowRealKey === "function" ? cloudRowRealKey(entry, idx) : entry.id + ":" + idx;
+  const a = recoModel.adj.get(k) || 0;
+  return Math.round(r * Math.exp(a) * 10) / 10;
+}
+
+/* rate every loaded chart in the background, a few ms at a time */
+let recoWarmTimer = null, recoWarmBusy = false, recoCacheDirty = false;
+function recoWarmSoon(){
+  if (recoWarmTimer || recoWarmBusy) return;
+  recoWarmTimer = setTimeout(recoWarm, 300);
+}
+async function recoWarm(){
+  recoWarmTimer = null;
+  if (recoWarmBusy || typeof library === "undefined") return;
+  recoWarmBusy = true;
+  let did = 0, sliceStart = performance.now(), painted = performance.now();
+  try{
+    for (const entry of library.slice()){
+      if (entry.cloudPending || !entry.charts) continue;
+      for (let i = 0; i < entry.charts.length; i++){
+        const ch = entry.charts[i];
+        if (!ch || !ch.notes || !ch.notes.length) continue;
+        if (ch._recoRating && ch._recoRating.v === RECO_V && ch._recoRating.n === ch.notes.length) continue;
+        const r = recoChartRating(ch);
+        const key = entry.id + ":" + i;
+        recoCache[key] = [r, ch.notes.length];
+        const cid = typeof scoreIdx !== "undefined" && scoreIdx.keyChart.get(key);
+        if (cid) recoCache["c:" + cid] = [r, ch.notes.length];
+        recoCacheDirty = true; did++;
+        if (performance.now() - sliceStart > 8){
+          await new Promise(res => setTimeout(res, 0));
+          sliceStart = performance.now();
+          /* show progress in the list now and then (推算 column fills in) */
+          if (sliceStart - painted > 1500 && state !== "playing" && typeof renderLibrary === "function"){ painted = sliceStart; renderLibrary(); }
+          if (state === "playing") await new Promise(res => setTimeout(res, 500));   /* stay out of the way of play */
+        }
+      }
+    }
+  } finally { recoWarmBusy = false; }
+  if (did){
+    recoSaveCache();
+    recoRefreshSoon();
+  }
+}
+function recoSaveCache(){
+  if (!recoCacheDirty) return;
+  recoCacheDirty = false;
+  const keys = Object.keys(recoCache);
+  if (keys.length > 30000){   /* keep the store small: drop the oldest half (insertion order) */
+    for (const k of keys.slice(1, 15000)) delete recoCache[k];
+  }
+  try{ localStorage.setItem(RECO_CACHE_KEY, JSON.stringify(recoCache)); }catch(e){}
+}
+/* rating for a played chart that may not be loaded now */
+function recoRatingByKey(key, chartId){
+  if (key && typeof library !== "undefined"){
+    const i = key.lastIndexOf(":");
+    const id = key.slice(0, i), idx = +key.slice(i + 1);
+    const entry = recoEntryById().get(id);
+    if (entry && !entry.cloudPending && entry.charts[idx] && entry.charts[idx].notes.length) return recoChartRating(entry.charts[idx]);
+  }
+  const c = (key && recoCache[key]) || (chartId && recoCache["c:" + chartId]);
+  if (c) return c[0];
+  if (chartId && typeof cloud !== "undefined" && cloud.index) return recoCloudRatingByChartId(chartId);
+  return null;
+}
+let recoEntryMap = null, recoEntryMapLen = -1, recoEntryMapLib = null;
+function recoEntryById(){
+  if (!recoEntryMap || recoEntryMapLib !== library || recoEntryMapLen !== library.length){
+    recoEntryMap = new Map(library.map(e => [e.id, e]));
+    recoEntryMapLib = library; recoEntryMapLen = library.length;
+  }
+  return recoEntryMap;
+}
+let recoCloudMap = null, recoCloudIdx = null;
+function recoCloudRatingByChartId(cid){
+  if (recoCloudIdx !== cloud.index){
+    recoCloudIdx = cloud.index; recoCloudMap = new Map();
+    for (const s of cloud.index.songs || [])
+      (s.chartIds || []).forEach((id, i) => { if (id && s.ratings && s.ratings[i] != null) recoCloudMap.set(id, s.ratings[i]); });
+    for (const b of cloud.index.bms || []) if (b.chartId && b.rating != null) recoCloudMap.set(b.chartId, b.rating);
+    for (const d of cloud.index.djmax || []) if (d.chartId && d.rating != null) recoCloudMap.set(d.chartId, d.rating);
+  }
+  return recoCloudMap.get(cid) ?? null;
+}
+
+/* ---------- 2. skill + 3. feedback ---------- */
+const recoExpect = (R, S) => 1 / (1 + Math.exp((R - S) / (0.12 * S + 0.4)));
+/* success of one play: 1 = clear at ~95 % or better, 0 = failed */
+function recoOutcome(acc, clear, lifeZero){
+  if (!clear) return 0;
+  const a = Math.max(0, Math.min(1, ((+acc || 0) - 72) / 23));
+  return lifeZero ? a * 0.4 : a;
+}
+function recoFitSkill(obs, adj){
+  const R = o => o.r * Math.exp(adj.get(o.key) || 0);
+  let minR = Infinity, maxR = 0;
+  for (const o of obs){ const r = R(o); minR = Math.min(minR, r); maxR = Math.max(maxR, r); }
+  /* two weak anchors keep the fit finite when every play is a clear (or a fail) */
+  const all = obs.map(o => ({ r: R(o), a: o.a, w: o.w }));
+  all.push({ r: maxR * 1.35 + 0.5, a: 0, w: 0.6 }, { r: Math.max(0.3, minR * 0.6), a: 1, w: 0.6 });
+  const loss = S => { let L = 0; for (const o of all){ const d = o.a - recoExpect(o.r, S); L += o.w * d * d; } return L; };
+  let best = 1, bestL = Infinity;
+  for (let k = 0; k <= 240; k++){
+    const S = 0.3 * Math.pow(60 / 0.3, k / 240);
+    const L = loss(S);
+    if (L < bestL){ bestL = L; best = S; }
+  }
+  let a = best / 1.03, b = best * 1.03;
+  for (let it = 0; it < 30; it++){
+    const m1 = a + (b - a) / 3, m2 = b - (b - a) / 3;
+    if (loss(m1) < loss(m2)) b = m2; else a = m1;
+  }
+  return (a + b) / 2;
+}
+async function recoLoadRuns(){
+  if (typeof scoreDb !== "function") return [];
+  try{
+    const db = await scoreDb();
+    const tx = db.transaction(["runs"]);
+    return await idbReq(tx.objectStore("runs").getAll());
+  }catch(e){ return []; }
+}
+let recoRefreshTimer = null, recoRefreshBusy = false;
+function recoRefreshSoon(){
+  if (recoRefreshTimer) return;
+  recoRefreshTimer = setTimeout(recoRefresh, 600);
+}
+async function recoRefresh(){
+  recoRefreshTimer = null;
+  if (recoRefreshBusy){ recoRefreshSoon(); return; }
+  recoRefreshBusy = true;
+  try{
+    const now = Date.now(), DAY = 86400000;
+    const obs = [];
+    const runTimes = new Map();   /* legacyKey → finishedAt of official runs (dedupe with the old records) */
+    const runs = await recoLoadRuns();
+    for (const r of runs){
+      if (r.deleted || r.valid === false || (r.eligibility && r.eligibility !== "official")) continue;
+      const at = r.finishedAt || r.startedAt || now;
+      if (r.legacyKey){ const l = runTimes.get(r.legacyKey) || []; l.push(at); runTimes.set(r.legacyKey, l); }
+      const rating = recoRatingByKey(r.legacyKey, r.chartId);
+      if (rating == null || !(rating > 0)) continue;
+      obs.push({ key: r.legacyKey || ("c:" + r.chartId), r: rating, a: recoOutcome(r.acc, r.clear, r.lifeZero),
+                 w: Math.pow(0.5, Math.max(0, now - at) / (45 * DAY)), at });
+    }
+    /* old-format records (before S01, and the same plays saved alongside) */
+    if (typeof records === "object" && records){
+      for (const [key, rec] of Object.entries(records)){
+        if (!rec) continue;
+        const rating = recoRatingByKey(key, null);
+        if (rating == null || !(rating > 0)) continue;
+        const hist = Array.isArray(rec.history) && rec.history.length ? rec.history
+          : [{ acc: rec.acc, clear: rec.clear, at: rec.at }];
+        const seen = runTimes.get(key) || [];
+        for (const h of hist){
+          const at = h.at || now;
+          if (seen.some(t => Math.abs(t - at) < 15000)) continue;
+          obs.push({ key, r: rating, a: recoOutcome(h.acc, h.clear !== false, false),
+                     w: 0.7 * Math.pow(0.5, Math.max(0, now - at) / (45 * DAY)), at });
+        }
+      }
+    }
+    obs.sort((x, y) => y.at - x.at);
+    const use = obs.slice(0, 400);
+    const adj = new Map();
+    let skill = null, conf = 0;
+    for (const o of use) conf += o.w;
+    if (use.length){
+      skill = recoFitSkill(use, adj);
+      /* 3. feedback: charts consistently easier / harder than rated for this player */
+      const byKey = new Map();
+      for (const o of use){ const v = byKey.get(o.key) || { r: o.r, res: 0, w: 0, n: 0 }; v.res += o.w * (o.a - recoExpect(o.r, skill)); v.w += o.w; v.n++; byKey.set(o.key, v); }
+      for (const [k, v] of byKey){
+        if (!v.w) continue;
+        const shrink = v.n / (v.n + 3);
+        const a = Math.max(-0.25, Math.min(0.25, -0.35 * (v.res / v.w) * shrink));
+        if (Math.abs(a) > 0.005) adj.set(k, a);
+      }
+      skill = recoFitSkill(use, adj);
+    }
+    Object.assign(recoModel, { ready: true, skill, conf, plays: use.length, cold: !use.length || conf < 1.5, adj, at: now });
+    if (recoModel.cold && !use.length) recoModel.skill = recoColdSkill();
+    if (typeof renderLibrary === "function") renderLibrary();
+  } finally { recoRefreshBusy = false; }
+}
+/* no plays yet: start from the easier third of the library */
+function recoColdSkill(){
+  const rs = [];
+  for (const e of library) (e.charts || []).forEach((c, i) => { const r = recoRatingOf(e, i); if (r > 0) rs.push(r); });
+  if (!rs.length) return null;
+  rs.sort((a, b) => a - b);
+  return rs[Math.floor(rs.length * 0.3)];
+}
+
+/* ---------- 4. groups for the list ---------- */
+const RECO_GROUPS = { challenge: { name: "挑戰", order: 0, center: 1.07 },
+                      fresh: { name: "相近新歌", order: 1, center: 0.93 },
+                      comfort: { name: "舒適", order: 2, center: 0.85 } };
+/* row: { entry, chartIdx, played, cleared, acc } → group key or null */
+function recoGroupOf(row){
+  const S = recoModel.skill;
+  if (!(S > 0)) return null;
+  const R = recoAdjusted(row.entry, row.chartIdx);
+  if (R == null) return null;
+  const x = R / S;
+  const mastered = row.cleared && row.acc >= 95;
+  if (!row.played && x >= 0.85 && x <= 1.0) return "fresh";
+  if (x > 1.0 && x <= 1.15 && !mastered) return "challenge";
+  if (x >= 0.75 && x < 0.92) return "comfort";
+  return null;
+}
+function recoSummaryText(){
+  if (!recoModel.ready) return "推薦：正在讀取遊玩紀錄…";
+  if (!(recoModel.skill > 0)) return "推薦：曲庫的推算難度還在計算中…";
+  const s = recoModel.skill.toFixed(1);
+  if (!recoModel.plays)
+    return "推薦：還沒有遊玩紀錄，先從曲庫偏易的歌開始（推算難度約 " + s + "），玩幾首後會自動校準。";
+  if (recoModel.cold)
+    return "推薦：依 " + recoModel.plays + " 場紀錄推估實力約 " + s + "（推算難度），紀錄還少，會越玩越準。";
+  return "推薦：依最近 " + recoModel.plays + " 場紀錄，你目前的實力約 " + s + "（推算難度），挑戰＝略高於實力、相近新歌＝沒玩過且難度相近、舒適＝略低。";
+}

@@ -197,7 +197,7 @@ $("tableHead").addEventListener("pointerdown", e => {
   const col = parseInt(handle.dataset.col, 10);
   const buttons = [...document.querySelectorAll("#tableHead button")];
   const widths = buttons.map(b => b.clientWidth);
-  const mins = [90, 34, 28, 40, 0];
+  const mins = [90, 34, 28, 30, 40, 0];
   const startX = e.clientX, startW = widths[col];
   handle.setPointerCapture(e.pointerId);
   const move = ev => {
@@ -229,17 +229,18 @@ document.querySelectorAll("#tableHead button").forEach(b =>
     if (e.target.closest(".col-resize")) return;
     if (sortKey === b.dataset.sort) sortDir = -sortDir;
     else { sortKey = b.dataset.sort; sortDir = b.dataset.sort === "score" ? -1 : 1; }
-    if ($("scoreSortSel")) $("scoreSortSel").value = ["acc", "plays", "recent"].includes(sortKey) ? sortKey : "";
+    if ($("scoreSortSel")) $("scoreSortSel").value = ["acc", "plays", "recent", "rating"].includes(sortKey) ? sortKey : "";
     renderLibrary(); b.blur();
   }));
 /* S02: record sorts / filters / which rules the list shows */
 $("scoreSortSel").addEventListener("change", e => {
-  if (e.target.value){ sortKey = e.target.value; sortDir = -1; }
+  if (e.target.value){ sortKey = e.target.value; sortDir = e.target.value === "rating" ? 1 : -1; }
   else { sortKey = "title"; sortDir = 1; }
   $("tableViewport").scrollTop = 0; renderLibrary(); e.target.blur();
 });
 $("scoreFilterSel").addEventListener("change", e => {
   scoreFilter = e.target.value || "all";
+  if (scoreFilter.startsWith("rec") && typeof recoRefreshSoon === "function" && !recoModel.ready) recoRefreshSoon();
   $("tableViewport").scrollTop = 0; renderLibrary(); e.target.blur();
 });
 $("scoreAllRulesOn").addEventListener("change", e => {
@@ -485,7 +486,7 @@ function applySettingsObject(s){
     if (typeof s.coverDim === "number")
       settings.coverDim = Math.max(0, Math.min(0.8, s.coverDim));
     if (s.bgaFit === "contain" || s.bgaFit === "cover") settings.bgaFit = s.bgaFit;
-    if (Array.isArray(s.colWidths) && (s.colWidths.length === 4 || s.colWidths.length === 5) &&
+    if (Array.isArray(s.colWidths) && (s.colWidths.length >= 4 && s.colWidths.length <= 6) &&
         s.colWidths.every(w => typeof w === "number" && w >= 0 && w <= 900))
       settings.colWidths = s.colWidths.slice();
     if (Number.isInteger(s.bgStyle) && s.bgStyle >= 0 && s.bgStyle < 12) settings.bgStyle = s.bgStyle;

@@ -14,8 +14,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/main.css?v=20261220-19">
-<link rel="stylesheet" href="css/skin-sprites.css?v=20261220-19">
+<link rel="stylesheet" href="css/main.css?v=20261220-20">
+<link rel="stylesheet" href="css/skin-sprites.css?v=20261220-20">
 </head>
 </head>
 <body>
@@ -231,6 +231,7 @@
                 <button type="button" data-sort="title" data-label="標題">標題</button>
                 <button type="button" data-sort="tier" data-label="難度">難度</button>
                 <button type="button" data-sort="level" data-label="等級">等級</button>
+                <button type="button" data-sort="rating" data-label="推算" title="依譜面音符自動算出的難度（不看標示等級，會依你的成績微調）">推算</button>
                 <button type="button" data-sort="score" data-label="最高分" title="目前規則下的最佳通關分數（— = 還沒通關）">最高分</button>
                 <button type="button" data-sort="file" data-label="檔案">檔案</button>
               </div>
@@ -250,10 +251,13 @@
           <select id="scoreSortSel" aria-label="依成績排序" title="依成績排序（沒玩過的排最後）">
             <option value="">成績排序…</option><option value="acc">最高準確率</option>
             <option value="plays">遊玩次數</option><option value="recent">最近玩</option>
+            <option value="rating">推算難度</option>
           </select>
           <select id="scoreFilterSel" aria-label="成績篩選">
             <option value="all">全部</option><option value="unplayed">沒玩過</option>
             <option value="uncleared">未通關</option><option value="unfc">已通關未 FC</option>
+            <option value="rec">★ 推薦（全部）</option><option value="rec-challenge">★ 推薦：挑戰</option>
+            <option value="rec-fresh">★ 推薦：相近新歌</option><option value="rec-comfort">★ 推薦：舒適</option>
           </select>
           <label class="diff-check" title="勾選：顯示每張譜在任何規則下的最佳成績；不勾：只看目前的判定/戒指/死亡判定設定"><input type="checkbox" id="scoreAllRulesOn">所有規則</label>
           <input type="search" id="searchInput" placeholder="搜尋歌名 / 藝人 / 檔案" aria-label="搜尋歌單">
@@ -666,35 +670,35 @@
 </aside>
 </div>
 
-<script src="js/assets-bg.js?v=20261220-19"></script>
-<script src="js/core.js?v=20261220-19"></script>
-<script src="js/assets-skin.js?v=20261220-19"></script>
-<script src="js/state.js?v=20261220-19"></script> <script src="js/records.js?v=20261220-19"></script> <script src="js/score-store.js?v=20261220-19"></script>
-<script src="js/audio.js?v=20261220-19"></script>
-<script src="js/encoding.js?v=20261220-19"></script>
+<script src="js/assets-bg.js?v=20261220-20"></script>
+<script src="js/core.js?v=20261220-20"></script>
+<script src="js/assets-skin.js?v=20261220-20"></script>
+<script src="js/state.js?v=20261220-20"></script> <script src="js/records.js?v=20261220-20"></script> <script src="js/score-store.js?v=20261220-20"></script>
+<script src="js/audio.js?v=20261220-20"></script>
+<script src="js/encoding.js?v=20261220-20"></script>
 <script src="js/vendor/opencc-js/opencc-cn2t.js?v=1.4.2"></script>
-<script src="js/title-normalize.js?v=20261220-19"></script>
-<script src="js/parsers/ojn.js?v=20261220-19"></script>
-<script src="js/parsers/bms.js?v=20261220-19"></script>
-<script src="js/gameplay.js?v=20261220-19"></script>
-<script src="js/render.js?v=20261220-19"></script>
-<script src="js/hitfx.js?v=20261220-19"></script>
-<script src="js/record.js?v=20261220-19"></script>
-<script src="js/loaders.js?v=20261220-19"></script>
-<script src="js/video.js?v=20261220-19"></script>
-<script src="js/djmax-bga.js?v=20261220-19"></script>
-<script src="js/parsers/pt.js?v=20261220-19"></script>
-<script src="js/songlist.js?v=20261220-19"></script> <script src="js/score-center.js?v=20261220-19"></script> <script src="js/preview.js?v=20261220-19"></script>
-<script src="js/audio-cache.js?v=20261220-19"></script>
-<script src="js/perf.js?v=20261220-19"></script>
-<script src="js/library-store.js?v=20261220-19"></script>
-<script src="js/cloud-library.js?v=20261220-19"></script> <script src="js/score-sync.js?v=20261220-19"></script>
-<script src="js/djmax-bga-scan.js?v=20261220-19"></script>
-<script src="js/audio-debug.js?v=20261220-19"></script>
-<script src="js/format-loaders.js?v=20261220-19"></script>
-<script src="js/organize.js?v=20261220-19"></script>
-<script src="js/settings-ui.js?v=20261220-19"></script>
-<script src="js/input.js?v=20261220-19"></script>
-<script src="js/main.js?v=20261220-19"></script>
+<script src="js/title-normalize.js?v=20261220-20"></script>
+<script src="js/parsers/ojn.js?v=20261220-20"></script>
+<script src="js/parsers/bms.js?v=20261220-20"></script>
+<script src="js/gameplay.js?v=20261220-20"></script>
+<script src="js/render.js?v=20261220-20"></script>
+<script src="js/hitfx.js?v=20261220-20"></script>
+<script src="js/record.js?v=20261220-20"></script>
+<script src="js/loaders.js?v=20261220-20"></script>
+<script src="js/video.js?v=20261220-20"></script>
+<script src="js/djmax-bga.js?v=20261220-20"></script>
+<script src="js/parsers/pt.js?v=20261220-20"></script>
+<script src="js/songlist.js?v=20261220-20"></script> <script src="js/score-center.js?v=20261220-20"></script> <script src="js/preview.js?v=20261220-20"></script> <script src="js/recommend.js?v=20261220-20"></script>
+<script src="js/audio-cache.js?v=20261220-20"></script>
+<script src="js/perf.js?v=20261220-20"></script>
+<script src="js/library-store.js?v=20261220-20"></script>
+<script src="js/cloud-library.js?v=20261220-20"></script> <script src="js/score-sync.js?v=20261220-20"></script>
+<script src="js/djmax-bga-scan.js?v=20261220-20"></script>
+<script src="js/audio-debug.js?v=20261220-20"></script>
+<script src="js/format-loaders.js?v=20261220-20"></script>
+<script src="js/organize.js?v=20261220-20"></script>
+<script src="js/settings-ui.js?v=20261220-20"></script>
+<script src="js/input.js?v=20261220-20"></script>
+<script src="js/main.js?v=20261220-20"></script>
 </body>
 </html>
