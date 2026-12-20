@@ -33,7 +33,17 @@ function stopPreview(fast){
    ✕ button, Esc, the menu toggle, starting a song or anything else that
    removes the panel's "open" class. Reopening the panel previews the
    selected song again. */
-const previewPanelOpen = () => { const p = $("panel"); return !p || p.classList.contains("open"); };
+/* the preview plays only while the song list is in front: the panel is
+   open, its 歌曲 tab is the one shown, and the browser tab is visible
+   (not switched away / minimised) */
+const previewPanelOpen = () => {
+  const p = $("panel");
+  if (p && !p.classList.contains("open")) return false;
+  const songs = document.querySelector('.ptab-page[data-ptab="songs"]');
+  if (songs && songs.hidden) return false;
+  if (document.visibilityState === "hidden") return false;
+  return true;
+};
 function schedulePreview(entry, ch){
   stopPreview(true);
   if (settings.preview === false || !entry || !ch || entry.cloudPending) return;
@@ -120,13 +130,20 @@ async function startPreview(entry, ch, token){
 
 (function watchPanelForPreview(){
   const panel = $("panel");
-  if (!panel || typeof MutationObserver !== "function") return;
-  let wasOpen = panel.classList.contains("open");
-  new MutationObserver(() => {
-    const open = panel.classList.contains("open");
+  let wasOpen = previewPanelOpen();
+  /* panel closed, another tab of the panel (設定, 📈 分析, 匯入 …) or the
+     browser tab hidden: stop; back on the song list: preview the selected song */
+  const check = () => {
+    const open = previewPanelOpen();
     if (open === wasOpen) return;
     wasOpen = open;
     if (!open) stopPreview();
     else if (selEntry() && (state === "idle" || state === "finished")) schedulePreview(selEntry(), selChart());
-  }).observe(panel, { attributes: true, attributeFilter: ["class"] });
+  };
+  if (typeof MutationObserver === "function"){
+    if (panel) new MutationObserver(check).observe(panel, { attributes: true, attributeFilter: ["class"] });
+    const songs = document.querySelector('.ptab-page[data-ptab="songs"]');
+    if (songs) new MutationObserver(check).observe(songs, { attributes: true, attributeFilter: ["hidden"] });
+  }
+  document.addEventListener("visibilitychange", check);
 })();
