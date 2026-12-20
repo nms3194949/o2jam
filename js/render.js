@@ -148,7 +148,7 @@ function draw(now){
         drawLine(b.time, b.accent);
       }
     } else {
-      const bpm = selEntry() ? selEntry().bpm : 120, spb = 60 / bpm;
+      const ae = activeEntry(), bpm = ae && ae.bpm > 0 ? ae.bpm : 120, spb = 60 / bpm;   /* the song being played, not the list selection */
       for (let b = Math.floor(t / spb); b < Math.floor(t / spb) + 14; b++)
         drawLine(b * spb, b % 4 === 0);
     }

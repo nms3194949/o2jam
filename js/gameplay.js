@@ -134,7 +134,7 @@ function setBgSource(mode){
   applySettingsToUI();
   if (settings.bgSource !== "auto") stopBga();
   else if (state === "playing" || state === "paused")
-    prepareBga(selEntry(), selChart()).then(() => { if (state === "playing") resumeBga(); });
+    prepareBga(playEntry || selEntry(), chartData || selChart()).then(() => { if (state === "playing") resumeBga(); });
   showToast("背景來源：" + { auto:"自動（BGA 優先）", cover:"只用封面",
                              original:"原版背景" }[settings.bgSource]);
 }
@@ -402,6 +402,7 @@ async function startGame(){
   }
   stats = freshStats();
   laneMissedAt.fill(-1e9); outFx = null; laneVoice.fill(null);
+  lastMissSongTime = -99;          /* no POOR image left over from the previous run */
   if (typeof audioDebugReset === "function" && audioDebug.on) audioDebugReset();
   judgeFx = { kind: null, at: -1e9, dt: null };   /* no MISS left over from the previous run */
   endFade = false;
@@ -526,7 +527,7 @@ function quitToMenu(toList){
   if (typeof applyVolumes === "function") applyVolumes();
   if (beatTest){ endBeatTest(); if (lastBeatTest && lastBeatTest.ok) showToast("節拍測試結果在「同步・音效」分頁"); }
   if (settings.autoRecord && recState) stopRecording();
-  stopBga();
+  stopBga(true);                 /* leaving the run: free its video file */
   stopAllSources();
   if (actx && actx.state === "suspended") actx.resume();
   state = "idle";

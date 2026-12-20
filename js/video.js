@@ -547,7 +547,7 @@ function playNativeVideo(entry, rec){
   }).catch(e => failBgaVideo(entry, rec, e));
 }
 async function prepareBga(entry, chart){
-  stopBga();
+  stopBga(!!(bgaState && bgaState.entry !== entry));   /* another song: free the last one's video */
   ensureCoverUrl(entry);
   /* only auto mode plays video/image BGA; cover mode is a static
      cover drawn from the entry, original mode draws nothing here */
@@ -563,20 +563,23 @@ async function prepareBga(entry, chart){
   bgaState = { entry, chart, failed: false, avi: null, videoReady: false,
                videoRec: bga.videoRec || null,
                videoStart: bga.videoStart || 0, trimSec: chart.trimSec || 0 };
+  /* this preparation's own state: a restart of the same song makes a new
+     one, so a player finishing late is disposed instead of replacing it */
+  const st = bgaState;
   const rec = bga.videoRec;
   if (!rec) return;
   if (/\.avi$/i.test(rec.name)){
     try{
       const player = await makeAviPlayer(rec);
-      if (!bgaState || bgaState.entry !== entry){ player.dispose(); return; }
+      if (bgaState !== st){ player.dispose(); return; }
       bgaState.avi = player;
       bga.aviInfo = player.info;
-      player.onError = err => failBgaVideo(entry, rec, err);
+      player.onError = err => { if (bgaState === st) failBgaVideo(entry, rec, err); };
     }catch(e){
-      if (!bgaState || bgaState.entry !== entry) return;
+      if (bgaState !== st) return;
       /* unplayable AVI: a playable MP4/WebM beside it takes over */
       const alt = await findAlternativeVideo(entry, rec).catch(() => null);
-      if (!bgaState || bgaState.entry !== entry) return;
+      if (bgaState !== st) return;
       if (alt){
         bga.bypassed = { rec, info: e.aviInfo || rec._aviInfo || null,
                          altRec: alt };
@@ -591,10 +594,23 @@ async function prepareBga(entry, chart){
     playNativeVideo(entry, rec);
   }
 }
-function stopBga(){
+/* the song's video file (100–300 MB) is read whole into memory to play;
+   keep it while the same song restarts, free it when the song is left */
+function releaseVideoRec(rec){
+  if (!rec) return;
+  rec._bytes = null;
+  if (rec._url){ try{ URL.revokeObjectURL(rec._url); }catch(e){} rec._url = null; }
+  if (rec.zip && rec.blob) rec.blob = null;   /* made from the zip's bytes: read again if needed */
+}
+function stopBga(release){
   const v = $("bgaVideo");
   try{ v.pause(); v.removeAttribute("src"); v.load(); }catch(e){}
   if (bgaState && bgaState.avi) bgaState.avi.dispose();
+  if (release && bgaState){
+    const b = entryBga(bgaState.entry);
+    releaseVideoRec(bgaState.videoRec);
+    if (b){ releaseVideoRec(b.videoRec); if (b.bypassed) releaseVideoRec(b.bypassed.altRec); }
+  }
   bgaState = null;
 }
 function pauseBga(){
@@ -605,8 +621,12 @@ function resumeBga(){
   if (bgaState.avi) return; /* frame feeding follows songTime in draw */
   const v = $("bgaVideo");
   if (bgaState.videoReady && bgaState.videoRec){
-    const target = Math.max(0, songTime() - bgaState.videoStart + bgaState.trimSec);
+    const raw = songTime() - bgaState.videoStart + bgaState.trimSec;
+    const target = Math.max(0, raw);
     try{ if (Math.abs(v.currentTime - target) > 0.3) v.currentTime = target; }catch(e){}
+    /* still in the countdown (or before the video's start): wait at the
+       first frame; syncBga starts it when its time comes */
+    if (raw < 0){ try{ v.pause(); }catch(e){} return; }
     v.play().catch(() => {});
   }
 }
@@ -621,7 +641,7 @@ function syncBga(t){
   const v = $("bgaVideo");
   if (state === "playing" && target >= 0){
     if (v.paused && !v.ended) v.play().catch(() => {});
-    if (v.readyState >= 1 && Math.abs(v.currentTime - target) > 0.4){
+    if (v.readyState >= 1 && !v.seeking && Math.abs(v.currentTime - target) > 0.4){
       try{ v.currentTime = Math.max(0, target); }catch(e){}
     }
   }
@@ -706,7 +726,7 @@ function drawBgaSrc(src, sw, sh, W, H, alpha, extension){
 function drawBgaBackground(W, H, t){
   const mode = songBgMode();
   if (mode === "original") return false;
-  const entry = (bgaState && bgaState.entry) || selEntry();
+  const entry = (bgaState && bgaState.entry) || activeEntry();   /* during a run: the run's song */
   const bga = entryBga(entry);
   let drew = false, drewCover = false;
   const playingLike = state === "playing" || state === "paused" || state === "finished";
@@ -714,7 +734,10 @@ function drawBgaBackground(W, H, t){
     const c = djBgaFrame(entry, t);
     if (c) drew = drawBgaSrc(c, 800, 600, W, H);
   }
-  if (!drew && mode === "auto" && playingLike && bgaState && !bgaState.failed && bga && bga.videoRec){
+  /* the video only shows from its own start time on, so #BMP images due
+     before it (and the countdown) are not covered by a paused first frame */
+  if (!drew && mode === "auto" && playingLike && bgaState && !bgaState.failed && bga && bga.videoRec &&
+      t - bgaState.videoStart + bgaState.trimSec >= 0){
     if (bgaState.avi){
       const frame = bgaState.avi.frameAt(t - bgaState.videoStart + bgaState.trimSec);
       if (frame)
@@ -741,7 +764,7 @@ function drawBgaBackground(W, H, t){
         drawBgaSrc(img, img.naturalWidth, img.naturalHeight, W, H,
                    alpha, extension));
     };
-    if (t - lastMissSongTime < 0.6 && poor) drew = drawId(poor, 1);
+    if (t >= lastMissSongTime && t - lastMissSongTime < 0.6 && poor) drew = drawId(poor, 1);
     if (!drew) drew = drawId(base, 1);
     if (drew && layer && layer !== base) drawId(layer, 0.85, false);
   }
@@ -820,9 +843,21 @@ async function makeWebCodecsAviPlayer(info, bytes){
     kind: "webcodecs", info, frames, fps, bytes, fed: firstKey, out: [],
     current: null, decoder: null, dead: false, decoded: 0, onError: null,
     createdAt: performance.now(), validated: false,
+    /* display slots: AVI frames are stored in decode order and carry no
+       presentation time, while the decoder outputs in display order (B-
+       frames reordered). Each output takes the next fed frame slot in
+       order, so its time is its display position, not the decode index
+       of the chunk it came from. */
+    slots: [], slotHead: 0,
     configure(){
       this.decoder = new VideoDecoder({
-        output: frame => { this.decoded++; this.out.push(frame); },
+        output: frame => {
+          this.decoded++;
+          const slot = this.slotHead < this.slots.length ? this.slots[this.slotHead++] : null;
+          frame._us = slot != null ? Math.round(slot / fps * 1000000) : frame.timestamp;
+          if (this.slotHead > 256){ this.slots = this.slots.slice(this.slotHead); this.slotHead = 0; }
+          this.out.push(frame);
+        },
         error: e => this.fail("WebCodecs 解碼錯誤：" +
           String(e && e.message || e))
       });
@@ -839,6 +874,7 @@ async function makeWebCodecsAviPlayer(info, bytes){
       this.out = [];
       try{ this.decoder && this.decoder.close(); }catch(e){}
       this.dead = false;
+      this.slots = []; this.slotHead = 0;
       this.configure();
       this.fed = toFrame;
     },
@@ -847,6 +883,7 @@ async function makeWebCodecsAviPlayer(info, bytes){
       if (!fr || fr.size === 0) return;
       const data = transform(bytes.subarray(fr.off, fr.off + fr.size),
                              keyframes.has(i), i);
+      this.slots.push(i);
       this.decoder.decode(new EncodedVideoChunk({
         type: keyframes.has(i) ? "key" : "delta",
         timestamp: Math.round(i / fps * 1000000),
@@ -878,7 +915,7 @@ async function makeWebCodecsAviPlayer(info, bytes){
       if (this.dead) return null;
       const targetUs = Math.max(0, targetSec) * 1000000;
       let best = null;
-      while (this.out.length && this.out[0].timestamp <= targetUs){
+      while (this.out.length && this.out[0]._us <= targetUs){
         if (best) { try{ best.close(); }catch(e){} }
         best = this.out.shift();
       }

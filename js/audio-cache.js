@@ -97,12 +97,25 @@ function enforceAudioBudget(){
   /* never evict while a run is loading or playing its own audio */
   const victims = perEntry.filter(p => !pins.has(p.entry) && !entryDecoding(p.entry))
     .sort((a, b) => (a.entry._lastUsed || 0) - (b.entry._lastUsed || 0));
+  /* a buffer shared by several songs (BMS difficulties, DJMAX charts of
+     one pak) is only freed when the last of them lets go. A song whose
+     buffers are all held by a pinned or still-decoding song would free
+     nothing, so it is left alone (it used to clear every unpinned song
+     and then decode the shared files twice) */
+  const victimSet = new Set(victims.map(v => v.entry));
+  const kept = new Set();
+  for (const p of perEntry) if (!victimSet.has(p.entry))
+    for (const s of p.entry.samples.values()) if (s.buffer) kept.add(s.buffer);
   for (const v of victims){
     if (audioCacheStats.bytes <= budget * 0.85) break;   /* hysteresis */
+    let useful = false;
+    for (const s of v.entry.samples.values()) if (s.buffer && !kept.has(s.buffer)){ useful = true; break; }
+    if (!useful) continue;
     evictEntryAudio(v.entry);
     audioCacheStats.evictions++;
     measureAudioCache();
   }
+  measureAudioCache();
   updateAudioCacheUI();
 }
 function scheduleAudioBudgetCheck(){

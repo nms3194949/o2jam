@@ -84,7 +84,7 @@ function parseOjnChart(bytes, dv, header, diff, diagnostics){
     const channel = dv.getInt16(pos+4, true);
     const events = dv.getInt16(pos+6, true);
     pos += 8;
-    if (events < 0 || pos + events*4 > limit + 4){
+    if (events < 0 || pos + events*4 > limit){
       diagnostics.push(diffName + " 在 measure " + measure + " 的 package 資料不完整，已停止解析該段。");
       break;
     }

@@ -68,11 +68,16 @@ async function cloudEvict(capOverride){
   let total = Object.values(m).reduce((a, v) => a + (v.size || 0), 0);
   if (total <= cap) return;
   const cache = await caches.open(CLOUD_CACHE);
+  const gone = [];
   for (const [key, v] of Object.entries(m).sort((a, b) => a[1].at - b[1].at)){
     if (total <= cap * 0.9) break;
-    await cache.delete(key); total -= v.size || 0; delete m[key];
+    await cache.delete(key); total -= v.size || 0; gone.push(key);
   }
-  cloudMetaSave(m);
+  /* entries written while the deletes were awaited must survive: re-read
+     the list and remove only what was deleted here */
+  const now = cloudMeta();
+  for (const k of gone) delete now[k];
+  cloudMetaSave(now);
 }
 let cloudReconciled = false;
 async function cloudReconcile(){
@@ -378,10 +383,20 @@ function cloudAddPlaceholders(idx){
 }
 /* download this song's OJN + OJM and run them through the normal loader */
 /* run the normal loader without jumping to the 匯入 tab */
-async function cloudLoadQuiet(items){
-  const job = beginJob("load", { quiet: true });
-  if (!job) throw new Error("另一個載入工作進行中，請稍候再選");
-  await handleFiles(items, job);
+/* one load job at a time: a second cloud song picked while the first is
+   still loading waits its turn instead of failing (and waits for any
+   other load job the player started) */
+let cloudLoadChain = Promise.resolve();
+function cloudLoadQuiet(items){
+  const run = async () => {
+    for (let i = 0; activeJob && i < 1500; i++) await new Promise(r => setTimeout(r, 200));
+    const job = beginJob("load", { quiet: true });
+    if (!job) throw new Error("另一個載入工作進行中，請稍候再選");
+    await handleFiles(items, job);
+  };
+  const p = cloudLoadChain.then(run, run);
+  cloudLoadChain = p.catch(() => {});
+  return p;
 }
 /* a BMS song folder is one zip: download it, let the zip loader expand it
    (every chart in the folder becomes a real entry), then drop the

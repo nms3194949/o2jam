@@ -159,9 +159,27 @@ const baseOf = path => path.split(/[\\/]/).pop();
 function makeRecord(name, path, blob, zipInfo){
   const key = path.toLowerCase();
   const prev = recordByPath.get(key);
-  if (prev && prev.size === (blob ? blob.size : zipInfo.uncompSize)) return prev;
+  const lm = blob && blob.lastModified || 0;
+  if (prev){
+    /* the same file again (same size and modified time, or same zip CRC):
+       keep the record and what was decoded from it, but read through the
+       newly picked file from now on (an old File handle can become
+       unreadable after the folder is picked again) */
+    const same = blob
+      ? !!prev.blob && prev.size === blob.size && (prev.lm || 0) === lm
+      : !!prev.zip && prev.size === zipInfo.uncompSize && prev.zip.crc === zipInfo.crc;
+    if (same){
+      if (blob) prev.blob = blob; else prev.zip = zipInfo;
+      return prev;
+    }
+    /* changed file: drop the old record so lookups find the new one */
+    const i = allRecords.indexOf(prev);
+    if (i >= 0) allRecords.splice(i, 1);
+    const b = recordsByDir.get(prev.dir);
+    if (b){ const j = b.indexOf(prev); if (j >= 0) b.splice(j, 1); }
+  }
   const rec = { name, path, dir: dirOf(path),
-                size: blob ? blob.size : zipInfo.uncompSize,
+                size: blob ? blob.size : zipInfo.uncompSize, lm,
                 blob: blob || null, zip: zipInfo || null,
                 _bytes: null, _url: null, _img: null };
   recordByPath.set(key, rec);
@@ -315,7 +333,7 @@ function parseZipEntries(bytes, zipName){
     if (clean && !clean.endsWith("/") && !clean.split("/").includes("..")){
       entries.push({ path: zipName + "/" + clean, name: baseOf(clean),
                      method, flags, compSize, uncompSize, localOff,
-                     zipBytes: bytes });
+                     crc: dv.getUint32(off + 16, true), zipBytes: bytes });
     }
     off += 46 + nameLen + extraLen + commentLen;
   }

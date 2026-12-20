@@ -100,9 +100,76 @@ function parseBms(arrayBuffer, fileName, titleEncoding){
   const laneOf = ch => BMS_LANE_CHANNELS.indexOf(ch);
   const lnLaneOf = ch => BMS_LANE_CHANNELS.indexOf(ch - 40);
 
-  for (const rawLine of text.split(/\r\n|\r|\n/)){
-    const line = rawLine.trim();
-    if (!line.startsWith("#")) continue;
+  /* #RANDOM / #IF: keep one branch only (all branches' notes used to be
+     stacked on top of each other). The branch is fixed to 1 (#SETRANDOM n
+     to n), so the chart, its fingerprint and its records stay the same
+     on every play. */
+  const lines = [];
+  {
+    const randStack = [], ifStack = [];
+    let active = true, randomNoted = false;
+    for (const rawLine of text.split(/\r\n|\r|\n/)){
+      const line = rawLine.trim();
+      if (!line.startsWith("#")) continue;
+      const cm = line.match(/^#(RANDOM|RONDAM|SETRANDOM|IF|ELSEIF|ELSE|ENDIF|ENDRANDOM|ENDRAND|ENDIF)\b\s*(-?\d+)?/i);
+      if (cm){
+        const k = cm[1].toUpperCase(), n = parseInt(cm[2], 10);
+        if (k === "RANDOM" || k === "RONDAM") randStack.push(1);
+        else if (k === "SETRANDOM") randStack.push(isFinite(n) ? n : 1);
+        else if (k === "ENDRANDOM" || k === "ENDRAND"){ randStack.pop(); }
+        else if (k === "IF"){
+          const parent = active, cond = randStack.length ? randStack[randStack.length - 1] === n : false;
+          ifStack.push({ parent, taken: cond });
+          active = parent && cond;
+        } else if (k === "ELSEIF" && ifStack.length){
+          const f = ifStack[ifStack.length - 1];
+          const cond = !f.taken && randStack.length && randStack[randStack.length - 1] === n;
+          if (cond) f.taken = true;
+          active = f.parent && !!cond;
+        } else if (k === "ELSE" && ifStack.length){
+          const f = ifStack[ifStack.length - 1];
+          active = f.parent && !f.taken; f.taken = true;
+        } else if (k === "ENDIF" && ifStack.length){
+          active = ifStack.pop().parent;
+        }
+        if (k === "RANDOM" || k === "RONDAM" || k === "SETRANDOM")
+          if (!randomNoted){ randomNoted = true; diagnostics.push("譜面有 #RANDOM 分支，固定使用第一個分支。"); }
+        continue;
+      }
+      if (active) lines.push(line);
+    }
+  }
+  /* headers first: #BPMxx / #STOPxx / #WAVxx definitions may come after
+     the measure lines that use them */
+  for (const line of lines){
+    if (/^#\d{3}\d{2}:/.test(line)) continue;
+    /* #WAVxx/#BMPxx/#BPMxx/#STOPxx ids may be letters (e.g. #WAVOG),
+       so match those keys before the generic header pattern */
+    const kv = line.match(/^#(WAV|BMP|BPM|STOP)([0-9A-Za-z]{2})\s+(.*)$/i) ||
+               line.match(/^#([A-Za-z]+)([0-9A-Za-z]{2})?\s+(.*)$/);
+    if (!kv) continue;
+    const key = kv[1].toUpperCase(), id = (kv[2] || "").toUpperCase(), value = kv[3].trim();
+    if (key === "WAV" && id) wavDefs.set(id, value);
+    else if (key === "BMP" && id) bmpDefs.set(id, value);
+    else if (key === "BPM" && id) bpmDefs.set(id, parseFloat(value));
+    else if (key === "STOP" && id) stopDefs.set(id, parseFloat(value));
+    else if (key === "TITLE") header.title = value;
+    else if (key === "SUBTITLE") header.subtitle = value;
+    else if (key === "ARTIST") header.artist = value;
+    else if (key === "GENRE") header.genre = value;
+    else if (key === "BPM") header.bpm = parseFloat(value) || 120;
+    else if (key === "PLAYLEVEL")
+      /* 0 / missing / negative = unmarked level: kept as 0 in data and
+         exports, displayed as 「—」and sorted last, never as easiest */
+      header.level = Math.max(0, parseInt(value, 10) || 0);
+    else if (key === "DIFFICULTY") header.difficulty = parseInt(value, 10) || 0;
+    else if (key === "TOTAL") header.total = parseFloat(value) || 0;
+    else if (key === "LNTYPE") header.lntype = parseInt(value, 10) || 1;
+    else if (key === "LNOBJ") header.lnobj = value.toUpperCase();
+    else if (key === "STAGEFILE") header.stageFile = value;
+    else if (key === "BANNER") header.banner = value;
+  }
+  for (const line of lines){
     const main = line.match(/^#(\d{3})(\d{2}):(.*)$/);
     if (main){
       const measure = parseInt(main[1], 10), channel = parseInt(main[2], 10);
@@ -155,33 +222,7 @@ function parseBms(arrayBuffer, fileName, titleEncoding){
           unknownChannels++;
         } else unknownChannels++;
       });
-      continue;
     }
-    /* #WAVxx/#BMPxx/#BPMxx/#STOPxx ids may be letters (e.g. #WAVOG),
-       so match those keys before the generic header pattern */
-    const kv = line.match(/^#(WAV|BMP|BPM|STOP)([0-9A-Za-z]{2})\s+(.*)$/i) ||
-               line.match(/^#([A-Za-z]+)([0-9A-Za-z]{2})?\s+(.*)$/);
-    if (!kv) continue;
-    const key = kv[1].toUpperCase(), id = (kv[2] || "").toUpperCase(), value = kv[3].trim();
-    if (key === "WAV" && id) wavDefs.set(id, value);
-    else if (key === "BMP" && id) bmpDefs.set(id, value);
-    else if (key === "BPM" && id) bpmDefs.set(id, parseFloat(value));
-    else if (key === "STOP" && id) stopDefs.set(id, parseFloat(value));
-    else if (key === "TITLE") header.title = value;
-    else if (key === "SUBTITLE") header.subtitle = value;
-    else if (key === "ARTIST") header.artist = value;
-    else if (key === "GENRE") header.genre = value;
-    else if (key === "BPM") header.bpm = parseFloat(value) || 120;
-    else if (key === "PLAYLEVEL")
-      /* 0 / missing / negative = unmarked level: kept as 0 in data and
-         exports, displayed as 「—」and sorted last, never as easiest */
-      header.level = Math.max(0, parseInt(value, 10) || 0);
-    else if (key === "DIFFICULTY") header.difficulty = parseInt(value, 10) || 0;
-    else if (key === "TOTAL") header.total = parseFloat(value) || 0;
-    else if (key === "LNTYPE") header.lntype = parseInt(value, 10) || 1;
-    else if (key === "LNOBJ") header.lnobj = value.toUpperCase();
-    else if (key === "STAGEFILE") header.stageFile = value;
-    else if (key === "BANNER") header.banner = value;
   }
   /* metadata re-decoded per field from raw bytes (see decodeBmsField):
      the whole-file decode above is only trusted for structure and
@@ -191,7 +232,7 @@ function parseBms(arrayBuffer, fileName, titleEncoding){
     let start = (sourceBytes[0] === 0xEF && sourceBytes[1] === 0xBB &&
                  sourceBytes[2] === 0xBF) ? 3 : 0;
     for (let i = start; i <= sourceBytes.length; i++){
-      if (i < sourceBytes.length && sourceBytes[i] !== 0x0A) continue;
+      if (i < sourceBytes.length && sourceBytes[i] !== 0x0A && sourceBytes[i] !== 0x0D) continue;   /* LF, CRLF or CR-only files */
       const lineBytes = sourceBytes.subarray(start, i);
       start = i + 1;
       if (lineBytes[0] !== 0x23) continue; /* '#' */
