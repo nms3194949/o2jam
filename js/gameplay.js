@@ -735,6 +735,89 @@ function eventJudgeTime(ts){
   if (typeof perfNoteInputLag === "function") perfNoteInputLag(lag);
   return t - Math.max(0, Math.min(0.1, lag));
 }
+/* ---- T01: note index ----
+   The judgement and draw loops used to walk the whole chart every frame
+   and on every key press. The chart is sorted by time (then lane) at
+   startGame and a note's state only ever moves forward
+   (pending → holding/done/broken, holding → done/broken), so a few
+   cursors give the same answers while touching only the notes near now:
+   - head: first note still pending (everything before it is resolved,
+     except long notes being held, which sit in the hold list)
+   - per-lane note lists with their own first-pending cursor (presses)
+   - hold list: every note currently held, in chart order (releases,
+     hold ends, autoplay beams)
+   - draw start: first note that can still appear on screen
+   Every loop still visits the notes it acts on in chart order, so the
+   judgement order, score, combo and sounds are exactly as before. */
+const noteIdx = { chart: null, head: 0, lanes: [], laneHead: [], hold: [], maxLeft: -1,
+                  spMono: false, r: 0, rJ: NaN, rP: NaN, rTs: -Infinity };
+function noteIndexFor(){
+  if (noteIdx.chart === chart) return noteIdx;
+  noteIdx.chart = chart;
+  noteIdx.head = 0; noteIdx.hold = []; noteIdx.maxLeft = -1;
+  noteIdx.lanes = []; noteIdx.laneHead = [];
+  let mono = true;
+  for (let i = 0; i < chart.length; i++){
+    const n = chart[i];
+    n._i = i;
+    (noteIdx.lanes[n.lane] || (noteIdx.lanes[n.lane] = [])).push(n);
+    if (i && !((n.sp ?? n.time) >= (chart[i - 1].sp ?? chart[i - 1].time))) mono = false;
+    if (n.state !== "pending"){
+      noteIdx.maxLeft = i;
+      if (n.state === "holding") noteIdx.hold.push(n);
+    }
+  }
+  noteIdx.spMono = mono;
+  noteIdx.r = 0; noteIdx.rJ = NaN; noteIdx.rP = NaN; noteIdx.rTs = -Infinity;
+  return noteIdx;
+}
+/* call whenever a note leaves "pending" */
+function noteLeftPending(n){
+  const ix = noteIndexFor();
+  if (n._i > ix.maxLeft) ix.maxLeft = n._i;
+  if (n.state === "holding"){
+    const h = ix.hold;
+    let k = h.length;
+    while (k > 0 && h[k - 1]._i > n._i) k--;
+    h.splice(k, 0, n);
+  }
+}
+/* drop notes that are no longer held */
+function noteHoldList(){
+  const h = noteIndexFor().hold;
+  let w = 0;
+  for (let r = 0; r < h.length; r++) if (h[r].state === "holding") h[w++] = h[r];
+  h.length = w;
+  return h;
+}
+function noteHead(){
+  const ix = noteIndexFor();
+  while (ix.head < chart.length && chart[ix.head].state !== "pending") ix.head++;
+  return ix.head;
+}
+/* notes left to play at the end of the chart (performance HUD) */
+function notesLeftAtEnd(){ return chart.length - 1 - noteIndexFor().maxLeft; }
+/* any note still pending or held */
+function notesStillLive(){ return noteHead() < chart.length || noteHoldList().length > 0; }
+/* first note that can still be drawn: done notes and missed notes that
+   fell below the screen stay hidden while the clock moves forward and
+   the lane geometry is unchanged */
+function noteDrawStart(ts, judgeY, pxPerSec){
+  const ix = noteIndexFor();
+  if (judgeY !== ix.rJ || pxPerSec !== ix.rP || !(ts >= ix.rTs)){ ix.r = 0; ix.rJ = judgeY; ix.rP = pxPerSec; }
+  ix.rTs = ts;
+  while (ix.r < chart.length){
+    const n = chart[ix.r];
+    if (n.state === "done"){ ix.r++; continue; }
+    if (n.state === "broken"){
+      const tailY = n.dur ? judgeY - ((n.sq ?? n.time + n.dur) - ts) * pxPerSec
+                          : judgeY - ((n.sp ?? n.time) - ts) * pxPerSec;
+      if (tailY > judgeY + 30){ ix.r++; continue; }
+    }
+    break;
+  }
+  return ix.r;
+}
 function pressLane(lane, ts){
   laneDown[lane] = true;
   if (state !== "playing") return;
@@ -745,14 +828,25 @@ function pressLane(lane, ts){
   const t = eventJudgeTime(ts);
   let best = null, bestAbs = Infinity;
   let nextInLane = null;
-  for (const n of chart){ perfScan.input++;
+  /* T01: only this lane's notes, from its first pending note. The best
+     note is the pending one nearest in time up to the BAD window ahead
+     (first one wins a tie, as in chart order); the lane's next note
+     past the window is kept for an empty press, but only if no note of
+     any lane more than 2 s ahead comes before it (the old full-chart
+     scan stopped there). */
+  const ix = noteIndexFor(), L = ix.lanes[lane] || [];
+  let k = ix.laneHead[lane] || 0;
+  while (k < L.length && L[k].state !== "pending") k++;
+  ix.laneHead[lane] = k;
+  for (; k < L.length; k++){ perfScan.input++;
+    const n = L[k];
     if (n.time - t > JW.BAD){
-      /* past the window: remember the lane's upcoming note for an empty press, then stop */
-      if (!nextInLane && n.lane === lane && n.state === "pending") nextInLane = n;
-      if (nextInLane || n.time - t > 2) break;
-      continue;
+      if (n.state !== "pending") continue;
+      const prev = n._i > 0 ? chart[n._i - 1] : null;
+      if (!(n.time - t > 2 && prev && prev.time - t > 2)) nextInLane = n;
+      break;
     }
-    if (n.lane !== lane || n.state !== "pending") continue;
+    if (n.state !== "pending") continue;
     const dt = Math.abs(n.time - t);
     if (dt < bestAbs){ bestAbs = dt; best = n; }
   }
@@ -777,6 +871,7 @@ function pressLane(lane, ts){
     } else playLaneSound(lane, best, false);
   }
   best.state = best.dur > 0 ? "holding" : "done";
+  noteLeftPending(best);
   const dtSigned = t - best.time;                /* + = pressed late */
   stats.errs.push({ dt: dtSigned, k: kind });
   applyJudge(kind, lane, dtSigned);
@@ -786,7 +881,8 @@ function releaseLane(lane, ts){
   if (state !== "playing") return;
   if (settings.autoPlay) return; /* autoplay holds its own long notes */
   const t = eventJudgeTime(ts);
-  for (const n of chart){ perfScan.input++;
+  /* T01: held notes only (chart order), not the whole chart */
+  for (const n of noteHoldList().slice()){ perfScan.input++;
     if (n.lane === lane && n.state === "holding"){
       const done = t >= n.time + n.dur - 0.13;
       n.state = done ? "done" : "broken"; /* grey body keeps falling */
@@ -798,7 +894,24 @@ function updateNotes(){
   if (state !== "playing") return;
   const t = judgeTime();
   const rawT = actx ? actx.currentTime - startAt : t; /* schedule-clock position */
-  for (const n of chart){ perfScan.update++;
+  /* T01: same checks as the old whole-chart loop, in the same chart
+     order, but only over (1) long notes still held from before the first
+     pending note and (2) the notes from the first pending note up to the
+     first one nothing can happen to yet (not due for keysound
+     pre-scheduling, autoplay or a miss; later notes are later still). */
+  const head = noteHead();
+  for (const n of noteHoldList()){
+    if (n._i >= head) break;
+    perfScan.update++;
+    if (n.state === "holding" && t >= n.time + n.dur){
+      n.state = "done";
+      applyJudge((laneDown[n.lane] || settings.autoPlay) ? "COOL" : "MISS", n.lane);
+      if (state !== "playing") return;
+    }
+  }
+  for (let i = head; i < chart.length; i++){ perfScan.update++;
+    const n = chart[i];
+    if (!(rawT >= n.time - 0.25) && !(t >= n.time)) break;
     /* Autoplay keysounds are pre-scheduled at startAt+note.time, exactly
        like BGM events, so they are heard in sync with the music despite
        output latency; triggering them at judgement time would make them
@@ -814,11 +927,13 @@ function updateNotes(){
       if (!n.keyScheduled && (hasKeysounds(activeEntry())) && n.sampleId != null)
         playSample(n.sampleId, actx.currentTime, n.vol, n.pan, true, "autoplay");
       n.state = n.dur > 0 ? "holding" : "done";
+      noteLeftPending(n);
       autoBeamUntil[n.lane] = performance.now() + 150;
       applyJudge("COOL", n.lane);
       if (state !== "playing") return;
     } else if (n.state === "pending" && t - n.time > JW.BAD){
       n.state = n.dur > 0 ? "broken" : "done";
+      noteLeftPending(n);
       /* 對齊譜面 mode: the keysound was pre-scheduled with the music; a
          missed note cuts it so a miss is still audible */
       if (n.keyHandle){ fadeKeysound(n.keyHandle); n.keyHandle = null; }
@@ -836,7 +951,7 @@ function updateNotes(){
   else if (settings.endAfterLastNote !== false && !endFade && chart.length){
     /* outro with no notes left: fade the music out and go to the result */
     const last = lastNoteEnd;
-    if (songTime() > last + 2.0 && duration - last > 4 && !chart.some(n => n.state === "pending" || n.state === "holding")){
+    if (songTime() > last + 2.0 && duration - last > 4 && !notesStillLive()){
       endFade = true;
       const t0 = actx.currentTime;
       for (const gn of [bgmGain, keyGain]) if (gn){

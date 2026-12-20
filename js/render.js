@@ -128,7 +128,7 @@ function draw(now){
   for (let i = 0; i < 7; i++)
     beamOn[i] = laneDown[i] || now < autoBeamUntil[i];
   if (settings.autoPlay && (state === "playing" || state === "paused"))
-    for (const n of chart){ perfScan.draw++; if (n.state === "holding") beamOn[n.lane] = true; }
+    for (const n of noteHoldList()){ perfScan.draw++; if (n.state === "holding") beamOn[n.lane] = true; }
 
   /* beat / measure lines (original track bar) */
   if (t > -1 && imgReady(skin.main) && !beatTest){
@@ -209,16 +209,28 @@ function draw(now){
      brightened by the additive beam. */
   const lnDraws = [];
   if ((state === "playing" || state === "paused") && !beatTest){
-    for (const n of chart){
-      perfScan.draw++;
-      if (n.state === "done") continue;
+    /* T01: start at the first note that can still show, stop at the first
+       one above the top of the screen when scroll positions only grow with
+       the chart order (then every later note is higher still); notes held
+       past that point are still drawn, in chart order */
+    const noteVis = n => {
+      if (n.state === "done") return 0;
       const headY = judgeY - ((n.sp ?? n.time) - ts) * pxPerSec;
       const tailY = n.dur ? judgeY - ((n.sq ?? n.time + n.dur) - ts) * pxPerSec : headY;
-      if (n.state !== "holding" && (headY < -50 || tailY > judgeY + 30)) continue;
+      if (n.state !== "holding" && (headY < -50 || tailY > judgeY + 30)) return headY < -50 ? -1 : 0;
       if (n.state === "holding") holdingLanes.push(n.lane);
-      if (n.dur > 0){ lnDraws.push(n, headY, tailY); continue; }
+      if (n.dur > 0){ lnDraws.push(n, headY, tailY); return 1; }
       if (headY > -30 && headY < judgeY + 24) drawNote(n.lane, headY, 1);
+      return 1;
+    };
+    const stopAbove = noteIndexFor().spMono && pxPerSec > 0;
+    let i = noteDrawStart(ts, judgeY, pxPerSec);
+    for (; i < chart.length; i++){
+      perfScan.draw++;
+      if (noteVis(chart[i]) < 0 && stopAbove){ i++; break; }
     }
+    if (i < chart.length)
+      for (const n of noteHoldList()) if (n._i >= i){ perfScan.draw++; noteVis(n); }
   } else if (!beatTest){
     const et = (now - idleT0) / 1000;
     for (let i = 0; i < 7; i++){

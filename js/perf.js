@@ -82,8 +82,7 @@ function perfFrame(now, updMs, drawMs){
   c[4][i] = perfScan.update;
   c[5][i] = perfScan.draw;
   c[6][i] = typeof rawSongTime === "function" ? (songTime() - rawSongTime()) * 1000 : 0;
-  let left = 0; for (let k = chart.length - 1; k >= 0 && chart[k].state === "pending"; k--) left++;
-  c[7][i] = left;
+  c[7][i] = notesLeftAtEnd();   /* T01: pending notes after the last resolved one */
   perfHudTick(now);
 }
 /* ---------- statistics ---------- */
