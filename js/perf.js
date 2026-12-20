@@ -310,25 +310,48 @@ function bootReportData(){
       .map(r => {
         let name = r.name;
         try{ const u = new URL(r.name); name = (u.origin === location.origin ? "" : u.hostname) + u.pathname; }catch(e){}
-        return { name, kb: Math.round((r.encodedBodySize || r.transferSize || 0) / 1024),
+        /* where it came from: Service Worker cache, browser cache, a quick
+           "still the same?" check with the server (304), or a download */
+        const viaSw = r.workerStart > 0;
+        const src = r.transferSize === 0 ? (viaSw ? "SW 快取" : r.encodedBodySize > 0 ? "瀏覽器快取" : "快取")
+                  : r.encodedBodySize > 0 && r.transferSize < 1200 && r.transferSize < r.encodedBodySize ? "向伺服器確認"
+                  : "下載";
+        return { name, kb: Math.round((r.encodedBodySize || r.transferSize || 0) / 1024), src,
+                 sent: r.transferSize || 0,
                  cached: r.transferSize === 0 && r.encodedBodySize > 0,
                  start: Math.round(r.startTime), end: Math.round(r.responseEnd), ms: Math.round(r.responseEnd - r.startTime) };
       })
-      .sort((a, b) => b.ms - a.ms).slice(0, 12);
+      .sort((a, b) => b.ms - a.ms);
+    const first = (out.marks.find(m => m.name === "第一個畫面已顯示") || {}).ms || Infinity;
+    const before = out.files.filter(f => f.end <= first);
+    out.sum = { files: out.files.length, downloadedKB: Math.round(out.files.reduce((a, f) => a + f.sent, 0) / 1024),
+                beforeFirst: before.length, beforeFirstKB: Math.round(before.reduce((a, f) => a + f.sent, 0) / 1024),
+                fromCache: out.files.filter(f => f.src.includes("快取")).length,
+                checked: out.files.filter(f => f.src === "向伺服器確認").length };
+    out.files = out.files.slice(0, 12);
+  }catch(e){}
+  try{
+    out.sw = !("serviceWorker" in navigator) ? "瀏覽器不支援"
+           : navigator.serviceWorker.controller ? "已接管（重整時從本機快取讀檔）"
+           : "未接管（第一次開啟、剛更新、或強制重新整理 Ctrl+F5 時會略過）";
   }catch(e){}
   return out;
 }
 function bootReportText(){
   const d = bootReportData(), pad = (v, n) => String(v).padStart(n);
-  const lines = ["開頁耗時（從開始載入網頁算起，單位毫秒）"];
+  const lines = ["開頁耗時（從開始載入網頁算起，單位毫秒）— 版本 " + (typeof APP_VERSION === "string" ? APP_VERSION : "?")];
   for (const m of d.marks) lines.push(pad(m.ms.toLocaleString(), 7) + "  " + m.name);
   if (d.nav) lines.push("網頁本身下載完 " + d.nav.response.toLocaleString() + "，DOMContentLoaded " +
     d.nav.domReady.toLocaleString() + "，全部載入（load）" + (d.nav.load ? d.nav.load.toLocaleString() : "未完成") +
     (d.nav.type ? "（" + d.nav.type + "）" : ""));
+  if (d.sw) lines.push("Service Worker：" + d.sw);
+  if (d.sum) lines.push("共 " + d.sum.files + " 個檔案，" + d.sum.fromCache + " 個來自快取、" + d.sum.checked +
+    " 個向伺服器確認，實際下載 " + d.sum.downloadedKB.toLocaleString() + " KB；第一個畫面前完成 " +
+    d.sum.beforeFirst + " 個、下載 " + d.sum.beforeFirstKB.toLocaleString() + " KB");
   if (d.files.length){
-    lines.push("下載最久的檔案（大小、花費時間、何時下載完）：");
+    lines.push("花最久的檔案（大小、來源、花費時間、何時完成）：");
     for (const f of d.files)
-      lines.push("  " + f.name + "  " + (f.cached ? "快取" : f.kb ? f.kb.toLocaleString() + " KB" : "—") +
+      lines.push("  " + f.name + "  " + (f.kb ? f.kb.toLocaleString() + " KB" : "—") + "  " + f.src +
                  "  " + f.ms.toLocaleString() + " ms，第 " + f.end.toLocaleString() + " ms 完成");
   }
   return lines.join("\n");

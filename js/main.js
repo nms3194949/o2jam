@@ -15,7 +15,7 @@ function menuItems(name){
     ];
     case "view": return [
       { label:"全螢幕", sc:"F11", act:toggleFullscreen },
-      { label:"選曲 / 設定面板", act:() => $("panel").classList.toggle("open") }
+      { label:"選曲 / 設定面板", act:() => { loadSpriteCss(); $("panel").classList.toggle("open"); } }
     ];
     case "play": return [
       { label:"開始 / 重新開始", sc:"F6", act:startGame },
@@ -128,7 +128,17 @@ $("helpCloseBtn").addEventListener("click", e => {
 });
 
 /* ---------------- panel wiring ---------------- */
-function openPanelMobile(){ $("panel").classList.add("open"); }
+function openPanelMobile(){ loadSpriteCss(); $("panel").classList.add("open"); }
+/* skin-sprites.css (227 KB) is only used by the settings-panel previews:
+   it no longer competes with the game files while the page opens */
+function loadSpriteCss(){
+  if (loadSpriteCss.done) return;
+  loadSpriteCss.done = true;
+  const meta = document.querySelector('meta[name="o2jam-sprites"]');
+  const l = document.createElement("link");
+  l.rel = "stylesheet"; l.href = meta ? meta.content : "css/skin-sprites.css";
+  document.head.appendChild(l);
+}
 function closePanelMobile(){ $("panel").classList.remove("open"); }
 /* U03: toolbar buttons never keep focus (Space is a lane key) */
 $("settingsBtn").addEventListener("click", e => { openPanelMobile(); e.currentTarget.blur(); });
@@ -733,6 +743,26 @@ refreshMenu();
 if (restoredSettings){ applyTitleEncoding(); refreshDiffCharts(); }
 bootMark("開頁初始化完成");
 requestAnimationFrame(loop);
+/* after the page has loaded: sprite CSS for the settings panel, and the
+   Service Worker that serves the game files from this device on reload */
+window.addEventListener("load", () => {
+  const idle = window.requestIdleCallback || (f => setTimeout(f, 200));
+  idle(() => loadSpriteCss());
+  swRegister();
+});
+function swRegister(){
+  if (!("serviceWorker" in navigator) || !/^https:$/.test(location.protocol)) return;
+  navigator.serviceWorker.register("sw.js").then(reg => {
+    /* first visit: copy the files this page already loaded into the
+       worker's cache, so the very next reload is served from it */
+    const urls = performance.getEntriesByType("resource").map(r => r.name)
+      .filter(u => u.startsWith(location.origin) && /[?&]v=/.test(u) && !/[?&]_=/.test(u));
+    const send = w => { try{ w.postMessage({ type: "precache", urls }); }catch(e){} };
+    const w = reg.active || reg.waiting || reg.installing;
+    if (w && w.state === "activated") send(w);
+    else if (w) w.addEventListener("statechange", () => { if (w.state === "activated") send(w); });
+  }).catch(e => console.warn("service worker", e));
+}
 /* the 簡→繁 converter is built only after the first screen is up */
 requestAnimationFrame(() => setTimeout(() => { if (typeof titleNormLoad === "function") titleNormLoad(); }, 50));
 /* ---- settings panel tabs (remembered between visits) ---- */
@@ -865,7 +895,13 @@ $("scoreSyncNowBtn").addEventListener("click", e => {
    立即更新 reloads through a one-off ?u= address so the cached index.html is
    not reused, then the address is cleaned again. Settings/favourites are
    saved first; records are already saved as each run ends. */
+/* the build number lives in <meta name="o2jam-build"> (each file's own
+   ?v= is now a fingerprint of that file, so it no longer says the build);
+   pages from before that read main.js?v= of the new index, which also
+   differs, so they still see the update */
 const APP_VERSION = (() => {
+  const meta = document.querySelector('meta[name="o2jam-build"]');
+  if (meta && meta.content) return meta.content;
   const tag = [...document.scripts].find(x => /js\/main\.js\?v=/.test(x.src));
   const m = tag && tag.src.match(/[?&]v=([^&#]+)/);
   return m ? m[1] : "";
@@ -884,7 +920,8 @@ async function checkForUpdate(){
   try{
     const res = await fetch(location.pathname.replace(/[^/]*$/, "") + "index.html?_=" + Date.now(), { cache: "no-store" });
     if (!res.ok) return;
-    const m = (await res.text()).match(/js\/main\.js\?v=([^"'&#\s]+)/);
+    const text = await res.text();
+    const m = text.match(/<meta name="o2jam-build" content="([^"]+)"/) || text.match(/js\/main\.js\?v=([^"'&#\s]+)/);
     if (m && m[1] !== APP_VERSION) updateRemote = m[1];
   }catch(e){ /* offline: try again later */ }
   finally{ updateChecking = false; syncUpdateBar(); }

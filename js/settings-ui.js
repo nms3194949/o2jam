@@ -51,6 +51,26 @@ function syncDiffSeg(){
 /* ---- thumbnail pickers: background + effect style (original skin art) ---- */
 const effectiveFxStyle = () => settings.fxStyle >= 0 ? settings.fxStyle : settings.bgStyle;
 const bgThumbSrc = i => BG_DATA[i];
+/* The thumbnails get their picture only when they are really on screen.
+   loading="lazy" was not enough: browsers start lazy images well before
+   they scroll into view (and the settings panel sits just off screen), so
+   all 12 backgrounds downloaded on every page open. */
+const lazyThumbIO = typeof IntersectionObserver === "function"
+  ? new IntersectionObserver(list => {
+      for (const en of list){
+        if (!en.isIntersecting) continue;
+        const im = en.target;
+        im.dataset.seen = "1";
+        if (im.dataset.src){ im.src = im.dataset.src; delete im.dataset.src; }
+        lazyThumbIO.unobserve(im);
+      }
+    }, { rootMargin: "0px" })
+  : null;
+function lazyThumb(img, src){
+  if (!lazyThumbIO || img.dataset.seen === "1"){ if (!lazyThumbIO) img.loading = "lazy"; img.src = src; return; }
+  img.dataset.src = src;
+  lazyThumbIO.observe(img);
+}
 /* position a sprite-sheet cell (sx,sy,sw,sh in sheet px) at dispW CSS px */
 function setSprite(el, sheetW, sheetH, sx, sy, sw, sh, dispW){
   const k = dispW / sw;
@@ -149,7 +169,7 @@ function renderFxPreview(style, nameText){
   const key = style + "|" + nameText;
   if (key === fxPreviewKey) return;
   fxPreviewKey = key;
-  $("fxPreviewBg").src = bgThumbSrc(style);
+  lazyThumb($("fxPreviewBg"), bgThumbSrc(style));
   setJudgeSprite($("fxPreviewJudge"), style, 104);
   const combo = $("fxPreviewCombo");
   combo.innerHTML = "";
@@ -208,9 +228,8 @@ function buildThumbGrids(){
     art.className = "thumb-art";
     const img = document.createElement("img");
     img.className = "bg-thumb";
-    img.src = bgThumbSrc(i);
     img.alt = "";
-    img.loading = "lazy";
+    lazyThumb(img, bgThumbSrc(i));
     art.appendChild(img);
     /* badge: the hit-explosion pattern paired with this background */
     const badge = document.createElement("span");
