@@ -18,7 +18,8 @@
       autoplay never counts) plus the history of old-format records. A
       clear with high accuracy counts as success, a clear with low
       accuracy as partial, a failed / life-zero run as failure; recent
-      plays weigh more (half weight after 45 days). The skill is the
+      plays weigh more (by play order: half weight ~60 plays back, so a
+      long break doesn't make old plays count less). The skill is the
       rating at which a play is a coin flip between those, fitted to all
       plays at once.
    3. Feedback: a chart the player keeps doing better (or worse) on than
@@ -266,7 +267,7 @@ async function recoRefresh(){
       const rating = recoRatingByKey(r.legacyKey, r.chartId);
       if (rating == null || !(rating > 0)) continue;
       obs.push({ key: r.legacyKey || ("c:" + r.chartId), r: rating, a: recoOutcome(r.acc, r.clear, r.lifeZero),
-                 w: Math.pow(0.5, Math.max(0, now - at) / (45 * DAY)), at });
+                 w: 1, at });
     }
     /* old-format records (before S01, and the same plays saved alongside) */
     if (typeof records === "object" && records){
@@ -281,12 +282,17 @@ async function recoRefresh(){
           const at = h.at || now;
           if (seen.some(t => Math.abs(t - at) < 15000)) continue;
           obs.push({ key, r: rating, a: recoOutcome(h.acc, h.clear !== false, false),
-                     w: 0.7 * Math.pow(0.5, Math.max(0, now - at) / (45 * DAY)), at });
+                     w: 0.7, at });
         }
       }
     }
     obs.sort((x, y) => y.at - x.at);
+    /* weight by play order, not calendar days (he doesn't play every day):
+       the newest play counts 1, halving every ~60 plays back. A long break
+       changes nothing, and the first plays after it are a few among many,
+       so they can't swing the skill on their own */
     const use = obs.slice(0, 400);
+    use.forEach((o, rank) => { o.w *= Math.pow(0.5, rank / 60); });
     const adj = new Map();
     let skill = null, conf = 0;
     for (const o of use) conf += o.w;

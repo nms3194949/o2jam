@@ -117,14 +117,14 @@ async function analysisCompute(){
   /* 1. timing */
   {
     let wsum = 0, isum = 0, hits = 0, early = 0, late = 0, sum = 0, sq = 0;
-    for (const d of details){
+    details.forEach((d, rank) => {   /* newest first: weight by play order, halving every ~20 runs back */
       let s = 0, c = 0;
       d.dts.forEach((v, j) => { if (v != null && d.tags[j] !== 8 && Math.abs(v) <= 200){ s += v; c++; sq += v * v; if (v < -15) early++; else if (v > 15) late++; } });
-      if (c < 20) continue;
+      if (c < 20) return;
       hits += c; sum += s;
-      const w = c * Math.pow(0.5, Math.max(0, now - d.at) / (30 * DAY));
+      const w = c * Math.pow(0.5, rank / 20);
       wsum += w; isum += w * ((d.offsetMs || 0) - s / c);
-    }
+    });
     if (hits >= 100 && wsum > 0){
       const mean = sum / hits, sd = Math.sqrt(Math.max(0, sq / hits - mean * mean));
       const ideal = Math.max(-200, Math.min(200, Math.round(isum / wsum / 5) * 5));
