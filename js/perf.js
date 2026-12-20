@@ -286,3 +286,58 @@ function perfDrawGraph(){
   }
   x.stroke();
 }
+
+/* ---------------- 開頁耗時 ----------------
+   Times from the moment the page started loading (performance.now() counts
+   from navigation start). Marks come from bootMark() calls along the start-up
+   path (index.html inline script, core.js, main.js, render.js, title
+   normalisation, song folders, score index, cloud). The browser's own
+   timings add when the HTML arrived and which files took longest; "快取"
+   means the file came from the browser cache without downloading. Shown in
+   設定 → 其他 → 開發者工具 and printed to the console a few seconds after
+   load. Times and file names of this site only, nothing personal. */
+function bootReportData(){
+  const out = { marks: [], nav: null, files: [] };
+  try{ out.marks = (window.BOOT && BOOT.marks || []).map(([n, t]) => ({ name: n, ms: Math.round(t) })); }catch(e){}
+  try{
+    const nv = performance.getEntriesByType("navigation")[0];
+    if (nv) out.nav = { response: Math.round(nv.responseEnd), domReady: Math.round(nv.domContentLoadedEventEnd),
+                        load: Math.round(nv.loadEventEnd), type: nv.type };
+  }catch(e){}
+  try{
+    out.files = performance.getEntriesByType("resource")
+      .filter(r => /^https?:/.test(r.name) && !/[?&]_=\d/.test(r.name))
+      .map(r => {
+        let name = r.name;
+        try{ const u = new URL(r.name); name = (u.origin === location.origin ? "" : u.hostname) + u.pathname; }catch(e){}
+        return { name, kb: Math.round((r.encodedBodySize || r.transferSize || 0) / 1024),
+                 cached: r.transferSize === 0 && r.encodedBodySize > 0,
+                 start: Math.round(r.startTime), end: Math.round(r.responseEnd), ms: Math.round(r.responseEnd - r.startTime) };
+      })
+      .sort((a, b) => b.ms - a.ms).slice(0, 12);
+  }catch(e){}
+  return out;
+}
+function bootReportText(){
+  const d = bootReportData(), pad = (v, n) => String(v).padStart(n);
+  const lines = ["開頁耗時（從開始載入網頁算起，單位毫秒）"];
+  for (const m of d.marks) lines.push(pad(m.ms.toLocaleString(), 7) + "  " + m.name);
+  if (d.nav) lines.push("網頁本身下載完 " + d.nav.response.toLocaleString() + "，DOMContentLoaded " +
+    d.nav.domReady.toLocaleString() + "，全部載入（load）" + (d.nav.load ? d.nav.load.toLocaleString() : "未完成") +
+    (d.nav.type ? "（" + d.nav.type + "）" : ""));
+  if (d.files.length){
+    lines.push("下載最久的檔案（大小、花費時間、何時下載完）：");
+    for (const f of d.files)
+      lines.push("  " + f.name + "  " + (f.cached ? "快取" : f.kb ? f.kb.toLocaleString() + " KB" : "—") +
+                 "  " + f.ms.toLocaleString() + " ms，第 " + f.end.toLocaleString() + " ms 完成");
+  }
+  return lines.join("\n");
+}
+function bootReportShow(){
+  const pre = document.getElementById("bootReport");
+  if (pre){ pre.textContent = bootReportText(); pre.hidden = false; }
+}
+window.addEventListener("load", () => {
+  bootMark("瀏覽器載入完成（load）");
+  setTimeout(() => { try{ console.info(bootReportText()); }catch(e){} }, 4000);
+});

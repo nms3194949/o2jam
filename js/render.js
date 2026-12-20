@@ -77,7 +77,7 @@ function draw(now){
         g.drawImage(src, skinRect.x, skinRect.y, skinRect.w, skinRect.h);
       } else if (drawBgaSrc(src, src.width, src.height, W, H) && lastBgRect)
         skinRect = lastBgRect;
-    } else drawCover(skin.bgs[style], 0, 0, W, H);
+    } else drawCover(skinBgImg(style), 0, 0, W, H);
   }
   if (style === 0 && skinRect && imgReady(skin.bg1ani)){
     /* Christmas sparkle layer: each 256² frame covers bg-image px
@@ -697,6 +697,15 @@ function drawAutoHint(now){
   g.restore();
 }
 function loop(now){
+  if (!loop.booted){
+    loop.booted = true;
+    bootMark("開始畫第一個畫面");
+    /* the frame is on screen once the browser has painted it */
+    requestAnimationFrame(() => bootMark("第一個畫面已顯示"));
+  }
+  if (!loop.skinMarked && imgReady(skin.main) && imgReady(skin.judge) && imgReady(skin.life)){
+    loop.skinMarked = true; bootMark("外觀圖就緒");
+  }
   syncPlayChrome();
   syncAutoChrome();
   const p0 = performance.now();
@@ -796,8 +805,22 @@ function drawJamBar(x, y, w, h, frac, active, now){
    its own frame, so the backgrounds are shown cropped to the scene itself. */
 const SKIN_BG_CROP = { x: 24, y: 0, w: 576, h: 500 };
 const skinBgCache = [];
+/* backgrounds load on first use, so opening the page fetches and decodes
+   only the one in use instead of all 12 */
+function skinBgImg(style){
+  if (!BG_DATA[style]) return null;
+  if (!skin.bgs[style]){
+    const im = loadImg(BG_DATA[style]);
+    if (typeof bootMark === "function" && !skinBgImg.marked){
+      skinBgImg.marked = true;
+      im.addEventListener("load", () => bootMark("背景圖就緒"), { once: true });
+    }
+    skin.bgs[style] = im;
+  }
+  return skin.bgs[style];
+}
 function skinBgSource(style){
-  const img = skin.bgs[style];
+  const img = skinBgImg(style);
   if (!imgReady(img)) return null;
   if (skinBgCache[style] && skinBgCache[style].img === img) return skinBgCache[style].cvs;
   const c = document.createElement("canvas");

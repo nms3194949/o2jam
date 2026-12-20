@@ -401,6 +401,7 @@ async function exportLibraryPack(){
     /* S01 chart fingerprints, computed from the same charts written above */
     const packChartIds = await Promise.all(entry.charts.map(c =>
       typeof computeChartId === "function" ? computeChartId(entry.kind, c).catch(() => null) : null));
+    if (typeof titleNormReady === "function") await titleNormReady();   /* display titles below */
     const manifest = {
       format: "o2pack", version: 2,       /* v2 adds optional fields only; v1 packs still load */
       title: entry.title, artist: entry.artist || "", genre: entry.genre || "",

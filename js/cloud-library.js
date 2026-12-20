@@ -313,6 +313,7 @@ async function cloudConnect(){
     const added = cloudAddPlaceholders(idx);
     cloud.status = "已連線：雲端 O2Jam " + idx.songs.length + " 首、DJMAX " + (idx.djmax || []).length + " 譜、BMS " + (idx.bms || []).length + " 譜，新增 " + added + " 首到歌單（本機已有的不重複列出）";
     renderLibrary(); refreshMenu();
+    bootMark("雲端曲庫連線完成");
   }catch(e){
     cloud.status = "無法連線（" + (e && e.message || e) + "）。如果還沒登入，先按「登入」，登入後再按「連線」。";
   }finally{
@@ -556,6 +557,8 @@ function cloudTitleMeta(raw, hint){
    changes whenever the file is replaced, and costs no hashing */
 const cloudFileVer = f => f ? f.size.toString(36) + "-" + Math.round(f.lastModified || 0).toString(36) : null;
 async function cloudBuildIndexFrom(root, onProgress){
+  /* display titles go into the index: wait for the 簡→繁 converter */
+  if (typeof titleNormReady === "function") await titleNormReady();
   const folders = [];
   for await (const [name, h] of root.entries()){
     if (h.kind !== "directory") continue;

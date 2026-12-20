@@ -1,4 +1,5 @@
 "use strict";
+if (typeof bootMark === "function") bootMark("所有程式載入完成");
 /* ---------------- original menu bar ---------------- */
 function menuItems(name){
   const chk = on => on ? "✓" : "";
@@ -335,6 +336,12 @@ $("adKeys").addEventListener("click", e => { e.currentTarget.blur(); audioDebugR
 $("adFull").addEventListener("click", e => { e.currentTarget.blur(); audioDebugRender("full"); });
 $("perfHudOn").addEventListener("change", e => { settings.perfHud = e.target.checked; perfSetEnabled(settings.perfHud); });
 $("perfAutoOn").addEventListener("change", e => { settings.perfAutoReport = e.target.checked; });
+$("bootReportBtn").addEventListener("click", e => { e.currentTarget.blur(); bootReportShow(); });
+$("bootReportCopy").addEventListener("click", async e => {
+  e.currentTarget.blur(); bootReportShow();
+  try{ await navigator.clipboard.writeText(bootReportText()); showToast("已複製開頁耗時"); }
+  catch(err){ showToast("無法自動複製，請直接選取下方文字複製"); }
+});
 ["perfJsonBtn", "perfJsonBtn2"].forEach(id => $(id).addEventListener("click", e => { perfExportJson(); e.currentTarget.blur(); }));
 ["perfCsvBtn", "perfCsvBtn2"].forEach(id => $(id).addEventListener("click", e => { perfExportCsv(); e.currentTarget.blur(); }));
 $("perfResetBtn").addEventListener("click", e => { perfReset(); perf.meta = perfMeta(); e.currentTarget.blur(); });
@@ -724,7 +731,10 @@ renderLibrary();
 resize();
 refreshMenu();
 if (restoredSettings){ applyTitleEncoding(); refreshDiffCharts(); }
+bootMark("開頁初始化完成");
 requestAnimationFrame(loop);
+/* the 簡→繁 converter is built only after the first screen is up */
+requestAnimationFrame(() => setTimeout(() => { if (typeof titleNormLoad === "function") titleNormLoad(); }, 50));
 /* ---- settings panel tabs (remembered between visits) ---- */
 const PTAB_KEY = "o2jam-remake:ptab";
 function showPanelTab(name){
@@ -754,7 +764,9 @@ document.querySelector(".ptabs").addEventListener("click", e => {
 try { showPanelTab(localStorage.getItem(PTAB_KEY) || "songs"); } catch (e) { showPanelTab("songs"); }
 
 /* remembered folders: list them and auto-load what the browser still allows */
-setTimeout(() => { libStartup().catch(e => console.warn("library", e)); }, 300);
+setTimeout(() => {
+  libStartup().catch(e => console.warn("library", e)).then(() => bootMark("本機曲庫載入完成"));
+}, 300);
 initCloudUI();
 
 /* ---- quick HUD: speed dropdown + volume popover ---- */

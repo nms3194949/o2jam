@@ -28,15 +28,46 @@ const HANGUL_RE = /[\u1100-\u11ff\u3130-\u318f\uac00-\ud7af]/;
 /* simplified forms that are ALSO the normal Japanese form: on their own
    they do not prove a title is Chinese */
 const JP_SHARED = new Set("国学会体来声当号与万台区旧双乱礼写宝余尽将状条争浅践残径茎恋湾蛮誉党参断属献点炉灯担胆壮弥蚕滞届医麦黄画励虫窃干后里面系");
-let s2twFn = null, s2twTried = false;
-function s2twConvert(str){
-  if (!s2twTried){
-    s2twTried = true;
-    try{ if (typeof OpenCC !== "undefined" && OpenCC.Converter) s2twFn = OpenCC.Converter({ from: "cn", to: "tw" }); }
-    catch(e){ s2twFn = null; }
-  }
-  return s2twFn ? s2twFn(str) : str;
+/* The converter (1.1 MB of dictionaries, ~0.2 s to build) is not needed
+   for the first screen, so it is no longer a blocking <script>: main.js
+   calls titleNormLoad() after the first frame is drawn, which adds the
+   script, builds the converter and then redraws the song list and menu.
+   Until then display titles show as decoded (nothing is cached), and the
+   two places that WRITE a display title into a file (cloud index, .o2pack)
+   wait for titleNormReady() first. If the script cannot load, titles stay
+   as decoded, the same as before when OpenCC was missing. */
+const OPENCC_SRC = "js/vendor/opencc-js/opencc-cn2t.js?v=1.4.2";
+let s2twFn = null, s2twState = "idle", s2twPromise = null;   /* idle | loading | ready | failed */
+function titleNormLoad(){
+  if (s2twPromise) return s2twPromise;
+  s2twState = "loading";
+  s2twPromise = new Promise(resolve => {
+    const build = () => {
+      try{ if (typeof OpenCC !== "undefined" && OpenCC.Converter) s2twFn = OpenCC.Converter({ from: "cn", to: "tw" }); }
+      catch(e){ s2twFn = null; }
+      s2twState = s2twFn ? "ready" : "failed";
+      titleNormCache.clear(); charChangeCache.clear();
+      if (typeof bootMark === "function") bootMark(s2twFn ? "簡繁轉換就緒" : "簡繁轉換載入失敗");
+      resolve();
+      if (s2twFn){
+        try{
+          if (typeof renderLibrary === "function") renderLibrary();
+          if (typeof refreshMenu === "function" && (state === "idle" || state === "finished")) refreshMenu();
+        }catch(e){ console.warn("title redraw", e); }
+      }
+    };
+    if (typeof OpenCC !== "undefined"){ build(); return; }
+    if (typeof document === "undefined"){ build(); return; }
+    const sc = document.createElement("script");
+    sc.src = OPENCC_SRC;
+    sc.async = true;
+    sc.onload = sc.onerror = () => setTimeout(build, 0);
+    document.head.appendChild(sc);
+  });
+  return s2twPromise;
 }
+const titleNormReady = () => titleNormLoad();
+function s2twConvert(str){ return s2twFn ? s2twFn(str) : str; }
 const charChangeCache = new Map();
 function charIsSimplified(ch){
   let v = charChangeCache.get(ch);
@@ -48,6 +79,7 @@ function normalizeSongText(raw, hint){
   if (typeof raw !== "string" || !raw) return raw || "";
   if (!HAN_RE.test(raw) || KANA_RE.test(raw) || HANGUL_RE.test(raw)) return raw;
   if (hint === "big5" || hint === "shift_jis" || hint === "euc-kr") return raw;
+  if (s2twState === "idle" || s2twState === "loading") return raw;   /* converter not built yet: not cached */
   const key = (hint || "") + "\u0001" + raw;
   let v = titleNormCache.get(key);
   if (v !== undefined) return v;

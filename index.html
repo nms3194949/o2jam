@@ -13,9 +13,15 @@
 <title>O2Jam 復刻遊戲</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/main.css?v=20261220-25">
-<link rel="stylesheet" href="css/skin-sprites.css?v=20261220-25">
+<!-- 開頁耗時紀錄（設定 → 其他 → 開發者工具 →「開頁耗時」） -->
+<script>window.BOOT={marks:[]};function bootMark(n){try{if(!BOOT.marks.some(function(m){return m[0]===n}))BOOT.marks.push([n,performance.now()])}catch(e){}}bootMark("開始讀網頁");</script>
+<!-- the web font and the sprite sheet CSS do not hold up the first screen:
+     text shows in the system font until Noto Sans TC arrives (display=swap
+     did the same, but only after this stylesheet had downloaded) -->
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<noscript><link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet"></noscript>
+<link rel="stylesheet" href="css/main.css?v=20261220-26">
+<link rel="stylesheet" href="css/skin-sprites.css?v=a20261220" media="print" onload="this.media='all'">
 </head>
 </head>
 <body>
@@ -608,6 +614,13 @@
       <button class="regen-btn" id="perfCsvBtn2" type="button" style="width:auto;margin:0;padding:9px 16px">⬇ 逐幀 CSV</button>
     </div>
     <p class="hint">開啟後每首歌開始時重新取樣，只記錄「遊玩中」的幀（暫停、載入、切到背景分開計）。報告只有時間與設定數據，不含歌曲路徑或音訊。玩完把 JSON 給 Claude 就能分析。</p>
+    <h3>開頁耗時</h3>
+    <div class="btn-row" style="justify-content:flex-start;margin-top:4px;gap:6px">
+      <button class="regen-btn" id="bootReportBtn" type="button" style="width:auto;margin:0;padding:9px 16px">⏱ 顯示開頁耗時</button>
+      <button class="regen-btn" id="bootReportCopy" type="button" style="width:auto;margin:0;padding:9px 16px">📋 複製</button>
+    </div>
+    <pre id="bootReport" class="hint" hidden style="white-space:pre-wrap;font-size:12px;line-height:1.5;margin-top:8px;user-select:text"></pre>
+    <p class="hint">重整網頁後按「顯示開頁耗時」，列出從開始載入到第一個畫面、背景圖、曲庫、成績索引各花多久，以及下載最久的檔案。按「複製」貼給 Claude 就能找出慢在哪。</p>
     <h3>音訊除錯</h3>
     <label class="diff-check" style="display:flex"><input type="checkbox" id="audioDebugOn">記錄每個音訊事件（排程時間、音源、音量、聲像、觸發來源、同時發聲數）</label>
     <div class="btn-row" style="justify-content:flex-start;margin-top:8px;flex-wrap:wrap;gap:6px">
@@ -679,35 +692,35 @@
 </aside>
 </div>
 
-<script src="js/assets-bg.js?v=20261220-25"></script>
-<script src="js/core.js?v=20261220-25"></script>
-<script src="js/assets-skin.js?v=20261220-25"></script>
-<script src="js/state.js?v=20261220-25"></script> <script src="js/records.js?v=20261220-25"></script> <script src="js/score-store.js?v=20261220-25"></script>
-<script src="js/audio.js?v=20261220-25"></script>
-<script src="js/encoding.js?v=20261220-25"></script>
-<script src="js/vendor/opencc-js/opencc-cn2t.js?v=1.4.2"></script>
-<script src="js/title-normalize.js?v=20261220-25"></script>
-<script src="js/parsers/ojn.js?v=20261220-25"></script>
-<script src="js/parsers/bms.js?v=20261220-25"></script>
-<script src="js/gameplay.js?v=20261220-25"></script>
-<script src="js/render.js?v=20261220-25"></script>
-<script src="js/hitfx.js?v=20261220-25"></script>
-<script src="js/record.js?v=20261220-25"></script>
-<script src="js/loaders.js?v=20261220-25"></script>
-<script src="js/video.js?v=20261220-25"></script>
-<script src="js/djmax-bga.js?v=20261220-25"></script>
-<script src="js/parsers/pt.js?v=20261220-25"></script>
-<script src="js/songlist.js?v=20261220-25"></script> <script src="js/score-center.js?v=20261220-25"></script> <script src="js/preview.js?v=20261220-25"></script> <script src="js/recommend.js?v=20261220-25"></script> <script src="js/analysis.js?v=20261220-25"></script>
-<script src="js/audio-cache.js?v=20261220-25"></script>
-<script src="js/perf.js?v=20261220-25"></script>
-<script src="js/library-store.js?v=20261220-25"></script>
-<script src="js/cloud-library.js?v=20261220-25"></script> <script src="js/score-sync.js?v=20261220-25"></script>
-<script src="js/djmax-bga-scan.js?v=20261220-25"></script>
-<script src="js/audio-debug.js?v=20261220-25"></script>
-<script src="js/format-loaders.js?v=20261220-25"></script>
-<script src="js/organize.js?v=20261220-25"></script>
-<script src="js/settings-ui.js?v=20261220-25"></script>
-<script src="js/input.js?v=20261220-25"></script>
-<script src="js/main.js?v=20261220-25"></script>
+<script>bootMark("網頁內容解析完");</script>
+<script src="js/assets-bg.js?v=a20261220"></script>
+<script src="js/core.js?v=20261220-26"></script>
+<script src="js/assets-skin.js?v=a20261220"></script>
+<script src="js/state.js?v=20261220-26"></script> <script src="js/records.js?v=20261220-26"></script> <script src="js/score-store.js?v=20261220-26"></script>
+<script src="js/audio.js?v=20261220-26"></script>
+<script src="js/encoding.js?v=20261220-26"></script>
+<script src="js/title-normalize.js?v=20261220-26"></script>
+<script src="js/parsers/ojn.js?v=20261220-26"></script>
+<script src="js/parsers/bms.js?v=20261220-26"></script>
+<script src="js/gameplay.js?v=20261220-26"></script>
+<script src="js/render.js?v=20261220-26"></script>
+<script src="js/hitfx.js?v=20261220-26"></script>
+<script src="js/record.js?v=20261220-26"></script>
+<script src="js/loaders.js?v=20261220-26"></script>
+<script src="js/video.js?v=20261220-26"></script>
+<script src="js/djmax-bga.js?v=20261220-26"></script>
+<script src="js/parsers/pt.js?v=20261220-26"></script>
+<script src="js/songlist.js?v=20261220-26"></script> <script src="js/score-center.js?v=20261220-26"></script> <script src="js/preview.js?v=20261220-26"></script> <script src="js/recommend.js?v=20261220-26"></script> <script src="js/analysis.js?v=20261220-26"></script>
+<script src="js/audio-cache.js?v=20261220-26"></script>
+<script src="js/perf.js?v=20261220-26"></script>
+<script src="js/library-store.js?v=20261220-26"></script>
+<script src="js/cloud-library.js?v=20261220-26"></script> <script src="js/score-sync.js?v=20261220-26"></script>
+<script src="js/djmax-bga-scan.js?v=20261220-26"></script>
+<script src="js/audio-debug.js?v=20261220-26"></script>
+<script src="js/format-loaders.js?v=20261220-26"></script>
+<script src="js/organize.js?v=20261220-26"></script>
+<script src="js/settings-ui.js?v=20261220-26"></script>
+<script src="js/input.js?v=20261220-26"></script>
+<script src="js/main.js?v=20261220-26"></script>
 </body>
 </html>

@@ -254,6 +254,7 @@ async function scoreIndexLoad(){
       scoreIdx.keyChart.set(a.kind === "legacyKey" ? a.alias : a.alias.replace(/^song:/, "").replace("#", ":"), a.chartId);
     scoreIdx.legacy = new Map(legacy.map(l => [l.legacyKey, l]));
     scoreIdx.ready = true;
+    if (typeof bootMark === "function") bootMark("成績索引就緒");
     if (typeof recoRefreshSoon === "function") recoRefreshSoon();
     if (typeof renderLibrary === "function") renderLibrary();
     scoreIndexWarm();

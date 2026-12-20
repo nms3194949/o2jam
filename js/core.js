@@ -1,4 +1,7 @@
 "use strict";
+/* 開頁耗時: bootMark is defined by a small inline script in index.html */
+if (typeof window.bootMark !== "function"){ window.BOOT = { marks: [] }; window.bootMark = () => {}; }
+bootMark("程式開始執行");
 /* ============================================================
    O2Jam 復刻 — 原版 Skin（使用者提供的 Mania 1.2 default）
    譜面格式以 loader registry 擴充：OJN/OJM、BMS/BME、一般音樂；
