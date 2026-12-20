@@ -67,6 +67,7 @@ async function handleFiles(fileList, existingJob){
   let zipCount = 0, processed = 0, totalFiles = items.length;
   let ojnTouched = false, djmaxNewPak = false, customLoaded = false;
   const djmaxNewPtPaths = new Set(), newBmsIds = new Set();
+  const ojnTouchedBases = new Set();   /* only these OJN songs (and ones whose OJM pairing changes) are rebuilt */
   let skipped5k = 0; /* 5K charts are not offered (DJMAX and BMS) */
   const hasChartName = name => /\.(ojn|ojm|bms|bme|bml|pt|pak|zip|o2pack)$/i.test(name);
   const hasChart = items.some(it => hasChartName(it.file.name));
@@ -78,7 +79,7 @@ async function handleFiles(fileList, existingJob){
   const finalize = async () => {
     if (ojnTouched){
       setJobProgress(job, "配對 OJN／OJM…", 0.92);
-      await rebuildOjnEntries(job);
+      await rebuildOjnEntries(job, ojnTouchedBases);
     }
     const newDirs = new Set();
     for (let i = snapshot.allRecordsLen; i < allRecords.length; i++)
@@ -202,7 +203,7 @@ async function handleFiles(fileList, existingJob){
                 parsed: parseOjn((await bytesOf(i, rec)).buffer, settings.titleEncoding) });
             rec._parsed = true;
             rec._bytes = null; /* parsed charts/cover are kept; the raw file isn't needed */
-            ojnTouched = true;
+            ojnTouched = true; ojnTouchedBases.add(baseName(rec.name));
           }
         } else if (lower.endsWith(".ojm")){
           if (!rec._parsed || !pendingOjm.has(baseName(rec.name))){
@@ -214,7 +215,7 @@ async function handleFiles(fileList, existingJob){
                 parsed: { lazy: true, samples: new Map(), diagnostics: [],
                           signature: decodeLegacyString(head.subarray(0, 4)) } });
             rec._parsed = true;
-            ojnTouched = true;
+            ojnTouched = true; ojnTouchedBases.add(baseName(rec.name));
           }
         } else if (/\.(bms|bme|bml)$/.test(lower)){
           const id = "bms:" + rec.path.toLowerCase();

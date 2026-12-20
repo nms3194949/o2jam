@@ -106,7 +106,12 @@ async function decodeSongSamples(entry, chart, opts = {}){
   let release;
   const gate = new Promise(r => { release = r; });
   const run = (async () => {
+    let sliceAt = performance.now();
     for (let i = 0; i < list.length; i += 8){
+      /* WAV samples (OMC OJM) convert synchronously, so a batch resolves
+         without ever giving the page a frame: hand the main thread back
+         every ~12 ms so scrolling and the song list stay smooth */
+      if (performance.now() - sliceAt > 12){ await new Promise(r => setTimeout(r, 0)); sliceAt = performance.now(); }
       if (opts.isStale && opts.isStale()) break;   /* user moved on: stop adding batches */
       await Promise.all(list.slice(i, i + 8).map(async ([, sample]) => {
         try{ await decodeSample(sample); }catch(e){ failed++; }

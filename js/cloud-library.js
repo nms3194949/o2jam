@@ -19,15 +19,21 @@ const CLOUD_META_KEY = "o2jam-remake:cloud-cache-meta";
 const cloud = { index: null, status: "", loading: false, pending: new Map(),
                 prog: new Map(), progPaint: 0 };
 /* download progress shown in the song list row(s) of the song being fetched */
+/* only the visible rows' progress bar / tag are touched (the whole list
+   used to be rebuilt and re-sorted 8 times a second while downloading) */
 function cloudSetProg(ids, frac, label){
   for (const id of ids) cloud.prog.set(id, { frac, label });
   const now = performance.now();
   if (frac >= 1 || frac === 0 || now - cloud.progPaint > 120){
     cloud.progPaint = now;
-    if (typeof renderLibrary === "function") renderLibrary();
+    if (typeof paintCloudProgress === "function") paintCloudProgress();
+    else if (typeof renderLibrary === "function") renderLibrary();
   }
 }
-function cloudClearProg(ids){ for (const id of ids) cloud.prog.delete(id); }
+function cloudClearProg(ids){
+  for (const id of ids) cloud.prog.delete(id);
+  if (typeof paintCloudProgress === "function") paintCloudProgress();
+}
 
 const cloudBase = () => String(settings.cloudBase || "https://lib.momowinwin.com").replace(/\/+$/, "");
 const cloudUrl = key => cloudBase() + "/" + key.split("/").map(encodeURIComponent).join("/");
@@ -121,7 +127,10 @@ function cloudRenderDl(){
   const b = document.getElementById("cloudCancelBtn");
   if (b) b.hidden = !cloudDl.size;
 }
-async function cloudDownloadOnce(url, onProg, sizeHint){
+/* cacheKey: also stream the download into the browser cache while it
+   arrives (a tee of the response), so storing it later needs no copy of
+   the whole file on the main thread. Returns { buf, putP }. */
+async function cloudDownloadOnce(url, onProg, sizeHint, cacheKey){
   const ac = new AbortController();
   cloudDl.add(ac); cloudRenderDl();
   let stall = null;
@@ -134,8 +143,16 @@ async function cloudDownloadOnce(url, onProg, sizeHint){
       if (res.status >= 500 || res.status === 429) e.cloudRetry = true;
       throw e;
     }
+    let putP = null;
+    if (cacheKey && typeof caches !== "undefined" && res.body){
+      try{
+        const copy = res.clone();
+        putP = caches.open(CLOUD_CACHE).then(c => c.put(cacheKey, copy));
+        putP.catch(() => {});
+      }catch(e){ putP = null; }
+    }
     const total = Number(res.headers.get("content-length")) || sizeHint || 0;
-    if (!(res.body && res.body.getReader)){ const b = await res.arrayBuffer(); if (onProg) onProg(b.byteLength, b.byteLength); return b; }
+    if (!(res.body && res.body.getReader)){ const b = await res.arrayBuffer(); if (onProg) onProg(b.byteLength, b.byteLength); return { buf: b, putP }; }
     const reader = res.body.getReader();
     let out = total > 0 ? new Uint8Array(total) : null, parts = out ? null : [], got = 0;
     for (;;){
@@ -154,9 +171,9 @@ async function cloudDownloadOnce(url, onProg, sizeHint){
     if (!out){
       out = new Uint8Array(got); let o = 0;
       for (const pt of parts){ out.set(pt, o); o += pt.byteLength; }
-      return out.buffer;
+      return { buf: out.buffer, putP };
     }
-    return got === out.byteLength ? out.buffer : out.buffer.slice(0, got);
+    return { buf: got === out.byteLength ? out.buffer : out.buffer.slice(0, got), putP };
   }catch(e){
     if (ac.signal.aborted && !ac.stalled) throw cloudAbortErr();
     if (ac.stalled){ const s = new Error("下載停住超過 30 秒：" + url.split("/").pop()); s.cloudRetry = true; throw s; }
@@ -166,12 +183,14 @@ async function cloudDownloadOnce(url, onProg, sizeHint){
     cloudDl.delete(ac); cloudRenderDl();
   }
 }
-async function cloudCacheStore(key, url, ver, buf){
+async function cloudCacheStore(key, url, ver, buf, putP){
   if (typeof caches === "undefined") return;
+  let streamed = false;
+  if (putP){ try{ await putP; streamed = true; }catch(e){ streamed = false; } }
   const put = async () => {
     const cache = await caches.open(CLOUD_CACHE);
-    /* Response copies the bytes itself: no slice needed */
-    await cache.put(key, new Response(buf, { headers: { "content-type": "application/octet-stream" } }));
+    /* already streamed in while downloading: nothing to copy */
+    if (!streamed) await cache.put(key, new Response(buf, { headers: { "content-type": "application/octet-stream" } }));
     const m = cloudMeta();
     /* older versions of the same file are dropped */
     for (const [k, v] of Object.entries(m))
@@ -181,6 +200,7 @@ async function cloudCacheStore(key, url, ver, buf){
   };
   try{ await put(); }
   catch(e){
+    streamed = false;
     /* quota: make room (half the cap) and try once more, else just play */
     try{
       await cloudEvict((Number(settings.cloudCacheMB) || 2048) * 1048576 * 0.5);
@@ -193,12 +213,12 @@ async function cloudCacheMatch(key, url, expectSize, anyVersion){
   if (typeof caches === "undefined") return null;
   try{
     const cache = await caches.open(CLOUD_CACHE);
-    let k = key, hit = await cache.match(k);
+    let k = key, hit = await cache.match(k, { ignoreVary: true });
     if (!hit && anyVersion){
       /* offline: any cached copy of this file */
       const m = cloudMeta();
       const alt = Object.entries(m).filter(([kk, v]) => (v.url || kk) === url).sort((a, b) => b[1].at - a[1].at)[0];
-      if (alt){ k = alt[0]; hit = await cache.match(k); }
+      if (alt){ k = alt[0]; hit = await cache.match(k, { ignoreVary: true }); }
     }
     if (!hit) return null;
     const buf = await hit.arrayBuffer();
@@ -227,10 +247,10 @@ async function cloudFetchFull(url, onProg, opts){
     cloudReconcile().catch(() => {});
     let buf = await cloudCacheMatch(key, url, opts.size, false);
     if (!buf){
-      let lastErr = null;
+      let lastErr = null, putP = null;
       for (let attempt = 0; attempt < 3; attempt++){
         if (attempt) await new Promise(r => setTimeout(r, attempt === 1 ? 2000 : 6000));
-        try{ buf = await cloudDownloadOnce(url, prog, opts.size); break; }
+        try{ const d = await cloudDownloadOnce(url, prog, opts.size, key); buf = d.buf; putP = d.putP; break; }
         catch(e){
           lastErr = e;
           if (e.cloudCancel || !cloudIsNetErr(e)) break;
@@ -242,7 +262,7 @@ async function cloudFetchFull(url, onProg, opts){
           if (old){ showToast("☁ 連不上雲端，先用之前下載的版本"); buf = old; }
         }
         if (!buf) throw lastErr || new Error("下載失敗");
-      } else await cloudCacheStore(key, url, opts.ver, buf);
+      } else await cloudCacheStore(key, url, opts.ver, buf, putP);
     }
     cloudMemPut(key, buf);
     return buf;

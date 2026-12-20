@@ -78,7 +78,11 @@ function ensureOjmLoaded(entry){
   })();
   return item._loading;
 }
-async function rebuildOjnEntries(job){
+/* onlyBases (optional): the OJN/OJM base names a load just touched. Only
+   those songs, plus any song whose OJM pairing changed, are rebuilt; the
+   rest keep their entries (and everything cached on them). Without it
+   every OJN song is rebuilt (e.g. after changing the title encoding). */
+async function rebuildOjnEntries(job, onlyBases){
   const tick = makeYielder(job);
   const usedOjm = new Set();
   const assignment = new Map(); // ojn base -> ojm item
@@ -132,15 +136,30 @@ async function rebuildOjnEntries(job){
       assignment.set(needy[0], free[0]); usedOjm.add(free[0]);
     }
   }
+  /* id → index, so each song is found without scanning the whole library
+     (a cloud download used to rebuild every OJN song with two scans each) */
+  const idxOf = new Map();
+  library.forEach((e, i) => idxOf.set(e.id, i));
+  let dropTutorial = false;
+  const upsertFast = entry => {
+    const i = idxOf.get(entry.id);
+    if (i != null && library[i] && library[i].id === entry.id){
+      entry.addedAt = library[i].addedAt;
+      library[i] = entry;
+      if (selected && selected.entry.id === entry.id) selected.entry = entry;
+    } else { upsertEntry(entry); idxOf.set(entry.id, library.indexOf(entry)); }
+  };
   for (const [base, item] of pendingOjn){
     await tick();
     /* the client's built-in 新手教學 chart: not a song, never listed */
-    if (/^tutorial$/i.test(base)){ library = library.filter(e => e.id !== "ojn:" + base); continue; }
+    if (/^tutorial$/i.test(base)){ dropTutorial = true; continue; }
+    const ojmItem = assignment.get(base) || null;
+    const pi = idxOf.get("ojn:" + base);
+    const prev = pi != null && library[pi] && library[pi].id === "ojn:" + base ? library[pi] : null;
+    if (onlyBases && prev && !onlyBases.has(base) && (prev.ojmItem || null) === ojmItem) continue;   /* unchanged */
     const { header, charts, coverBytes, diagnostics } = item.parsed;
     const text = header.rawText
       ? decodeTextGroup(header.rawText, settings.titleEncoding) : header;
-    const ojmItem = assignment.get(base) || null;
-    const prev = library.find(e => e.id === "ojn:" + base);
     const sameOjm = prev && ojmItem && prev.ojmName === ojmItem.fileName &&
                     prev.samples === ojmItem.parsed.samples;
     const coverUrl = prev && prev.coverUrl ? prev.coverUrl
@@ -169,8 +188,9 @@ async function rebuildOjnEntries(job){
         entry.diagnostics.push(c.label + " 難度音符數為 0（header 記載 " +
           c.headerNoteCount + "），該難度無法遊玩。");
     });
-    upsertEntry(entry);
+    upsertFast(entry);
   }
+  if (dropTutorial) library = library.filter(e => !/^ojn:tutorial$/i.test(e.id));
   orphanOjms = []; systemOjms = [];
   for (const item of pendingOjm.values()){
     if (usedOjm.has(item)) continue;
@@ -523,6 +543,7 @@ function buildRows(){
   }
   return rows;
 }
+const SONG_COLLATOR = new Intl.Collator("zh-Hant", { numeric: true });
 function filteredRows(){
   const query = $("searchInput").value.trim().toLowerCase();
   /* M01: 簡體 or 正體 typed → same song (display + original title both searched) */
@@ -551,7 +572,9 @@ function filteredRows(){
     }
     return true;
   });
-  const cmpText = (a, b) => String(a).localeCompare(String(b), "zh-Hant", { numeric:true });
+  /* one shared collator (localeCompare with a locale builds one per call,
+     which made sorting thousands of rows slow) */
+  const cmpText = (a, b) => SONG_COLLATOR.compare(String(a), String(b));
   /* level 0 = unmarked (e.g. BMS #PLAYLEVEL 0): always sorts last in
      level order, either direction, never as the easiest chart */
   const levelCmp = (a, b) => (!a.level && !b.level) ? 0
@@ -682,6 +705,25 @@ function renderTableRows(){
       '<span title="' + escapeHtml(r.file) + '">' + escapeHtml(r.file) + "</span></div>";
   }
   spacer.innerHTML = html;
+}
+/* ☁ download progress on the rows on screen, without rebuilding the list */
+function paintCloudProgress(){
+  const spacer = $("tableSpacer");
+  if (!spacer || typeof cloud === "undefined") return;
+  for (const el of spacer.querySelectorAll(".song-row[data-i]")){
+    const r = currentRows[+el.dataset.i];
+    if (!r) continue;
+    const dl = r.entry.cloudPending ? cloud.prog.get(r.entry.id) : null;
+    el.classList.toggle("cloud-dl", !!dl);
+    if (dl) el.style.setProperty("--dl", Math.round(dl.frac * 100) + "%");
+    else el.style.removeProperty("--dl");
+    let tag = el.querySelector(".cloud-dl-tag");
+    if (dl){
+      const txt = "☁ " + dl.label + (dl.label === "下載中" ? " " + Math.round(dl.frac * 100) + "%" : "");
+      if (!tag){ tag = document.createElement("span"); tag.className = "cloud-dl-tag"; el.insertBefore(tag, el.firstChild); }
+      if (tag.textContent !== txt) tag.textContent = txt;
+    } else if (tag) tag.remove();
+  }
 }
 function renderDetail(){
   const entry = selEntry(), ch = selChart();

@@ -138,8 +138,14 @@ async function recoWarm(){
         const ch = entry.charts[i];
         if (!ch || !ch.notes || !ch.notes.length) continue;
         if (ch._recoRating && ch._recoRating.v === RECO_V && ch._recoRating.n === ch.notes.length) continue;
-        const r = recoChartRating(ch);
         const key = entry.id + ":" + i;
+        /* rated before (same chart size): reuse, don't recompute */
+        const cached = recoCache[key];
+        if (cached && cached[1] === ch.notes.length){
+          Object.defineProperty(ch, "_recoRating", { value: { v: RECO_V, n: ch.notes.length, r: cached[0] }, writable: true, configurable: true, enumerable: false });
+          continue;
+        }
+        const r = recoChartRating(ch);
         recoCache[key] = [r, ch.notes.length];
         const cid = typeof scoreIdx !== "undefined" && scoreIdx.keyChart.get(key);
         if (cid) recoCache["c:" + cid] = [r, ch.notes.length];
@@ -148,7 +154,8 @@ async function recoWarm(){
           await new Promise(res => setTimeout(res, 0));
           sliceStart = performance.now();
           /* show progress in the list now and then (推算 column fills in) */
-          if (sliceStart - painted > 1500 && state !== "playing" && typeof renderLibrary === "function"){ painted = sliceStart; renderLibrary(); }
+          if (sliceStart - painted > 6000 && state !== "playing" && !(typeof cloud !== "undefined" && cloud.prog.size) &&
+              typeof renderLibrary === "function"){ painted = sliceStart; renderLibrary(); }
           if (state === "playing") await new Promise(res => setTimeout(res, 500));   /* stay out of the way of play */
         }
       }
