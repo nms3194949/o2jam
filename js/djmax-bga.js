@@ -122,8 +122,8 @@ function djClip(st, name){
 /* images decode asynchronously; a frame simply skips sprites not ready yet */
 function djImage(st, name){
   let it = st.imgs.get(name);
-  if (it) return it.ready ? it : null;
-  it = { ready: false, tex: null, w: 0, h: 0, bmp: null };
+  if (it){ if (it.ready){ it.used = djFrameNo; return it; } return null; }
+  it = { ready: false, tex: null, w: 0, h: 0, bmp: null, used: djFrameNo };
   st.imgs.set(name, it);
   const rec = st.byName.get(name);
   if (!rec) return null;
@@ -137,13 +137,28 @@ function djImage(st, name){
         /* released (song changed / context lost) while decoding: drop it */
         if (st.imgs.get(name) !== it){ try{ bmp.close(); }catch(e){} return; }
         it.bmp = bmp; it.w = bmp.width; it.h = bmp.height; it.ready = true;
+        djMem.bitmapBytes += it.w * it.h * 4;
       })
       .catch(() => {});
   }catch(e){}
   return null;
 }
 
-/* ---------- WebGL renderer (one shared 800×600 canvas) ---------- */
+/* ---------- WebGL renderer (one shared 800×600 canvas) ----------
+   T03 memory rules:
+   - textures and decoded images are counted (width × height × 4); over
+     DJ_TEX_BUDGET_MB the textures not drawn for the longest time are
+     deleted (gl.deleteTexture) and decode again when next needed;
+     preloading stops at the budget too
+   - an ImageBitmap is closed as soon as it is on the GPU, and when its
+     song is released
+   - leaving a run / switching song releases the song's textures
+   - a lost WebGL context (GPU reset, too many contexts) is rebuilt on the
+     next frame with its images decoding again; after 3 losses the
+     animation is turned off for the session instead of retrying forever */
+const DJ_TEX_BUDGET_MB = 384;
+const djMem = { texBytes: 0, bitmapBytes: 0, texEvictions: 0, losses: 0 };
+let djFrameNo = 0;
 const djGL = { cvs: null, gl: null, prog: null, buf: null, loc: null, failed: false };
 /* the song state whose images currently sit on the GPU (one at a time) */
 let djActive = null;
@@ -152,15 +167,40 @@ let djActive = null;
 function djBgaRelease(st){
   if (!st) return;
   const gl = djGL.gl && !djGL.gl.isContextLost() ? djGL.gl : null;
-  for (const it of st.imgs.values()){
-    if (it.tex && gl){ try{ gl.deleteTexture(it.tex); }catch(e){} }
-    it.tex = null;
-    if (it.bmp){ try{ it.bmp.close(); }catch(e){} it.bmp = null; }
-    it.ready = false;
-  }
+  for (const it of st.imgs.values()) djFreeImage(it, gl);
   st.imgs.clear();
   st._preloaded = false;
   if (djActive === st) djActive = null;
+}
+function djFreeImage(it, gl){
+  if (it.tex){
+    if (gl){ try{ gl.deleteTexture(it.tex); }catch(e){} }
+    djMem.texBytes = Math.max(0, djMem.texBytes - it.w * it.h * 4);
+  }
+  it.tex = null;
+  if (it.bmp){
+    try{ it.bmp.close(); }catch(e){}
+    djMem.bitmapBytes = Math.max(0, djMem.bitmapBytes - it.w * it.h * 4);
+  }
+  it.bmp = null;
+  it.ready = false;
+}
+/* over budget: drop the textures drawn longest ago (not this frame's) */
+function djEnforceTexBudget(st, gl){
+  const cap = DJ_TEX_BUDGET_MB * 1048576;
+  if (djMem.texBytes + djMem.bitmapBytes <= cap) return;
+  const list = [...st.imgs.entries()].filter(([, it]) => it.tex && it.used < djFrameNo)
+    .sort((a, b) => a[1].used - b[1].used);
+  for (const [name, it] of list){
+    if (djMem.texBytes + djMem.bitmapBytes <= cap * 0.85) break;
+    djFreeImage(it, gl);
+    st.imgs.delete(name);        /* decodes again on its next use */
+    djMem.texEvictions++;
+  }
+}
+function djContextLost(e){
+  e.preventDefault();            /* let the browser restore it */
+  djMem.losses++;
 }
 function djGLInit(){
   if (djGL.failed) return null;
@@ -169,12 +209,17 @@ function djGLInit(){
        context and the active song's images (they re-decode), then build a
        fresh context below. */
     const st = djActive;
-    if (st){ for (const it of st.imgs.values()) it.tex = null; djBgaRelease(st); djActive = st; }
+    if (st){ for (const it of st.imgs.values()) if (it.tex){ it.tex = null; djMem.texBytes = Math.max(0, djMem.texBytes - it.w * it.h * 4); }
+             djBgaRelease(st); djActive = st; }
+    if (djGL.cvs) djGL.cvs.removeEventListener("webglcontextlost", djContextLost);
     Object.assign(djGL, { cvs: null, gl: null, prog: null, buf: null, loc: null });
+    djMem.texBytes = 0;
+    if (djMem.losses >= 3){ djGL.failed = true; return null; }   /* keeps failing: no animation this session */
   }
   if (djGL.gl) return djGL.gl;
   const cvs = document.createElement("canvas");
   cvs.width = DJ_W; cvs.height = DJ_H;
+  cvs.addEventListener("webglcontextlost", djContextLost);
   const gl = cvs.getContext("webgl2", { premultipliedAlpha: false, alpha: false, antialias: true,
                                          preserveDrawingBuffer: true });
   if (!gl) return null;
@@ -210,6 +255,8 @@ function djTexture(gl, it){
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, it.bmp);
   try{ it.bmp.close(); }catch(e){}   /* uploaded: the texture is the only copy kept */
   it.bmp = null;
+  djMem.bitmapBytes = Math.max(0, djMem.bitmapBytes - it.w * it.h * 4);
+  djMem.texBytes += it.w * it.h * 4;
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
@@ -285,6 +332,7 @@ function djBgaFrame(entry, t){
     try { st.layers = parseVcq(extractPakFile(st.pak, st.vcqRec)); }
     catch (e){ st.failed = true; return null; }
   }
+  djFrameNo++;
   const songFrame = Math.max(0, t) * 60;
   gl.viewport(0, 0, DJ_W, DJ_H);
   gl.clearColor(0, 0, 0, 1);
@@ -302,6 +350,7 @@ function djBgaFrame(entry, t){
     djDrawClip(gl, st, clip, f);
     any = true;
   }
+  djEnforceTexBudget(st, gl);
   return any ? djGL.cvs : null;
 }
 /* decode every image of the song ahead of play, so the first loop is smooth */
@@ -313,6 +362,14 @@ function djBgaPreload(entry){
   djActive = st;
   if (st._preloaded) return;
   st._preloaded = true;
+  /* stop queueing at the budget (estimated from the files' size ×8);
+     the rest decode when first drawn */
+  let est = 0;
+  const cap = DJ_TEX_BUDGET_MB * 1048576 * 0.7;
   for (const f of st.pak.files)
-    if (/\.(png|jpe?g|bmp)$/i.test(f.name) && !/eyecatch/i.test(f.path)) djImage(st, f.name.toLowerCase());
+    if (/\.(png|jpe?g|bmp)$/i.test(f.name) && !/eyecatch/i.test(f.path)){
+      est += (f.uncompSize || f.blockSize || 0) * 8;
+      if (est > cap) break;
+      djImage(st, f.name.toLowerCase());
+    }
 }

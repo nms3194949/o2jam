@@ -531,6 +531,10 @@ function quitToMenu(toList){
   if (actx && actx.state === "suspended") actx.resume();
   state = "idle";
   playEntry = null;
+  /* T03: the song left is no longer pinned in the audio budget, and its
+     DJMAX animation textures leave the GPU */
+  if (typeof scheduleAudioBudgetCheck === "function") scheduleAudioBudgetCheck();
+  if (typeof djBgaRelease === "function" && typeof djActive !== "undefined" && djActive) djBgaRelease(djActive);
   setOverlayHidden("pauseOverlay", true);
   setOverlayHidden("resultOverlay", true);
   setOverlayHidden("menuOverlay", toList);

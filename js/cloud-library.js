@@ -33,84 +33,243 @@ const cloudBase = () => String(settings.cloudBase || "https://lib.momowinwin.com
 const cloudUrl = key => cloudBase() + "/" + key.split("/").map(encodeURIComponent).join("/");
 const cloudLocalPrefix = folder => folder === "jupiter" ? "jp_" : "";
 
-/* ---------- browser cache (Cache API, LRU by last use) ---------- */
+/* ---------- browser cache (Cache API, LRU by last use) ----------
+   T03:
+   - version: a file's cache entry is keyed by its URL plus the version
+     the index gives for it (size + modified time from the PC that built
+     the index). A re-uploaded file gets a new key, so the browser never
+     plays a stale copy; the old copy is deleted. An older index without
+     versions falls back to the plain URL and a size check.
+   - one copy: a download is written straight into one buffer (no part
+     list + joined copy), stored in the cache without another copy, and
+     kept in memory (shared, LRU, CLOUD_MEM_MB) so the loader and every
+     later slice read (lazy OJM, PAK samples) use it instead of reading
+     the whole file out of the cache again.
+   - the same URL is never downloaded twice at once.
+   - cancel / retry: every download has an AbortController (✕ 取消下載
+     stops them all); network errors, HTTP 5xx/429 and a stall of 30 s
+     retry twice (2 s, 6 s); 401/403/404 and a cancel never retry.
+   - quota: a full cache evicts down to half the cap and tries once more,
+     then plays without caching. Cache and its size list are reconciled
+     once per session (entries the browser dropped, orphans).
+   - offline: when the download fails for a network reason, any cached
+     copy of the same file (even an older version) is used instead. */
+const CLOUD_MEM_MB = 256;
+const cloudMem = new Map();      /* cache key → { buf, at } */
+const cloudInflight = new Map(); /* cache key → { p, listeners:Set } */
+const cloudDl = new Set();       /* active AbortControllers */
 function cloudMeta(){ try { return JSON.parse(localStorage.getItem(CLOUD_META_KEY)) || {}; } catch (e) { return {}; } }
 function cloudMetaSave(m){ try { localStorage.setItem(CLOUD_META_KEY, JSON.stringify(m)); } catch (e) {} }
 function cloudCacheBytes(){ return Object.values(cloudMeta()).reduce((a, v) => a + (v.size || 0), 0); }
-async function cloudEvict(){
-  const cap = (Number(settings.cloudCacheMB) || 2048) * 1048576;
+function cloudCacheKey(url, ver){ return ver ? url + (url.includes("?") ? "&" : "?") + "v=" + encodeURIComponent(ver) : url; }
+async function cloudEvict(capOverride){
+  const cap = capOverride != null ? capOverride : (Number(settings.cloudCacheMB) || 2048) * 1048576;
   const m = cloudMeta();
   let total = Object.values(m).reduce((a, v) => a + (v.size || 0), 0);
   if (total <= cap) return;
   const cache = await caches.open(CLOUD_CACHE);
-  for (const [url, v] of Object.entries(m).sort((a, b) => a[1].at - b[1].at)){
+  for (const [key, v] of Object.entries(m).sort((a, b) => a[1].at - b[1].at)){
     if (total <= cap * 0.9) break;
-    await cache.delete(url); total -= v.size || 0; delete m[url];
+    await cache.delete(key); total -= v.size || 0; delete m[key];
   }
   cloudMetaSave(m);
 }
-async function cloudFetchFull(url, onProg){
-  const hasCache = typeof caches !== "undefined";
-  if (hasCache){
-    try{
-      const cache = await caches.open(CLOUD_CACHE);
-      const hit = await cache.match(url);
-      if (hit){
-        const buf = await hit.arrayBuffer();
-        const m = cloudMeta(); m[url] = { size: buf.byteLength, at: Date.now() }; cloudMetaSave(m);
-        return buf;
-      }
-    }catch(e){ /* cache unavailable (private mode): fall through */ }
+let cloudReconciled = false;
+async function cloudReconcile(){
+  if (cloudReconciled || typeof caches === "undefined") return;
+  cloudReconciled = true;
+  try{
+    const cache = await caches.open(CLOUD_CACHE);
+    const keys = new Set((await cache.keys()).map(r => r.url));
+    const m = cloudMeta();
+    let changed = false;
+    for (const k of Object.keys(m)) if (!keys.has(k)){ delete m[k]; changed = true; }   /* dropped by the browser */
+    for (const k of keys) if (!m[k]){ await cache.delete(k); }                          /* not in the size list */
+    if (changed) cloudMetaSave(m);
+  }catch(e){}
+}
+function cloudMemPut(key, buf){
+  cloudMem.delete(key);
+  cloudMem.set(key, { buf, at: performance.now() });
+  let total = 0; for (const v of cloudMem.values()) total += v.buf.byteLength;
+  for (const [k, v] of cloudMem){
+    if (total <= CLOUD_MEM_MB * 1048576 || cloudMem.size <= 1) break;
+    if (k === key) continue;
+    cloudMem.delete(k); total -= v.buf.byteLength;
   }
-  const res = await fetch(url, { credentials: "include", cache: "no-store" });
-  if (!res.ok) throw new Error("HTTP " + res.status + "：" + url.split("/").pop());
-  let buf;
-  const total = Number(res.headers.get("content-length")) || 0;
-  if (onProg && res.body && res.body.getReader){
-    const reader = res.body.getReader(), parts = [];
-    let got = 0;
+}
+function cloudMemGet(key){
+  const v = cloudMem.get(key);
+  if (!v) return null;
+  cloudMem.delete(key); v.at = performance.now(); cloudMem.set(key, v);   /* most recent last */
+  return v.buf;
+}
+function cloudIsNetErr(e){ return e && (e.name === "TypeError" || e.cloudRetry); }
+function cloudAbortErr(){ const e = new Error("已取消下載"); e.name = "AbortError"; e.cloudCancel = true; return e; }
+/* every running download stops (their songs report 已取消下載) */
+function cloudCancelDownloads(){
+  for (const ac of cloudDl){ try{ ac.abort(); }catch(e){} }
+  cloudDl.clear();
+  cloudRenderDl();
+}
+function cloudRenderDl(){
+  const b = document.getElementById("cloudCancelBtn");
+  if (b) b.hidden = !cloudDl.size;
+}
+async function cloudDownloadOnce(url, onProg, sizeHint){
+  const ac = new AbortController();
+  cloudDl.add(ac); cloudRenderDl();
+  let stall = null;
+  const arm = () => { clearTimeout(stall); stall = setTimeout(() => { ac.stalled = true; ac.abort(); }, 30000); };
+  try{
+    arm();
+    const res = await fetch(url, { credentials: "include", cache: "no-store", signal: ac.signal });
+    if (!res.ok){
+      const e = new Error("HTTP " + res.status + "：" + url.split("/").pop());
+      if (res.status >= 500 || res.status === 429) e.cloudRetry = true;
+      throw e;
+    }
+    const total = Number(res.headers.get("content-length")) || sizeHint || 0;
+    if (!(res.body && res.body.getReader)){ const b = await res.arrayBuffer(); if (onProg) onProg(b.byteLength, b.byteLength); return b; }
+    const reader = res.body.getReader();
+    let out = total > 0 ? new Uint8Array(total) : null, parts = out ? null : [], got = 0;
     for (;;){
       const { done, value } = await reader.read();
       if (done) break;
-      parts.push(value); got += value.byteLength;
-      onProg(got, total);
+      arm();
+      if (out && got + value.byteLength > out.byteLength){
+        /* longer than announced: grow once (rare) */
+        const bigger = new Uint8Array(Math.max(out.byteLength * 2, got + value.byteLength));
+        bigger.set(out.subarray(0, got)); out = bigger;
+      }
+      if (out) out.set(value, got); else parts.push(value);
+      got += value.byteLength;
+      if (onProg) onProg(got, total);
     }
-    const all = new Uint8Array(got); let o = 0;
-    for (const pt of parts){ all.set(pt, o); o += pt.byteLength; }
-    buf = all.buffer;
-  } else buf = await res.arrayBuffer();
-  if (hasCache){
-    try{
-      const cache = await caches.open(CLOUD_CACHE);
-      await cache.put(url, new Response(buf.slice(0), { headers: { "content-type": "application/octet-stream" } }));
-      const m = cloudMeta(); m[url] = { size: buf.byteLength, at: Date.now() }; cloudMetaSave(m);
-      cloudEvict().catch(() => {});
-    }catch(e){ /* quota: keep playing without caching */ }
+    if (!out){
+      out = new Uint8Array(got); let o = 0;
+      for (const pt of parts){ out.set(pt, o); o += pt.byteLength; }
+      return out.buffer;
+    }
+    return got === out.byteLength ? out.buffer : out.buffer.slice(0, got);
+  }catch(e){
+    if (ac.signal.aborted && !ac.stalled) throw cloudAbortErr();
+    if (ac.stalled){ const s = new Error("下載停住超過 30 秒：" + url.split("/").pop()); s.cloudRetry = true; throw s; }
+    throw e;
+  }finally{
+    clearTimeout(stall);
+    cloudDl.delete(ac); cloudRenderDl();
   }
-  return buf;
+}
+async function cloudCacheStore(key, url, ver, buf){
+  if (typeof caches === "undefined") return;
+  const put = async () => {
+    const cache = await caches.open(CLOUD_CACHE);
+    /* Response copies the bytes itself: no slice needed */
+    await cache.put(key, new Response(buf, { headers: { "content-type": "application/octet-stream" } }));
+    const m = cloudMeta();
+    /* older versions of the same file are dropped */
+    for (const [k, v] of Object.entries(m))
+      if (k !== key && (v.url || k) === url){ try{ await cache.delete(k); }catch(e){} delete m[k]; }
+    m[key] = { size: buf.byteLength, at: Date.now(), url, ver: ver || null };
+    cloudMetaSave(m);
+  };
+  try{ await put(); }
+  catch(e){
+    /* quota: make room (half the cap) and try once more, else just play */
+    try{
+      await cloudEvict((Number(settings.cloudCacheMB) || 2048) * 1048576 * 0.5);
+      await put();
+    }catch(e2){ return; }
+  }
+  cloudEvict().catch(() => {});
+}
+async function cloudCacheMatch(key, url, expectSize, anyVersion){
+  if (typeof caches === "undefined") return null;
+  try{
+    const cache = await caches.open(CLOUD_CACHE);
+    let k = key, hit = await cache.match(k);
+    if (!hit && anyVersion){
+      /* offline: any cached copy of this file */
+      const m = cloudMeta();
+      const alt = Object.entries(m).filter(([kk, v]) => (v.url || kk) === url).sort((a, b) => b[1].at - a[1].at)[0];
+      if (alt){ k = alt[0]; hit = await cache.match(k); }
+    }
+    if (!hit) return null;
+    const buf = await hit.arrayBuffer();
+    if (!anyVersion && expectSize && buf.byteLength !== expectSize){
+      /* different size than the index says: stale copy */
+      try{ await cache.delete(k); }catch(e){}
+      const m = cloudMeta(); delete m[k]; cloudMetaSave(m);
+      return null;
+    }
+    const m = cloudMeta(); m[k] = Object.assign(m[k] || { url, ver: null }, { size: buf.byteLength, at: Date.now() }); cloudMetaSave(m);
+    return buf;
+  }catch(e){ return null; }
+}
+/* opts: { ver, size } from the index */
+async function cloudFetchFull(url, onProg, opts){
+  opts = opts || {};
+  try { url = new URL(url).href; } catch (e) {}   /* same spelling as the cache's own keys */
+  const key = cloudCacheKey(url, opts.ver);
+  const mem = cloudMemGet(key);
+  if (mem && (!opts.size || mem.byteLength === opts.size)){ if (onProg) onProg(mem.byteLength, mem.byteLength); return mem; }
+  const fl = cloudInflight.get(key);
+  if (fl){ if (onProg) fl.listeners.add(onProg); return fl.p; }
+  const listeners = new Set(onProg ? [onProg] : []);
+  const prog = (g, t) => { for (const f of listeners) try{ f(g, t); }catch(e){} };
+  const p = (async () => {
+    cloudReconcile().catch(() => {});
+    let buf = await cloudCacheMatch(key, url, opts.size, false);
+    if (!buf){
+      let lastErr = null;
+      for (let attempt = 0; attempt < 3; attempt++){
+        if (attempt) await new Promise(r => setTimeout(r, attempt === 1 ? 2000 : 6000));
+        try{ buf = await cloudDownloadOnce(url, prog, opts.size); break; }
+        catch(e){
+          lastErr = e;
+          if (e.cloudCancel || !cloudIsNetErr(e)) break;
+        }
+      }
+      if (!buf){
+        if (lastErr && !lastErr.cloudCancel && cloudIsNetErr(lastErr)){
+          const old = await cloudCacheMatch(key, url, 0, true);
+          if (old){ showToast("☁ 連不上雲端，先用之前下載的版本"); buf = old; }
+        }
+        if (!buf) throw lastErr || new Error("下載失敗");
+      } else await cloudCacheStore(key, url, opts.ver, buf);
+    }
+    cloudMemPut(key, buf);
+    return buf;
+  })();
+  cloudInflight.set(key, { p, listeners });
+  try { return await p; }
+  finally { cloudInflight.delete(key); }
 }
 async function cloudClearCache(){
   try { await caches.delete(CLOUD_CACHE); } catch (e) {}
   cloudMetaSave({});
+  cloudMem.clear();
   renderCloudUI();
 }
 
 /* A Blob stand-in the normal loader can read: size / name / slice /
-   arrayBuffer. Reads always fetch the whole object (cached), which keeps
-   every request a simple GET (no Range preflight through Access). */
+   arrayBuffer. Reads use the downloaded copy kept in memory (or the
+   cache), so every request stays a simple GET of the whole object (no
+   Range preflight through Access) without re-reading it per slice. */
 class RemoteBlob {
-  constructor(url, total, name, start, end){
-    this.url = url; this.total = total; this.name = name;
+  constructor(url, total, name, start, end, ver){
+    this.url = url; this.total = total; this.name = name; this.ver = ver || null;
     this.start = start || 0; this.end = end == null ? total : end;
   }
   get size(){ return this.end - this.start; }
   get type(){ return "application/octet-stream"; }
   slice(a, b){
     const s = Math.max(0, a || 0), e = b == null ? this.size : Math.min(this.size, b);
-    return new RemoteBlob(this.url, this.total, this.name, this.start + s, this.start + Math.max(s, e));
+    return new RemoteBlob(this.url, this.total, this.name, this.start + s, this.start + Math.max(s, e), this.ver);
   }
   async arrayBuffer(){
-    const buf = await cloudFetchFull(this.url);
+    const buf = await cloudFetchFull(this.url, null, { ver: this.ver, size: this.total });
     return (this.start === 0 && this.end >= buf.byteLength) ? buf : buf.slice(this.start, this.end);
   }
 }
@@ -236,9 +395,9 @@ async function cloudMaterializeBms(ph){
       try{
         cloudSetProg(ids, 0, "下載中");
         const buf = await cloudFetchFull(url, (got, total) =>
-          cloudSetProg(ids, total ? got / total : 0, "下載中"));
+          cloudSetProg(ids, total ? got / total : 0, "下載中"), { ver: b.zipVer, size: b.zipSize });
         cloudSetProg(ids, 1, "載入中");
-        await cloudLoadQuiet([{ file: new RemoteBlob(url, buf.byteLength, b.pack + ".zip"),
+        await cloudLoadQuiet([{ file: new RemoteBlob(url, buf.byteLength, b.pack + ".zip", 0, null, b.zipVer),
                                 path: "cloud/BMS/" + b.pack + ".zip" }]);
         library = library.filter(e => !(e.cloudPending && e.cloudBms && e.cloudBms.pack === b.pack));
       } finally { cloudClearProg(ids); }
@@ -247,7 +406,7 @@ async function cloudMaterializeBms(ph){
     p.catch(() => {}).finally(() => cloud.pending.delete(key));
   }
   try { await cloud.pending.get(key); }
-  catch (e){ showToast("☁ 下載失敗：" + (e && e.message || e)); throw e; }
+  catch (e){ showToast(e && e.cloudCancel ? "☁ 已取消下載" : "☁ 下載失敗：" + (e && e.message || e)); throw e; }
   const rel = (b.pack + "/" + b.chart).toLowerCase();
   const real = library.find(e => e.id === "bms:" + rel)
             || library.find(e => e.kind === "bms" && !e.cloudPending && e.id.endsWith("/" + rel));
@@ -264,10 +423,10 @@ async function cloudMaterializeDj(ph){
     const p = (async () => {
       const ids = library.filter(e => e.cloudPending && e.cloudDj &&
         (d.pak ? e.cloudDj.pak === d.pak : e.cloudDj.pt === d.pt)).map(e => e.id);
-      const files = parts.map(x => ({ key: x.pt, size: x.ptSize || 0 }));
-      if (d.pak) files.push({ key: d.pak, size: d.pakSize || 0 });
+      const files = parts.map(x => ({ key: x.pt, size: x.ptSize || 0, ver: x.ptVer }));
+      if (d.pak) files.push({ key: d.pak, size: d.pakSize || 0, ver: d.pakVer });
       /* add-on paks of the song (ai_0001.pak …), in indexes built from 20261218-26 on */
-      (d.pakAddons || []).forEach(a => files.push({ key: a.key, size: a.size || 0 }));
+      (d.pakAddons || []).forEach(a => files.push({ key: a.key, size: a.size || 0, ver: a.ver }));
       const total = files.reduce((a, f) => a + f.size, 0) || 1, got = new Map();
       try{
         cloudSetProg(ids, 0, "下載中");
@@ -276,11 +435,11 @@ async function cloudMaterializeDj(ph){
             got.set(f.key, n);
             let s = 0; got.forEach(v => { s += v; });
             cloudSetProg(ids, Math.min(1, s / total), "下載中");
-          });
+          }, { ver: f.ver, size: f.size });
           f.size = buf.byteLength;
         }
         cloudSetProg(ids, 1, "載入中");
-        await cloudLoadQuiet(files.map(f => ({ file: new RemoteBlob(cloudUrl(f.key), f.size, f.key.split("/").pop()),
+        await cloudLoadQuiet(files.map(f => ({ file: new RemoteBlob(cloudUrl(f.key), f.size, f.key.split("/").pop(), 0, null, f.ver),
                                                path: "cloud/" + f.key })));
         library = library.filter(e => !(e.cloudPending && ids.includes(e.id)));
       } finally { cloudClearProg(ids); }
@@ -289,7 +448,7 @@ async function cloudMaterializeDj(ph){
     p.catch(() => {}).finally(() => cloud.pending.delete(key));
   }
   try { await cloud.pending.get(key); }
-  catch (e){ showToast("☁ 下載失敗：" + (e && e.message || e)); throw e; }
+  catch (e){ showToast(e && e.cloudCancel ? "☁ 已取消下載" : "☁ 下載失敗：" + (e && e.message || e)); throw e; }
   const want = "djmax:" + ("cloud/" + d.pt).toLowerCase(), ptName = d.pt.split("/").pop().toLowerCase();
   const real = library.find(e => e.id === want)
             || library.find(e => e.kind === "djmax" && !e.cloudPending && e.id.endsWith("/" + ptName));
@@ -310,8 +469,8 @@ async function cloudMaterialize(ph){
   const s = ph.cloudSong, pre = cloudLocalPrefix(s.folder);
   const p = (async () => {
     const ojnName = pre + s.base + ".ojn", ojmName = pre + s.base + ".ojm";
-    const items = [{ file: new RemoteBlob(cloudUrl(s.ojn), s.ojnSize, ojnName), path: "cloud/" + s.folder + "/" + ojnName }];
-    if (s.ojm) items.push({ file: new RemoteBlob(cloudUrl(s.ojm), s.ojmSize, ojmName), path: "cloud/" + s.folder + "/" + ojmName });
+    const items = [{ file: new RemoteBlob(cloudUrl(s.ojn), s.ojnSize, ojnName, 0, null, s.ojnVer), path: "cloud/" + s.folder + "/" + ojnName }];
+    if (s.ojm) items.push({ file: new RemoteBlob(cloudUrl(s.ojm), s.ojmSize, ojmName, 0, null, s.ojmVer), path: "cloud/" + s.folder + "/" + ojmName });
     /* fetch both files first (into the cache) so the row can show progress */
     const ids = [ph.id], sizes = [s.ojnSize || 0, s.ojm ? s.ojmSize || 0 : 0];
     const totalAll = sizes[0] + sizes[1] || 1, got = [0, 0];
@@ -321,8 +480,8 @@ async function cloudMaterialize(ph){
     };
     try{
       cloudSetProg(ids, 0, "下載中");
-      await cloudFetchFull(cloudUrl(s.ojn), onProg(0));   /* fail early with a clear message */
-      if (s.ojm) await cloudFetchFull(cloudUrl(s.ojm), onProg(1));
+      await cloudFetchFull(cloudUrl(s.ojn), onProg(0), { ver: s.ojnVer, size: s.ojnSize });   /* fail early with a clear message */
+      if (s.ojm) await cloudFetchFull(cloudUrl(s.ojm), onProg(1), { ver: s.ojmVer, size: s.ojmSize });
       cloudSetProg(ids, 1, "載入中");
       await cloudLoadQuiet(items);
     } finally { cloudClearProg(ids); }
@@ -334,7 +493,7 @@ async function cloudMaterialize(ph){
   })();
   cloud.pending.set(ph.id, p);
   try { return await p; }
-  catch (e){ showToast("☁ 下載失敗：" + (e && e.message || e)); throw e; }
+  catch (e){ showToast(e && e.cloudCancel ? "☁ 已取消下載" : "☁ 下載失敗：" + (e && e.message || e)); throw e; }
   finally { cloud.pending.delete(ph.id); }
 }
 
@@ -358,6 +517,9 @@ async function cloudChartIdOf(kind, ch){
 function cloudTitleMeta(raw, hint){
   return typeof titleMetaFields === "function" ? titleMetaFields(raw, hint) : {};
 }
+/* T03: a file's version in the index = size + last-modified time; it
+   changes whenever the file is replaced, and costs no hashing */
+const cloudFileVer = f => f ? f.size.toString(36) + "-" + Math.round(f.lastModified || 0).toString(36) : null;
 async function cloudBuildIndexFrom(root, onProgress){
   const folders = [];
   for await (const [name, h] of root.entries()){
@@ -408,15 +570,16 @@ async function cloudBuildIndexFrom(root, onProgress){
       const h = parsed.header;
       const text = h.rawText ? decodeTextGroup(h.rawText, settings.titleEncoding) : h;
       const ojmIt = lists[f.tag].get(base.toLowerCase() + ".ojm");
-      let ojm = null, ojmSize = 0;
+      let ojm = null, ojmSize = 0, ojmVer = null;
       if (ojmIt){
         const same = f.tag === "jupiter" ? await identicalInMusic(ojmIt) : null;
-        if (same){ ojm = "Music/" + same.name; ojmSize = same.file.size; dupOjm++; }
-        else { ojm = f.tag + "/" + ojmIt.name; ojmSize = ojmIt.file.size; }
+        if (same){ ojm = "Music/" + same.name; ojmSize = same.file.size; ojmVer = cloudFileVer(same.file); dupOjm++; }
+        else { ojm = f.tag + "/" + ojmIt.name; ojmSize = ojmIt.file.size; ojmVer = cloudFileVer(ojmIt.file); }
       }
       const hex = u => [...(u || [])].map(b => b.toString(16).padStart(2, "0")).join("");
       songs.push({
         folder: f.tag, base, ojn: f.tag + "/" + it.name, ojnSize: it.file.size, ojm, ojmSize,
+        ojnVer: cloudFileVer(it.file), ojmVer,
         raw: h.rawText ? [hex(h.rawText.title), hex(h.rawText.artist), hex(h.rawText.noter)] : null,
         title: text.title || base, artist: text.artist || "", noter: text.noter || "",
         bpm: Math.round(h.bpm * 100) / 100, genre: h.genre,
@@ -464,8 +627,32 @@ async function cloudScanBms(bmsRoot, onProgress, skipped5k = []){
       }catch(e){ /* unreadable chart: skip */ }
     }
   };
+  /* T03: a pack's zip version = a short hash over every file's path,
+     size and modified time in the folder (any change rebuilds the zip) */
+  const packVer = async dir => {
+    const parts = [];
+    const w = async (d, rel) => {
+      for await (const [n, h] of d.entries()){
+        const r = rel ? rel + "/" + n : n;
+        if (h.kind === "directory") await w(h, r);
+        else { const f = await h.getFile(); parts.push(r + ":" + f.size + ":" + Math.round(f.lastModified || 0)); }
+      }
+    };
+    await w(dir, "");
+    parts.sort();
+    const h = await crypto.subtle.digest("SHA-1", new TextEncoder().encode(parts.join("\n")));
+    return [...new Uint8Array(h)].slice(0, 8).map(b => b.toString(16).padStart(2, "0")).join("");
+  };
   for await (const [name, h] of bmsRoot.entries())
-    if (h.kind === "directory") await walk(h, "", name);
+    if (h.kind === "directory"){
+      const from = out.length;
+      await walk(h, "", name);
+      if (out.length > from){
+        let ver = null;
+        try { ver = await packVer(h); } catch (e){}
+        for (let i = from; i < out.length; i++) out[i].zipVer = ver;
+      }
+    }
   return out;
 }
 /* DJMAX folder (uploaded as DJMAX/<relative path>): pair every .pt with
@@ -490,7 +677,7 @@ async function cloudScanDjmax(djRoot, onProgress, skipped5k = []){
       const p = parsePt(await file.arrayBuffer(), file.name);
       if (djIs5kChart(file.name, p.mode)){ skipped5k.push("DJMAX/" + it.rel); continue; }
       p.sounds.forEach((nm, id) => { if (!union.has(id)) union.set(id, nm); });
-      parsed.push({ it, size: file.size, p });
+      parsed.push({ it, size: file.size, ver: cloudFileVer(file), p });
       if (onProgress && parsed.length % 50 === 0) onProgress(parsed.length, "DJMAX 譜面");
     }catch(e){ /* unreadable PT: skip */ }
   }
@@ -500,7 +687,7 @@ async function cloudScanDjmax(djRoot, onProgress, skipped5k = []){
     try{
       const file = await it.h.getFile();
       const pak = parsePak(new Uint8Array(await file.arrayBuffer()), file.name);
-      pakSets.push({ rel: it.rel, name: file.name, size: file.size, names: new Set(pak.byBase.keys()),
+      pakSets.push({ rel: it.rel, name: file.name, size: file.size, ver: cloudFileVer(file), names: new Set(pak.byBase.keys()),
                      ids: djPakSongIds(pak.files),
                      anim: pak.files.some(f => /\.vcq$/i.test(f.name)) ? pak.files.filter(f => /\.vce$/i.test(f.name)).length : 0,
                      dir: it.rel.split("/").slice(0, -1).join("/") });
@@ -518,7 +705,7 @@ async function cloudScanDjmax(djRoot, onProgress, skipped5k = []){
     }
   }
   const out = [];
-  for (const { it, size, p } of parsed){
+  for (const { it, size, ver, p } of parsed){
     const dir = it.rel.split("/").slice(0, -1).join("/");
     let best = null, bestScore = -1;
     for (const pk of mains){
@@ -530,9 +717,9 @@ async function cloudScanDjmax(djRoot, onProgress, skipped5k = []){
       const score = hit + (pk.dir === dir ? 100000 : 0) * (hit > 0 ? 1 : 0);
       if (hit > 0 && score > bestScore){ bestScore = score; best = pk; }
     }
-    out.push({ pt: "DJMAX/" + it.rel, ptSize: size,
-               pak: best ? "DJMAX/" + best.rel : null, pakSize: best ? best.size : 0, anim: best ? best.anim : 0,
-               pakAddons: best && best.addons.length ? best.addons.map(a => ({ key: "DJMAX/" + a.rel, size: a.size })) : undefined,
+    out.push({ pt: "DJMAX/" + it.rel, ptSize: size, ptVer: ver,
+               pak: best ? "DJMAX/" + best.rel : null, pakSize: best ? best.size : 0, pakVer: best ? best.ver : null, anim: best ? best.anim : 0,
+               pakAddons: best && best.addons.length ? best.addons.map(a => ({ key: "DJMAX/" + a.rel, size: a.size, ver: a.ver })) : undefined,
                title: p.title, label: p.label, mode: p.mode, level: (p.charts[0] || {}).level || 0,
                bpm: Math.round((p.bpm || 0) * 100) / 100,
                notes: (p.charts[0] && p.charts[0].notes || []).length,
@@ -575,6 +762,8 @@ function initCloudUI(){
   $("cloudLoginBtn").addEventListener("click", e => { e.currentTarget.blur(); window.open(cloudUrl(CLOUD_INDEX), "_blank", "noopener"); });
   $("cloudIndexBtn").addEventListener("click", e => { e.currentTarget.blur(); cloudBuildIndex(); });
   $("cloudClearBtn").addEventListener("click", e => { e.currentTarget.blur(); cloudClearCache(); showToast("已清除雲端歌曲快取"); });
+  const cancelBtn = document.getElementById("cloudCancelBtn");
+  if (cancelBtn) cancelBtn.addEventListener("click", e => { e.currentTarget.blur(); cloudCancelDownloads(); });
   $("cloudAutoOn").checked = !!settings.cloudAuto;
   $("cloudAutoOn").addEventListener("change", e => { settings.cloudAuto = e.target.checked; });
   $("cloudCacheSel").value = String(settings.cloudCacheMB || 2048);

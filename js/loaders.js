@@ -37,10 +37,14 @@ const sampleBufferCache = new WeakMap();
 function decodeSample(sample){
   if (sample.buffer) return Promise.resolve(sample.buffer);
   if (sample._decoding) return sample._decoding;
+  /* T03: an eviction while this decode is in flight bumps sample._gen;
+     the late result is then dropped instead of silently refilling a
+     song the budget just freed */
+  const gen = sample._gen || 0;
+  const keep = buf => { if ((sample._gen || 0) === gen) sample.buffer = buf; return buf; };
   const cacheKey = sample.record || sample.pakRec || sample.file || null;
   if (cacheKey && sampleBufferCache.has(cacheKey)){
-    sample._decoding = sampleBufferCache.get(cacheKey)
-      .then(buf => { sample.buffer = buf; return buf; });
+    sample._decoding = sampleBufferCache.get(cacheKey).then(keep);
     return sample._decoding;
   }
   ensureAudio();
@@ -48,15 +52,24 @@ function decodeSample(sample){
     let buf;
     if (sample.kind === "wav") buf = pcmToBuffer(sample);
     else {
-      let bytes;
-      if (sample.kind === "file") bytes = new Uint8Array(await sample.file.arrayBuffer());
-      else if (sample.kind === "record") bytes = await recordBytes(sample.record);
+      let bytes, fresh = false;
+      if (sample.kind === "file"){ bytes = new Uint8Array(await sample.file.arrayBuffer()); fresh = !sample.file.url; }
+      else if (sample.kind === "record"){
+        bytes = await recordBytes(sample.record);
+        /* the compressed bytes were only needed for this decode: don't keep
+           a second copy of every keysound file next to its PCM (it is read
+           again if the song is ever decoded again) */
+        if (sample.record._bytes === bytes && !sample.record._url) sample.record._bytes = null;
+      }
       else if (sample.kind === "pak") bytes = extractPakFile(sample.pak, sample.pakRec);
       else bytes = sample.data;
-      buf = await actx.decodeAudioData(bytes.buffer.slice(
+      /* decodeAudioData detaches its buffer: hand it a private copy, except
+         when the bytes are already a private whole buffer */
+      const whole = fresh && bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength;
+      buf = await actx.decodeAudioData(whole ? bytes.buffer : bytes.buffer.slice(
         bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
     }
-    sample.buffer = buf;
+    keep(buf);
     if (typeof scheduleAudioBudgetCheck === "function") scheduleAudioBudgetCheck();
     return buf;
   })();
