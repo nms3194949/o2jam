@@ -274,7 +274,9 @@ function parseBms(arrayBuffer, fileName, titleEncoding){
     measureStartBeat[m+1] = measureStartBeat[m] + 4 * (measureLen.get(m) || 1);
   /* trim leading empty measures (charts often start at measure 001) */
   let minMeasure = maxMeasure;
-  rawNotes.concat(rawAuto, bpmChanges, stops).forEach(e => {
+  /* 2P / extra-lane sounds and BGA events count too: trimming past them
+     gave them negative times, so they all sounded / showed at the start */
+  rawNotes.concat(rawAuto, bpmChanges, stops, rawExtra, rawBga).forEach(e => {
     minMeasure = Math.min(minMeasure, e.measure);
   });
   if (!isFinite(minMeasure)) minMeasure = 0;

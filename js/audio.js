@@ -88,7 +88,7 @@ function resolveSample(entry, id){
   if (!entry || !entry.samples || id == null) return null;
   return entry.samples.get(id) || null;
 }
-function playSample(sampleId, when, vol, pan, isKey, source){
+function playSample(sampleId, when, vol, pan, isKey, source, lane){
   const entry = activeEntry();
   if (!entry || !actx || sampleId == null) return false;
   if (actx.state === "suspended") actx.resume();
@@ -99,8 +99,18 @@ function playSample(sampleId, when, vol, pan, isKey, source){
       const sess = playSession;
       decodeSample(sample).then(() => {
         if (sess === playSession && activeEntry() === entry &&
-            state === "playing" && actx.currentTime - when < 0.35)
-          playSample(sampleId, Math.max(when, actx.currentTime), vol, pan, isKey, source);
+            state === "playing" && actx.currentTime - when < 0.35){
+          const h = playSample(sampleId, Math.max(when, actx.currentTime), vol, pan, isKey, source);
+          /* a key press sounded late (its keysound was still decoding):
+             same rules as on time, one voice per lane and the same sound
+             cut when pressed again, so late copies don't pile up */
+          if (h && isKey && (source === "press" || source === "stray") && lane != null &&
+              typeof laneVoice !== "undefined"){
+            if (laneVoice[lane]) fadeKeysound(laneVoice[lane], actx.currentTime);
+            laneVoice[lane] = h;
+            chokeKeysound(h);
+          }
+        }
       }).catch(() => {});
     }
     return false;

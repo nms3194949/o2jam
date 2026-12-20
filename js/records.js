@@ -13,7 +13,12 @@ try{ records = JSON.parse(localStorage.getItem(RECORDS_KEY) || "{}") || {}; }cat
 const GRADE_RANK = { F:0, D:1, C:2, B:3, A:4, S:5 };
 
 function recordKey(entry, chartIdx){ return entry.id + ":" + chartIdx; }
-function getRecord(entry, chartIdx){ return entry ? records[recordKey(entry, chartIdx)] || null : null; }
+function getRecord(entry, chartIdx){
+  if (!entry) return null;
+  const r = records[recordKey(entry, chartIdx)];
+  if (r || !entry.cloudPending || typeof cloudRowRealKey !== "function") return r || null;
+  return records[cloudRowRealKey(entry, chartIdx)] || null;   /* ☁ row: the downloaded song's record */
+}
 
 /* returns { isNew, prev } */
 function saveRecord(entry, chartIdx, r){

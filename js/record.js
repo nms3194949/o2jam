@@ -71,6 +71,8 @@ function startRecording(){
       audioBitsPerSecond: 192_000
     });
   }catch(e){
+    /* the capture track would otherwise keep running */
+    for (const t of videoStream.getVideoTracks()){ try{ t.stop(); }catch(_){} }
     showToast("錄影啟動失敗：" + e.message);
     return false;
   }
@@ -86,8 +88,15 @@ function startRecording(){
                     videoTrack: videoStream.getVideoTracks()[0] || null,
                     hasAudio: tracks.some(t => t.kind === "audio") };
   recorder.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+  recorder.onerror = e => {
+    showToast("錄影中斷：" + ((e && e.error && e.error.message) || "錄影器錯誤"));
+    if (recState === thisRec) stopRecording();
+  };
   recorder.onstop = () => {
     if (thisRec.videoTrack) thisRec.videoTrack.stop();
+    /* the recorder stopped by itself (error, track ended): the UI must not
+       keep showing 錄影中 */
+    if (recState === thisRec){ recState = null; clearInterval(recTimer); recTimer = null; syncRecUI(); }
     const type = thisRec.mime || "video/webm";
     const blob = new Blob(chunks, { type });
     const ext = type.includes("mp4") ? "mp4" : "webm";

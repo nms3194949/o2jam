@@ -299,10 +299,20 @@ function parseZipEntries(bytes, zipName){
     if (dv.getUint32(i, true) === 0x06054b50){ eocd = i; break; }
   }
   if (eocd < 0) throw new Error("不是有效的 ZIP（找不到中央目錄）");
-  const count = dv.getUint16(eocd + 10, true);
+  let count = dv.getUint16(eocd + 10, true);
   let off = dv.getUint32(eocd + 16, true);
+  /* ZIP64 end record (more than 65535 files / past 4 GB) */
+  if (eocd >= 20 && dv.getUint32(eocd - 20, true) === 0x07064b50){
+    const r = Number(dv.getBigUint64(eocd - 12, true));
+    if (r + 56 <= bytes.length && dv.getUint32(r, true) === 0x06064b50){
+      count = Number(dv.getBigUint64(r + 32, true));
+      off = Number(dv.getBigUint64(r + 48, true));
+    }
+  }
   const entries = [];
-  for (let n = 0; n < count && off + 46 <= bytes.length; n++){
+  /* read every central entry until the signature stops (older exports
+     wrote a 16-bit count that wrapped past 65535 files) */
+  for (let n = 0; off + 46 <= bytes.length; n++){
     if (dv.getUint32(off, true) !== 0x02014b50) break;
     const flags = dv.getUint16(off + 8, true);
     const method = dv.getUint16(off + 10, true);

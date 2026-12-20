@@ -232,19 +232,49 @@ function makeZipWriter(){
       cen.setUint32(20, stored.length, true);
       cen.setUint32(24, bytes.length, true);
       cen.setUint16(28, nameBytes.length, true);
-      cen.setUint32(42, offset, true);
-      central.push(new Uint8Array(cen.buffer), nameBytes);
+      /* ZIP64: an entry starting past 4 GB keeps its offset in an extra field */
+      let extra = new Uint8Array(0);
+      if (offset > 0xFFFFFFFF){
+        const x = new DataView(new ArrayBuffer(12));
+        x.setUint16(0, 0x0001, true); x.setUint16(2, 8, true);
+        x.setBigUint64(4, BigInt(offset), true);
+        extra = new Uint8Array(x.buffer);
+        cen.setUint16(4, 45, true); cen.setUint16(6, 45, true);
+        cen.setUint16(30, extra.length, true);
+        cen.setUint32(42, 0xFFFFFFFF, true);
+      } else cen.setUint32(42, offset, true);
+      central.push(new Uint8Array(cen.buffer), nameBytes, extra);
       offset += 30 + nameBytes.length + stored.length;
     },
     finish(){
       const cenSize = central.reduce((a, p) => a + p.length, 0);
+      const count = central.length / 3;
+      /* ZIP64 end records when there are more than 65535 files or the
+         archive passes 4 GB (the plain record only has 16/32-bit fields) */
+      const z64 = count > 0xFFFF || offset > 0xFFFFFFFF || cenSize > 0xFFFFFFFF;
+      const tail = [];
+      if (z64){
+        const r = new DataView(new ArrayBuffer(56));
+        r.setUint32(0, 0x06064b50, true);
+        r.setBigUint64(4, 44n, true);
+        r.setUint16(12, 45, true); r.setUint16(14, 45, true);
+        r.setBigUint64(24, BigInt(count), true);
+        r.setBigUint64(32, BigInt(count), true);
+        r.setBigUint64(40, BigInt(cenSize), true);
+        r.setBigUint64(48, BigInt(offset), true);
+        const loc = new DataView(new ArrayBuffer(20));
+        loc.setUint32(0, 0x07064b50, true);
+        loc.setBigUint64(8, BigInt(offset + cenSize), true);
+        loc.setUint32(16, 1, true);
+        tail.push(new Uint8Array(r.buffer), new Uint8Array(loc.buffer));
+      }
       const end = new DataView(new ArrayBuffer(22));
       end.setUint32(0, 0x06054b50, true);
-      end.setUint16(8, central.length / 2, true);
-      end.setUint16(10, central.length / 2, true);
-      end.setUint32(12, cenSize, true);
-      end.setUint32(16, offset, true);
-      return new Blob([...parts, ...central, new Uint8Array(end.buffer)],
+      end.setUint16(8, Math.min(count, 0xFFFF), true);
+      end.setUint16(10, Math.min(count, 0xFFFF), true);
+      end.setUint32(12, Math.min(cenSize, 0xFFFFFFFF), true);
+      end.setUint32(16, Math.min(offset, 0xFFFFFFFF), true);
+      return new Blob([...parts, ...central, ...tail, new Uint8Array(end.buffer)],
                       { type: "application/zip" });
     }
   };
@@ -364,6 +394,7 @@ async function exportLibraryPack(){
         headerDuration: c.headerDuration || c.duration, trimSec: c.trimSec || 0,
         notes: c.notes, autoplay: c.autoplay, beatTimes: c.beatTimes || [],
         tempo: c.tempo || [],          /* BPM changes / STOPs (scroll + S01 chart id) */
+        scratch: !!c.scratch,
         bgaEvents: c.bgaEvents || entry.bgaEvents || []
       }))
     };
@@ -445,7 +476,8 @@ async function loadUnifiedPacks(records, job, onProgress){
         await tick();
         continue;
       }
-      const byRel = new Map(inPack.map(r => [r.path.slice(dir.length + 1), r]));
+      /* a pack at the top level (manifest not in a folder) has dir "" */
+      const byRel = new Map(inPack.map(r => [dir ? r.path.slice(dir.length + 1) : r.path, r]));
       const resolveRel = rel => {
         if (!rel) return null;
         if (byRel.has(rel)) return byRel.get(rel);
@@ -477,6 +509,7 @@ async function loadUnifiedPacks(records, job, onProgress){
         notes: c.notes,
         autoplay: c.autoplay, beatTimes: c.beatTimes || [],
         ...(Array.isArray(c.tempo) && c.tempo.length ? { tempo: c.tempo } : {}),
+        ...(c.scratch ? { scratch: true } : {}),
         bgaEvents: c.bgaEvents || [], trimSec: c.trimSec || 0,
         duration: c.duration, headerDuration: c.headerDuration || c.duration
       }));

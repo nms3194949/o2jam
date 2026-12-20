@@ -3,6 +3,14 @@
 window.addEventListener("keydown", e => {
   if (listeningLane >= 0){
     e.preventDefault();
+    /* function keys are shortcuts (speed, start, back, record, background,
+       fullscreen, reload) and are handled before the lanes: a lane bound
+       to one could never be pressed in play */
+    const RESERVED = ["F1", "F2", "F5", "F6", "F7", "F8", "F9", "F11"];
+    if (RESERVED.includes(e.code) || RESERVED.includes(e.key)){
+      showToast((e.key || e.code) + " 是快捷鍵，不能設成軌道鍵，請按別的鍵（Esc 取消）");
+      return;                      /* still waiting for a key */
+    }
     if (e.code !== "Escape"){
       const dup = settings.keys.indexOf(e.code);
       if (dup >= 0 && dup !== listeningLane) settings.keys[dup] = settings.keys[listeningLane];

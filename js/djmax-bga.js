@@ -232,6 +232,7 @@ function djGLInit(){
   gl.linkProgram(prog);
   if (!gl.getProgramParameter(prog, gl.LINK_STATUS)){
     djGL.failed = true;   /* don't create a new WebGL2 context for every song */
+    try{ const ext = gl.getExtension("WEBGL_lose_context"); if (ext) ext.loseContext(); }catch(e){}   /* and free this one */
     return null;
   }
   gl.useProgram(prog);

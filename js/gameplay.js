@@ -219,7 +219,7 @@ const STRAY_MAX = 1.2;
 function playLaneSound(lane, n, stray){
   const now = actx.currentTime;
   if (laneVoice[lane]){ fadeKeysound(laneVoice[lane], now); laneVoice[lane] = null; }
-  const h = playSample(n.sampleId, now, n.vol, n.pan, true, stray ? "stray" : "press");
+  const h = playSample(n.sampleId, now, n.vol, n.pan, true, stray ? "stray" : "press", lane);
   if (h){
     laneVoice[lane] = h;
     chokeKeysound(h);          /* re-pressing the same keysound cuts its previous copy */
@@ -343,10 +343,17 @@ async function startGame(){
   if (starting) return;
   stopPreview(true);
   if (selEntry() && selEntry().cloudPending){
-    try{
-      const real = await cloudMaterialize(selEntry());
-      selected = { entry: real, chartIdx: selected ? selected.chartIdx : 0 };
-    }catch(e){ return; }
+    /* blocked while the download runs (no second start), and a song
+       picked meanwhile is kept: the run starts only if the selection is
+       still this cloud song */
+    const ph = selEntry(), idx = selected ? selected.chartIdx : 0;
+    starting = true;
+    let real = null;
+    try{ real = await cloudMaterialize(ph); }
+    catch(e){ return; }
+    finally{ starting = false; }
+    if (selEntry() !== ph && selEntry() !== real) return;
+    selected = { entry: real, chartIdx: idx };
   }
   const entry = selEntry(), ch = selChart();
   if (!entry || !ch || !ch.notes.length){

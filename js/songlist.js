@@ -303,6 +303,7 @@ async function pairBmsSamples(entry){
     : images.size ? "圖片 BGA（" + images.size + " 張）"
     : coverRec ? "封面背景（" + coverRec.name + "）" : "";
   entry.diagnostics = entry.baseDiagnostics.slice();
+  entry._bgaDiagKeys = null;   /* diagnostics were reset: video errors may be reported again */
   entry._pairedOnce = true;
 }
 

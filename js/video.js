@@ -496,8 +496,9 @@ async function chooseVideoRec(candidates, referencedRec){
 async function findAlternativeVideo(entry, failedRec){
   const dir = entry.dir || "";
   const scope = scopeRecords(dir);
+  /* the stand-in plays in <video>, which never plays AVI */
   const candidates = scope.filter(r => r !== failedRec &&
-    r.dir === dir && VIDEO_EXT.test(r.name));
+    r.dir === dir && VIDEO_EXT.test(r.name) && !/\.avi$/i.test(r.name));
   if (!candidates.length) return null;
   const chosen = await chooseVideoRec(candidates, null);
   return chosen.rec && chosen.score >= 55 ? chosen.rec : null;
@@ -1174,14 +1175,18 @@ async function decodeJpegFrame(data){
 async function makeMjpegPlayer(info, bytes){
   const frames = info.frames, fps = info.fps || 25;
   const player = {
-    kind: "mjpeg", info, frames, fps, bytes, cache: new Map(),
+    kind: "mjpeg", info, frames, fps, bytes, cache: new Map(), gen: 0,
     current: null, currentIdx: -1, nextIdx: 0, wantIdx: 0,
     decoding: false, dead: false, decoded: 0, failures: 0, onError: null,
     async decodeOne(i){
       const fr = frames[i];
       if (!fr || fr.size === 0) return null;
+      const gen = this.gen;
       const bmp = await decodeJpegFrame(bytes.subarray(fr.off, fr.off + fr.size));
       this.decoded++;
+      /* disposed or seeked back while decoding: this frame is not wanted
+         any more, close it instead of leaking it */
+      if (this.dead || gen !== this.gen){ if (bmp.close) try{ bmp.close(); }catch(e){} return null; }
       this.cache.set(i, bmp);
       return bmp;
     },
@@ -1211,6 +1216,7 @@ async function makeMjpegPlayer(info, bytes){
       if (this.dead || targetSec < -0.2) return;
       const want = Math.max(0, Math.floor(targetSec * fps));
       if (want < this.nextIdx - fps * 2){ /* seeked back */
+        this.gen++;
         for (const bmp of this.cache.values())
           if (bmp.close) try{ bmp.close(); }catch(e){}
         this.cache.clear();
@@ -1240,7 +1246,7 @@ async function makeMjpegPlayer(info, bytes){
       return this.current;
     },
     dispose(){
-      this.dead = true;
+      this.dead = true; this.gen++;
       for (const bmp of this.cache.values())
         if (bmp.close) try{ bmp.close(); }catch(e){}
       this.cache.clear();

@@ -289,10 +289,31 @@ function scoreCurrentRulesetId(entry, ch, keysHint){
 /* records for one list row. mode "current": the current ruleset only;
    "any": the best clear across rulesets (ties: earlier). Returns
    { chartId, summary, legacy } — summary null when not played (new system) */
+/* ☁ rows (not downloaded yet) carry the chart ids from the cloud index
+   and map to the id the downloaded song will have, so their best score,
+   FC and old-format records show before the download */
+function cloudRowChartId(entry, chartIdx){
+  if (!entry || !entry.cloudPending) return null;
+  if (entry.cloudSong && Array.isArray(entry.cloudSong.chartIds)) return entry.cloudSong.chartIds[chartIdx] || null;
+  if (entry.cloudBms) return entry.cloudBms.chartId || null;
+  if (entry.cloudDj) return entry.cloudDj.chartId || null;
+  return null;
+}
+function cloudRowRealKey(entry, chartIdx){
+  if (!entry || !entry.cloudPending) return null;
+  if (entry.cloudSong){
+    const s = entry.cloudSong, pre = s.folder === "jupiter" ? "jp_" : "";
+    return "ojn:" + (pre + s.base).toLowerCase() + ":" + chartIdx;
+  }
+  if (entry.cloudBms) return "bms:" + (entry.cloudBms.pack + "/" + entry.cloudBms.chart).toLowerCase() + ":" + chartIdx;
+  if (entry.cloudDj) return "djmax:" + ("cloud/" + entry.cloudDj.pt).toLowerCase() + ":" + chartIdx;
+  return null;
+}
 function scoreForRow(entry, chartIdx, mode, keysHint){
-  const key = entry.id + ":" + chartIdx;
-  const chartId = scoreIdx.keyChart.get(key) || null;
-  const legacy = scoreIdx.legacy.get(key) || null;
+  const key = entry.id + ":" + chartIdx, realKey = cloudRowRealKey(entry, chartIdx);
+  const chartId = scoreIdx.keyChart.get(key) || (realKey && scoreIdx.keyChart.get(realKey)) ||
+                  cloudRowChartId(entry, chartIdx) || null;
+  const legacy = scoreIdx.legacy.get(key) || (realKey && scoreIdx.legacy.get(realKey)) || null;
   let summary = null;
   if (chartId){
     const list = scoreIdx.byChart.get(chartId) || [];
