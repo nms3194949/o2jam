@@ -737,6 +737,7 @@ function showPanelTab(name){
   document.querySelectorAll(".ptab-page").forEach(s => { s.hidden = s.dataset.ptab !== name; });
   try { localStorage.setItem(PTAB_KEY, name); } catch (e) {}
   if (typeof syncJobUI === "function") syncJobUI();
+  if (name === "stats" && typeof renderAnalysis === "function") renderAnalysis();
   $("panel").scrollTop = 0;
   /* the song table is virtualised: re-measure once it is visible again */
   if (name === "songs"){
@@ -902,3 +903,6 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden && Date.now() - updateLastCheck > 60 * 1000) checkForUpdate();
 });
 updateLastCheck = Date.now() - UPDATE_EVERY_MS + 20 * 1000;   /* first check ~20 s after load */
+
+/* 📈 分析 tab */
+if ($("anaRefreshBtn")) $("anaRefreshBtn").addEventListener("click", e => { e.currentTarget.blur(); renderAnalysis(); });

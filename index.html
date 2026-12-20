@@ -14,8 +14,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/main.css?v=20261220-20">
-<link rel="stylesheet" href="css/skin-sprites.css?v=20261220-20">
+<link rel="stylesheet" href="css/main.css?v=20261220-21">
+<link rel="stylesheet" href="css/skin-sprites.css?v=20261220-21">
 </head>
 </head>
 <body>
@@ -144,6 +144,7 @@
         <div class="result-score" id="resultScore">0</div>
         <p class="sub" id="resultSong" style="margin-bottom:0"></p>
         <p class="result-record" id="resultRecord"></p>
+        <p class="result-advice" id="resultAdvice" hidden></p>
         <p class="result-rule" id="resultRule"></p>
         <div class="result-err" id="resultErr" hidden>
           <canvas id="errHist" width="480" height="92"></canvas>
@@ -208,6 +209,7 @@
       <button type="button" role="tab" data-ptab="play">🎮 遊玩</button>
       <button type="button" role="tab" data-ptab="sync">🎧 同步・音效</button>
       <button type="button" role="tab" data-ptab="look">🎨 外觀</button>
+      <button type="button" role="tab" data-ptab="stats">📈 分析</button>
       <button type="button" role="tab" data-ptab="misc">⚙ 鍵位・其他</button>
     </nav>
     <section class="ptab-page" data-ptab="songs">
@@ -257,6 +259,7 @@
             <option value="all">全部</option><option value="unplayed">沒玩過</option>
             <option value="uncleared">未通關</option><option value="unfc">已通關未 FC</option>
             <option value="rec">★ 推薦（全部）</option><option value="rec-challenge">★ 推薦：挑戰</option>
+            <option value="rec-practice">★ 推薦：弱點練習</option>
             <option value="rec-fresh">★ 推薦：相近新歌</option><option value="rec-comfort">★ 推薦：舒適</option>
           </select>
           <label class="diff-check" title="勾選：顯示每張譜在任何規則下的最佳成績；不勾：只看目前的判定/戒指/死亡判定設定"><input type="checkbox" id="scoreAllRulesOn">所有規則</label>
@@ -516,6 +519,12 @@
     <p class="hint">按鍵光柱、判定字、Combo 數字與命中特效都是原版 Skin 素材，風格可在上方「特效風格」獨立切換。</p>
 
     </section>
+    <section class="ptab-page" data-ptab="stats" hidden>
+    <h2>遊玩分析</h2>
+    <p class="hint">全部自動：照常玩（手動、正式成績）就好，每玩完一首都會更新。每顆音符的判定只存在這台裝置。</p>
+    <div class="btn-row" style="justify-content:flex-start;margin:4px 0 6px"><button class="regen-btn" id="anaRefreshBtn" type="button" style="width:auto;margin:0;padding:8px 14px">↻ 重新分析</button></div>
+    <div id="anaBox"></div>
+    </section>
     <section class="ptab-page" data-ptab="misc" hidden>
     <h2>鍵位（點一下再按新鍵）</h2>
     <div class="key-grid" id="keyGrid"></div>
@@ -670,35 +679,35 @@
 </aside>
 </div>
 
-<script src="js/assets-bg.js?v=20261220-20"></script>
-<script src="js/core.js?v=20261220-20"></script>
-<script src="js/assets-skin.js?v=20261220-20"></script>
-<script src="js/state.js?v=20261220-20"></script> <script src="js/records.js?v=20261220-20"></script> <script src="js/score-store.js?v=20261220-20"></script>
-<script src="js/audio.js?v=20261220-20"></script>
-<script src="js/encoding.js?v=20261220-20"></script>
+<script src="js/assets-bg.js?v=20261220-21"></script>
+<script src="js/core.js?v=20261220-21"></script>
+<script src="js/assets-skin.js?v=20261220-21"></script>
+<script src="js/state.js?v=20261220-21"></script> <script src="js/records.js?v=20261220-21"></script> <script src="js/score-store.js?v=20261220-21"></script>
+<script src="js/audio.js?v=20261220-21"></script>
+<script src="js/encoding.js?v=20261220-21"></script>
 <script src="js/vendor/opencc-js/opencc-cn2t.js?v=1.4.2"></script>
-<script src="js/title-normalize.js?v=20261220-20"></script>
-<script src="js/parsers/ojn.js?v=20261220-20"></script>
-<script src="js/parsers/bms.js?v=20261220-20"></script>
-<script src="js/gameplay.js?v=20261220-20"></script>
-<script src="js/render.js?v=20261220-20"></script>
-<script src="js/hitfx.js?v=20261220-20"></script>
-<script src="js/record.js?v=20261220-20"></script>
-<script src="js/loaders.js?v=20261220-20"></script>
-<script src="js/video.js?v=20261220-20"></script>
-<script src="js/djmax-bga.js?v=20261220-20"></script>
-<script src="js/parsers/pt.js?v=20261220-20"></script>
-<script src="js/songlist.js?v=20261220-20"></script> <script src="js/score-center.js?v=20261220-20"></script> <script src="js/preview.js?v=20261220-20"></script> <script src="js/recommend.js?v=20261220-20"></script>
-<script src="js/audio-cache.js?v=20261220-20"></script>
-<script src="js/perf.js?v=20261220-20"></script>
-<script src="js/library-store.js?v=20261220-20"></script>
-<script src="js/cloud-library.js?v=20261220-20"></script> <script src="js/score-sync.js?v=20261220-20"></script>
-<script src="js/djmax-bga-scan.js?v=20261220-20"></script>
-<script src="js/audio-debug.js?v=20261220-20"></script>
-<script src="js/format-loaders.js?v=20261220-20"></script>
-<script src="js/organize.js?v=20261220-20"></script>
-<script src="js/settings-ui.js?v=20261220-20"></script>
-<script src="js/input.js?v=20261220-20"></script>
-<script src="js/main.js?v=20261220-20"></script>
+<script src="js/title-normalize.js?v=20261220-21"></script>
+<script src="js/parsers/ojn.js?v=20261220-21"></script>
+<script src="js/parsers/bms.js?v=20261220-21"></script>
+<script src="js/gameplay.js?v=20261220-21"></script>
+<script src="js/render.js?v=20261220-21"></script>
+<script src="js/hitfx.js?v=20261220-21"></script>
+<script src="js/record.js?v=20261220-21"></script>
+<script src="js/loaders.js?v=20261220-21"></script>
+<script src="js/video.js?v=20261220-21"></script>
+<script src="js/djmax-bga.js?v=20261220-21"></script>
+<script src="js/parsers/pt.js?v=20261220-21"></script>
+<script src="js/songlist.js?v=20261220-21"></script> <script src="js/score-center.js?v=20261220-21"></script> <script src="js/preview.js?v=20261220-21"></script> <script src="js/recommend.js?v=20261220-21"></script> <script src="js/analysis.js?v=20261220-21"></script>
+<script src="js/audio-cache.js?v=20261220-21"></script>
+<script src="js/perf.js?v=20261220-21"></script>
+<script src="js/library-store.js?v=20261220-21"></script>
+<script src="js/cloud-library.js?v=20261220-21"></script> <script src="js/score-sync.js?v=20261220-21"></script>
+<script src="js/djmax-bga-scan.js?v=20261220-21"></script>
+<script src="js/audio-debug.js?v=20261220-21"></script>
+<script src="js/format-loaders.js?v=20261220-21"></script>
+<script src="js/organize.js?v=20261220-21"></script>
+<script src="js/settings-ui.js?v=20261220-21"></script>
+<script src="js/input.js?v=20261220-21"></script>
+<script src="js/main.js?v=20261220-21"></script>
 </body>
 </html>

@@ -30,7 +30,7 @@
       and says so. */
 const RECO_V = 1;
 const RECO_CACHE_KEY = "o2jam-remake:reco-ratings";
-const recoModel = { ready: false, skill: null, conf: 0, plays: 0, cold: true, adj: new Map(), at: 0 };
+const recoModel = { ready: false, skill: null, conf: 0, plays: 0, cold: true, adj: new Map(), at: 0, weakTag: null };
 let recoCache = {};
 try{ recoCache = JSON.parse(localStorage.getItem(RECO_CACHE_KEY) || "{}") || {}; }catch(e){ recoCache = {}; }
 if (recoCache._v !== RECO_V) recoCache = { _v: RECO_V };
@@ -298,6 +298,11 @@ async function recoRefresh(){
     }
     Object.assign(recoModel, { ready: true, skill, conf, plays: use.length, cold: !use.length || conf < 1.5, adj, at: now });
     if (recoModel.cold && !use.length) recoModel.skill = recoColdSkill();
+    /* first time: let 遊玩分析 find the weak pattern for 弱點練習 */
+    if (!recoModel.anaDone && typeof analysisCompute === "function"){
+      recoModel.anaDone = true;
+      analysisCompute().then(() => { if (typeof renderLibrary === "function") renderLibrary(); }).catch(() => {});
+    }
     if (typeof renderLibrary === "function") renderLibrary();
   } finally { recoRefreshBusy = false; }
 }
@@ -312,8 +317,9 @@ function recoColdSkill(){
 
 /* ---------- 4. groups for the list ---------- */
 const RECO_GROUPS = { challenge: { name: "挑戰", order: 0, center: 1.07 },
-                      fresh: { name: "相近新歌", order: 1, center: 0.93 },
-                      comfort: { name: "舒適", order: 2, center: 0.85 } };
+                      practice: { name: "弱點練習", order: 1, center: 0.88 },
+                      fresh: { name: "相近新歌", order: 2, center: 0.93 },
+                      comfort: { name: "舒適", order: 3, center: 0.85 } };
 /* row: { entry, chartIdx, played, cleared, acc } → group key or null */
 function recoGroupOf(row){
   const S = recoModel.skill;
@@ -322,6 +328,12 @@ function recoGroupOf(row){
   if (R == null) return null;
   const x = R / S;
   const mastered = row.cleared && row.acc >= 95;
+  /* 遊玩分析 found a weak pattern: charts full of it, a bit below the skill */
+  const wt = recoModel.weakTag;
+  if (wt && x >= 0.7 && x <= 1.0 && !row.entry.cloudPending && typeof analysisChartProfile === "function"){
+    const f = analysisChartProfile(row.entry.charts[row.chartIdx]);
+    if (f && f[wt] >= (wt === 32 ? 0.15 : 0.2)) return "practice";
+  }
   if (!row.played && x >= 0.85 && x <= 1.0) return "fresh";
   if (x > 1.0 && x <= 1.15 && !mastered) return "challenge";
   if (x >= 0.75 && x < 0.92) return "comfort";

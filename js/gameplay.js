@@ -152,6 +152,9 @@ let beatTest = null, pendingBeatTest = false, lastBeatTest = null;
 const AUTO_HINT_MS = 1800;
 let autoHint = null;              /* { at: performance.now() } */
 let scoreRun = null;              /* S01: score-store context of the current run */
+/* 遊玩分析: every judgement of a manual run, in order:
+   [chart index, "C"|"G"|"B"|"M", signed ms (late +) or null, 1 = long-note end] */
+let noteLog = null;
 function armAutoHint(){ autoHint = { at: performance.now() }; }
 function startBeatTest(){
   if (!selEntry() || !selChart()){ showToast("請先在歌單選一首歌"); return; }
@@ -429,6 +432,8 @@ async function startGame(){
      hashed in the background while the song plays) */
   scoreRun = (!beatTest && typeof scoreRunBegin === "function")
     ? scoreRunBegin(entry, ch, entry.charts.indexOf(ch), stats.run, playMissDmg) : null;
+  noteLog = (!beatTest && !settings.autoPlay) ? [] : null;
+  if ($("resultAdvice")) $("resultAdvice").hidden = true;
   laneDown.fill(false); particles = []; flares = [];
   judgeFx = { kind:"", at:0 };
   startAt = actx.currentTime + 1.5;
@@ -602,12 +607,16 @@ function finishGame(failed){
       renderLibrary();
       /* S01: the official record (per chart fingerprint + ruleset, clears
          only for the best score) replaces the line above once saved */
+      if ($("resultAdvice")) $("resultAdvice").hidden = true;   /* filled after the run is analysed */
       if (scoreRun && typeof scoreSaveRun === "function"){
-        const ctx = scoreRun;
+        const ctx = scoreRun, runLog = noteLog, runChart = chart;
         scoreSaveRun(ctx, { score: stats.score, grade, acc, maxCombo: stats.maxCombo, maxJam: stats.maxJam,
           cool: stats.cool, good: stats.good, bad: stats.bad, miss: stats.miss, pillsUsed: stats.pillsUsed,
           lifeZero: !!stats.lifeZero, clear: !failed, fc, notes: chart.length })
           .then(res => {
+            /* 遊玩分析: keep this run's per-note judgements (this device only) */
+            if (res && res.ok && runLog && typeof analysisSaveRun === "function")
+              analysisSaveRun(ctx, res, runLog, runChart, { acc, clear: !failed, lifeZero: !!stats.lifeZero });
             if (state === "finished" && scoreRun === ctx) showOfficialRecord(res, fc);
             if (res && res.ok && typeof renderLibrary === "function") renderLibrary();   /* S02 list columns */
           });
@@ -886,6 +895,7 @@ function pressLane(lane, ts){
   noteLeftPending(best);
   const dtSigned = t - best.time;                /* + = pressed late */
   stats.errs.push({ dt: dtSigned, k: kind });
+  if (noteLog) noteLog.push([best._i, kind[0], Math.round(dtSigned * 1000), 0]);
   applyJudge(kind, lane, dtSigned);
 }
 function releaseLane(lane, ts){
@@ -898,6 +908,7 @@ function releaseLane(lane, ts){
     if (n.lane === lane && n.state === "holding"){
       const done = t >= n.time + n.dur - 0.13;
       n.state = done ? "done" : "broken"; /* grey body keeps falling */
+      if (noteLog) noteLog.push([n._i, done ? "C" : "M", null, 1]);
       applyJudge(done ? "COOL" : "MISS", lane);
     }
   }
@@ -917,6 +928,7 @@ function updateNotes(){
     perfScan.update++;
     if (n.state === "holding" && t >= n.time + n.dur){
       n.state = "done";
+      if (noteLog && !settings.autoPlay) noteLog.push([n._i, laneDown[n.lane] ? "C" : "M", null, 1]);
       applyJudge((laneDown[n.lane] || settings.autoPlay) ? "COOL" : "MISS", n.lane);
       if (state !== "playing") return;
     }
@@ -951,10 +963,12 @@ function updateNotes(){
       if (n.keyHandle){ fadeKeysound(n.keyHandle); n.keyHandle = null; }
       lastMissSongTime = songTime();
       laneMissedAt[n.lane] = n.time;
+      if (noteLog) noteLog.push([n._i, "M", null, 0]);
       applyJudge("MISS", n.lane);
       if (state !== "playing") return;
     } else if (n.state === "holding" && t >= n.time + n.dur){
       n.state = "done";
+      if (noteLog && !settings.autoPlay) noteLog.push([n._i, laneDown[n.lane] ? "C" : "M", null, 1]);
       applyJudge((laneDown[n.lane] || settings.autoPlay) ? "COOL" : "MISS", n.lane);
       if (state !== "playing") return;
     }

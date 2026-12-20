@@ -55,7 +55,12 @@ function scoreDb(){
       if (!db.objectStoreNames.contains("syncQueue")) db.createObjectStore("syncQueue", { keyPath: "runId" });
       if (!db.objectStoreNames.contains("migrationMeta")) db.createObjectStore("migrationMeta", { keyPath: "key" });
     };
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      const db = req.result;
+      /* another tab upgrading the database: let it, reopen on next use */
+      db.onversionchange = () => { try{ db.close(); }catch(e){} scoreDbPromise = null; };
+      resolve(db);
+    };
     req.onerror = () => reject(req.error || new Error("IndexedDB open failed"));
     req.onblocked = () => reject(new Error("IndexedDB blocked"));
   });
@@ -574,3 +579,52 @@ async function scoreImport(data){
   return res;
 }
 setTimeout(() => { scoreIndexLoad(); }, 1200);
+
+/* ---- 遊玩分析: per-note detail of one official run ----
+   Kept in a database of its own ("o2jam-analysis"), so the score
+   database's version never changes (an open older tab would block that);
+   this device only, never synced or exported. */
+let anaDbPromise = null;
+function anaDb(){
+  if (anaDbPromise) return anaDbPromise;
+  anaDbPromise = new Promise((resolve, reject) => {
+    if (typeof indexedDB === "undefined"){ reject(new Error("no IndexedDB")); return; }
+    const req = indexedDB.open("o2jam-analysis", 1);
+    req.onupgradeneeded = () => {
+      const d = req.result.createObjectStore("runDetails", { keyPath: "runId" });
+      d.createIndex("at", "at");
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error || new Error("IndexedDB open failed"));
+  });
+  anaDbPromise.catch(() => { anaDbPromise = null; });
+  return anaDbPromise;
+}
+async function scoreSaveDetail(detail){
+  try{
+    const db = await anaDb();
+    const tx = db.transaction("runDetails", "readwrite");
+    const done = idbDone(tx);
+    tx.objectStore("runDetails").put(detail);
+    await done;
+    return true;
+  }catch(e){ return false; }
+}
+/* the newest `limit` details, newest first */
+async function scoreLoadDetails(limit){
+  try{
+    const db = await anaDb();
+    const tx = db.transaction("runDetails");
+    const out = [];
+    await new Promise((res, rej) => {
+      const rq = tx.objectStore("runDetails").index("at").openCursor(null, "prev");
+      rq.onsuccess = () => {
+        const c = rq.result;
+        if (!c || out.length >= limit){ res(); return; }
+        out.push(c.value); c.continue();
+      };
+      rq.onerror = () => rej(rq.error);
+    });
+    return out;
+  }catch(e){ return []; }
+}

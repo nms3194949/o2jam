@@ -851,3 +851,21 @@ body.fs-play #quickHud{ top:52px; }
 }
 #updateBar #updateNowBtn{ color:#241800; background:linear-gradient(180deg,#ffe48f,#e9b43c); border-color:#fff3c4; }
 @media (max-width:760px){ #updateBar{ top:6px; font-size:12px; gap:6px; } }
+
+/* 📈 遊玩分析 */
+#anaBox h3{ margin:14px 0 4px; }
+#anaBox p{ margin:4px 0; line-height:1.55; }
+.ana-lanes{ display:grid; gap:4px; margin:6px 0; }
+.ana-lane{ display:grid; grid-template-columns:48px 1fr 54px 64px; align-items:center; gap:6px; font-size:13px; }
+.ana-lane.wide{ grid-template-columns:112px 1fr 54px 64px; }
+.ana-lane span:not(.ana-bar){ font-variant-numeric:tabular-nums; text-align:right; font-weight:700; }
+.ana-lane small{ color:#9aa8b5; }
+.ana-lane.weak b{ color:#ff8a6b; }
+.ana-lane.good b{ color:#6fe0a0; }
+.ana-bar{ display:block; height:9px; border-radius:5px; background:rgba(120,160,200,.18); overflow:hidden; }
+.ana-bar > span{ display:block; height:100%; background:#4fb4ff; border-radius:5px; }
+.ana-bar > span.weak{ background:#ff7a59; }
+.ana-bar > span.good{ background:#4fd28a; }
+.ana-apply{ width:auto !important; margin:0 0 0 8px !important; padding:5px 12px !important; display:inline-block; }
+.result-advice{ margin:6px 0 0; color:#ffcf6b; font-weight:700; }
+.reco-tag.reco-practice{ background:#a05be0; }
