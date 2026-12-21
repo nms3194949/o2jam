@@ -65,21 +65,19 @@ function draw(now){
   let skinRect = null;
   const drewBga = drawBgaBackground(W, H, tBg);
   if (!drewBga){
-    /* original 600×560 skin art, minus the frame baked into it (left pipe
-       strip, bottom dashboard arc): same fit as BGA — whole picture in the
-       visible area over a blurred extension (contain), or fill-crop (cover) */
-    const src = skinBgSource(style);
-    if (src){
-      if (settings.bgaFit === "cover"){
-        const s = Math.max(W / src.width, H / src.height);
-        skinRect = { x: (W - src.width * s) / 2, y: (H - src.height * s) / 2,
-                     w: src.width * s, h: src.height * s };
-        g.drawImage(src, skinRect.x, skinRect.y, skinRect.w, skinRect.h);
-      } else if (drawBgaSrc(src, src.width, src.height, W, H) && lastBgRect)
-        skinRect = lastBgRect;
-    } else drawCover(skinBgImg(style), 0, 0, W, H);
+    /* 16:9 HD backgrounds (2560×1440, scene extended, no baked UI frame):
+       always cover-fill the whole canvas so no gaps remain at the edges,
+       behind the lane board / LIFE column / dashboard. The bgaFit setting
+       now only governs song BGA/cover art. */
+    const src = skinBgImg(style);
+    if (imgReady(src)){
+      const s = Math.max(W / src.naturalWidth, H / src.naturalHeight);
+      skinRect = { x: (W - src.naturalWidth * s) / 2, y: (H - src.naturalHeight * s) / 2,
+                   w: src.naturalWidth * s, h: src.naturalHeight * s };
+      g.drawImage(src, skinRect.x, skinRect.y, skinRect.w, skinRect.h);
+    }
   }
-  if (style === 0 && skinRect && imgReady(skin.bg1ani)){
+  if (false && style === 0 && skinRect && imgReady(skin.bg1ani)){ /* sparkle layer retired: HD BG1 already sparkles */
     /* Christmas sparkle layer: each 256² frame covers bg-image px
        (82,0)–(594,512); measured by matching it against Playing_BG1 */
     const frame = Math.floor(now / 280) % 4;
