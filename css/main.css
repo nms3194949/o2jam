@@ -400,7 +400,7 @@
     /* title gets the room; difficulty/level/file stay narrow. Dragging a
        header edge sets --col-template to explicit px widths. */
     grid-template-columns:var(--col-template,
-      minmax(180px,3fr) 40px 34px 56px 64px 84px);
+      minmax(180px,3fr) 40px 34px 66px 64px 84px);
   }
   .thead{
     background:linear-gradient(180deg,#eef4f9,#c3d2de); border-bottom:2px solid #9fb2c3;
@@ -465,27 +465,35 @@
   /* 推算升降: red ▲ = harder for this player than the notes say, green ▼ = easier */
   .song-row .c-rating.up{ color:#c2412b; }
   .song-row .c-rating.down{ color:#1f8a4c; }
+  /* ▲▼ amount: white chip with coloured text and border, readable on
+     white, light-blue and the selected (blue) row alike */
   .reco-delta{ display:inline-block; margin-left:3px; padding:0 4px; border-radius:5px; font-size:11px; font-weight:800;
-               line-height:15px; color:#fff; vertical-align:1px; font-variant-numeric:tabular-nums; }
-  .reco-delta.up{ background:#d9482f; }
-  .reco-delta.down{ background:#27a05a; }
-  .reco-delta.small{ margin-left:1px; padding:0 2px; font-size:9px; line-height:12px; border-radius:4px; }
+               line-height:14px; background:#fff; border:1.5px solid currentColor; vertical-align:1px; font-variant-numeric:tabular-nums; }
+  .reco-delta.up{ color:#b3261e; }
+  .reco-delta.down{ color:#14703a; }
+  .reco-delta.small{ margin-left:2px; padding:0 2px; font-size:10px; line-height:12px; border-radius:4px; border-width:1px; }
+  .song-row.selected .c-rating{ color:#fff; }
   .reco-why{ font-size:11px; color:#5a6f80; }
   .reco-why b.pos{ color:#c2412b; }
   .reco-why b.neg{ color:#1f8a4c; }
-  /* 對你的難度 % bands: 輕鬆 green, 舒適 blue, 挑戰 orange, 很難 red, 打不過 dark red */
-  .song-row .c-rating.pct.band-easy{ color:#1f8a4c; }
-  .song-row .c-rating.pct.band-comfort{ color:#0b6fa4; }
-  .song-row .c-rating.pct.band-challenge{ color:#d27a10; }
-  .song-row .c-rating.pct.band-hard{ color:#c2412b; }
-  .song-row .c-rating.pct.band-over{ color:#7d1d14; }
-  .song-row .c-rating.pct.rough{ opacity:.6; }
+  /* 對你的難度 %: a solid chip per band with white text (the coloured text
+     alone faded on the light rows and vanished on the selected row):
+     輕鬆 green, 舒適 blue, 挑戰 orange, 很難 red, 打不過 dark red */
+  .song-row .c-rating.pct{ display:inline-block; padding:0 5px; border-radius:6px; color:#fff; line-height:18px; font-size:12px; }
+  .song-row .c-rating.pct.band-easy{ background:#1e8449; }
+  .song-row .c-rating.pct.band-comfort{ background:#1f6fb2; }
+  .song-row .c-rating.pct.band-challenge{ background:#c25f00; }
+  .song-row .c-rating.pct.band-hard{ background:#c0392b; }
+  .song-row .c-rating.pct.band-over{ background:#6e1a12; }
+  .song-row.selected .c-rating.pct{ box-shadow:0 0 0 1.5px #fff; }
+  .song-row .c-rating.pct.rough{ opacity:.7; }
+  .song-row .c-rating.pct .reco-delta{ vertical-align:0; }
   .reco-band{ display:inline-block; margin-left:5px; padding:0 6px; border-radius:6px; font-size:11px; font-weight:800; line-height:16px; color:#fff; vertical-align:1px; }
-  .reco-band.band-easy{ background:#27a05a; }
-  .reco-band.band-comfort{ background:#2f8fe8; }
-  .reco-band.band-challenge{ background:#e08a1a; }
-  .reco-band.band-hard{ background:#d9482f; }
-  .reco-band.band-over{ background:#7d1d14; }
+  .reco-band.band-easy{ background:#1e8449; }
+  .reco-band.band-comfort{ background:#1f6fb2; }
+  .reco-band.band-challenge{ background:#c25f00; }
+  .reco-band.band-hard{ background:#c0392b; }
+  .reco-band.band-over{ background:#6e1a12; }
   .reco-hist{ font-size:11px; color:#5a6f80; }
   .reco-hist .rh-pt.up{ color:#c2412b; font-weight:800; }
   .reco-hist .rh-pt.down{ color:#1f8a4c; font-weight:800; }

@@ -639,9 +639,9 @@ function applyColWidths(){
   /* 5 widths = before the 推算 (computed difficulty) column */
   if (Array.isArray(settings.colWidths) && settings.colWidths.length === 5)
     settings.colWidths = settings.colWidths.slice(0, 3).concat([38], settings.colWidths.slice(3));
-  /* 推算 shows ▲/▼ and how much now: keep that column wide enough */
-  if (Array.isArray(settings.colWidths) && settings.colWidths.length === 6 && settings.colWidths[3] < 54)
-    settings.colWidths[3] = 54;
+  /* 推算 shows a % chip with ▲/▼ and how much: keep that column wide enough */
+  if (Array.isArray(settings.colWidths) && settings.colWidths.length === 6 && settings.colWidths[3] < 64)
+    settings.colWidths[3] = 64;
   if (Array.isArray(settings.colWidths) && settings.colWidths.length === 6)
     document.documentElement.style.setProperty("--col-template",
       settings.colWidths.map(w => Math.round(w) + "px").join(" "));
