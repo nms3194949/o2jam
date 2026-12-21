@@ -331,6 +331,9 @@ function applySettingsToUI(){
   segSel("ringLaneSeg", "ring", settings.ringLane || "none");
   segSel("ringVisSeg", "vis", settings.ringVis || "none");
   if ($("show5k")) $("show5k").checked = !!settings.show5k;
+  if ($("pctMinIn")) $("pctMinIn").value = settings.pctMin == null ? "" : settings.pctMin;
+  if ($("pctMaxIn")) $("pctMaxIn").value = settings.pctMax == null ? "" : settings.pctMax;
+  if ($("pctFilter")) $("pctFilter").classList.toggle("on", settings.pctMin != null || settings.pctMax != null);
   if ($("scoreAllRulesOn")) $("scoreAllRulesOn").checked = !!settings.scoreAllRules;
   if ($("scoreSyncOn")) $("scoreSyncOn").checked = !!settings.scoreSync;
   $("speedRange").value = settings.speed;

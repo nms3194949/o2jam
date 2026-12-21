@@ -473,6 +473,12 @@
   .reco-delta.down{ color:#14703a; }
   .reco-delta.small{ margin-left:2px; padding:0 2px; font-size:10px; line-height:12px; border-radius:4px; border-width:1px; }
   .song-row.selected .c-rating{ color:#fff; }
+  /* 難度% filter in the song-list toolbar */
+  .pct-filter{ display:inline-flex; align-items:center; gap:3px; font-weight:800; font-size:13px; white-space:nowrap; }
+  .pct-filter input{ width:46px; padding:3px 4px; border-radius:7px; border:1.5px solid #9fb2c3; font:inherit; font-weight:700; text-align:center; }
+  .pct-filter button{ border:none; background:none; color:inherit; font-weight:900; cursor:pointer; padding:2px 4px; opacity:.45; }
+  .pct-filter.on button{ opacity:1; }
+  .pct-filter.on input{ border-color:#e08a1a; box-shadow:0 0 0 1.5px #e08a1a55; }
   .reco-why{ font-size:11px; color:#5a6f80; }
   .reco-why b.pos{ color:#c2412b; }
   .reco-why b.neg{ color:#1f8a4c; }

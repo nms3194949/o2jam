@@ -177,6 +177,26 @@ $("jobDiscardBtn").addEventListener("click", e => {
 $("fileInput").addEventListener("change", e => { handleFiles(e.target.files); e.target.value = ""; });
 $("folderInput").addEventListener("change", e => { handleFiles(e.target.files); e.target.value = ""; });
 $("searchInput").addEventListener("input", renderLibrary);
+/* 推算 % filter: low / high bound, empty = no limit; remembered with the settings */
+function readPctBound(el){
+  const v = el.value.trim();
+  if (v === "") return null;
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : null;
+}
+function onPctFilter(){
+  settings.pctMin = readPctBound($("pctMinIn"));
+  settings.pctMax = readPctBound($("pctMaxIn"));
+  $("pctFilter").classList.toggle("on", settings.pctMin != null || settings.pctMax != null);
+  renderLibrary();
+}
+$("pctMinIn").addEventListener("input", onPctFilter);
+$("pctMaxIn").addEventListener("input", onPctFilter);
+$("pctClearBtn").addEventListener("click", e => {
+  e.currentTarget.blur();
+  $("pctMinIn").value = ""; $("pctMaxIn").value = "";
+  onPctFilter();
+});
 document.querySelectorAll(".format-tabs button").forEach(b =>
   b.addEventListener("click", () => {
     songTab = b.dataset.tab;
@@ -510,6 +530,9 @@ function applySettingsObject(s){
     if (TITLE_ENCODINGS.includes(s.titleEncoding)) settings.titleEncoding = s.titleEncoding;
     if (s.noteStyle === 0 || s.noteStyle === 1) settings.noteStyle = s.noteStyle;
     if (typeof s.show5k === "boolean") settings.show5k = s.show5k;
+    /* 推算 % filter (null = no limit on that side) */
+    for (const k of ["pctMin", "pctMax"])
+      settings[k] = typeof s[k] === "number" && s[k] >= 0 && s[k] <= 100 ? Math.round(s[k]) : null;
     if (typeof s.scoreAllRules === "boolean") settings.scoreAllRules = s.scoreAllRules;
     if (typeof s.scoreSync === "boolean") settings.scoreSync = s.scoreSync;
     if (s.judgeMode === "bpm" || s.judgeMode === "fixed") settings.judgeMode = s.judgeMode;

@@ -549,11 +549,25 @@ function buildRows(){
   return rows;
 }
 const SONG_COLLATOR = new Intl.Collator("zh-Hant", { numeric: true });
+let pctHidden = 0;   /* rows hidden by the % filter only because they have no % yet */
+function pctFilterNote(){
+  const lo = settings.pctMin, hi = settings.pctMax;
+  if (lo == null && hi == null) return "";
+  if (!(typeof recoModel !== "undefined" && recoModel.skill > 0 && recoModel.plays > 0))
+    return "難度% 篩選要等有遊玩紀錄、算出你的實力後才會生效。";
+  const a = lo != null && hi != null ? Math.min(lo, hi) + "–" + Math.max(lo, hi) + "%" : lo != null ? lo + "% 以上" : hi + "% 以下";
+  return "只顯示對你的難度 " + a + (pctHidden ? "（另有 " + pctHidden + " 列還沒有百分比，先隱藏）" : "") + "。";
+}
 function filteredRows(){
   const query = $("searchInput").value.trim().toLowerCase();
   /* M01: 簡體 or 正體 typed → same song (display + original title both searched) */
   const queryTw = query ? normalizeSearchQuery(query) : "";
   const tiers = new Set([...document.querySelectorAll(".diff-filter:checked")].map(el => el.value));
+  /* 推算 % range (low > high is read as the two swapped) */
+  let pLo = settings.pctMin, pHi = settings.pctMax;
+  if (pLo != null && pHi != null && pLo > pHi) [pLo, pHi] = [pHi, pLo];
+  const pctOn = (pLo != null || pHi != null) && typeof recoModel !== "undefined" && recoModel.skill > 0 && recoModel.plays > 0;
+  pctHidden = 0;
   let rows = buildRows().filter(r => {
     if (songTab === "o2jam" && r.entry.kind !== "ojn") return false;
     if (songTab === "bms" && r.entry.kind !== "bms") return false;
@@ -574,6 +588,10 @@ function filteredRows(){
       const hay = (r.title + " " + r.rawTitle + " " + (r.entry.artist || "") + " " + r.noter + " " +
                    r.genre + " " + r.file).toLowerCase();
       if (!hay.includes(query) && !hay.includes(queryTw)) return false;
+    }
+    if (pctOn){
+      if (!r.forYou){ pctHidden++; return false; }      /* no % yet: hidden while a range is set */
+      if ((pLo != null && r.forYou.pct < pLo) || (pHi != null && r.forYou.pct > pHi)) return false;
     }
     return true;
   });
@@ -967,6 +985,7 @@ function renderLibrary(){
   });
   const songs = new Set(currentRows.map(r => r.entry.id)).size;
   $("songCount").textContent = (scoreFilter.startsWith("rec") && typeof recoSummaryText === "function" ? recoSummaryText() + " " : "") +
+    pctFilterNote() +
     "共 " + songs + " 首 · " + currentRows.length +
     " 列（同一首歌每個難度一列）。點欄位標題排序，雙擊列開始演奏；拖拉欄位右緣調整欄寬（雙擊分隔線重設），長標題會縮小字體，選中或停留時捲動顯示全文。";
   const selKey = selected ? selected.entry.id + ":" + selected.chartIdx : "";
