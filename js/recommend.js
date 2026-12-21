@@ -29,7 +29,7 @@
       相近新歌 (never played, near the skill), 舒適 (a little below).
       With no plays yet it starts from the easier third of the library
       and says so. */
-const RECO_V = 1;
+const RECO_V = 2;   /* 2: long-note releases and holding counted where they happen */
 const RECO_CACHE_KEY = "o2jam-remake:reco-ratings";
 const recoModel = { ready: false, skill: null, conf: 0, plays: 0, cold: true, adj: new Map(), adjN: new Map(), at: 0, weakTag: null };
 /* 升降紀錄: how each played chart's 推算 and the player's skill moved over
@@ -37,10 +37,12 @@ const recoModel = { ready: false, skill: null, conf: 0, plays: 0, cold: true, ad
    box and the 推薦 line). A point is added only when the shown value (one
    decimal) changes. Kept in this browser only; small and capped. */
 const RECO_HIST_KEY = "o2jam-remake:reco-history";
-let recoHist = { _v: 1, charts: {}, skill: [] };
+let recoHist = { _v: 1, rv: RECO_V, charts: {}, skill: [] };
 try{
   const h = JSON.parse(localStorage.getItem(RECO_HIST_KEY) || "null");
-  if (h && h._v === 1 && h.charts && Array.isArray(h.skill)) recoHist = h;
+  /* a new rating formula (RECO_V) starts a clean history, so its one-time
+     jump is not shown as the player getting better or worse */
+  if (h && h._v === 1 && h.rv === RECO_V && h.charts && Array.isArray(h.skill)) recoHist = h;
 }catch(e){}
 function recoHistSave(){
   const keys = Object.keys(recoHist.charts);
@@ -119,35 +121,70 @@ function computeChartRating(ch){
     if (src[i].time < src[i - 1].time){ notes = src.slice().sort((a, b) => a.time - b.time || a.lane - b.lane); break; }
   const n = notes.length;
   if (n < 4) return 0.5;
-  const w = new Float64Array(n);
-  const laneLast = new Map(), holdEnd = new Map();
+  /* events: every press, and (v2) every long-note release at the moment it
+     happens; ev = [time, weight] */
+  const ev = [];
+  const laneLast = new Map(), holdEnd = new Map(), tails = [];
   for (let i = 0; i < n; i++){
     const nt = notes[i], t = nt.time;
     let wi = 1;
     if (i > 0 && t - notes[i - 1].time < 0.012) wi = 0.85;              /* chord */
     const prev = laneLast.get(nt.lane);
-    if (prev != null){ const g = Math.max(0, t - prev); if (g < 0.3) wi += 0.6 * (0.3 - g) / 0.3; }   /* jack */
+    if (prev != null){ const g = Math.max(0, t - prev); if (g < 0.3) wi += 0.6 * (0.3 - g) / 0.3; }   /* jack (also right after a release) */
     let held = 0;
     for (const [lane, end] of holdEnd) if (lane !== nt.lane && end > t + 0.02) held++;
-    wi += Math.min(0.6, 0.2 * held);                                      /* independence */
-    if (nt.dur > 0.15){ wi += 0.35; holdEnd.set(nt.lane, t + nt.dur); }   /* release */
+    wi += Math.min(0.75, 0.25 * held);                                      /* independence */
+    if (nt.dur > 0.15){ holdEnd.set(nt.lane, t + nt.dur); tails.push([t + nt.dur, nt.lane]); }
     laneLast.set(nt.lane, nt.dur > 0 ? t + nt.dur : t);
-    w[i] = wi;
+    ev.push([t, wi]);
   }
-  /* weighted notes per second over the 2 s around each note */
-  const pre = new Float64Array(n + 1);
-  for (let i = 0; i < n; i++) pre[i + 1] = pre[i] + w[i];
-  const dens = new Float64Array(n);
+  /* releases: 0.6 each, +0.3 when another press or release (other lane)
+     is within 0.12 s, so the release has to be timed between them */
+  if (tails.length){
+    const marks = notes.map(nt => [nt.time, nt.lane]).concat(tails).sort((x, y) => x[0] - y[0]);
+    let lo = 0;
+    for (const [te, lane] of tails){
+      while (lo < marks.length && marks[lo][0] < te - 0.12) lo++;
+      let tight = false;
+      for (let j = lo; j < marks.length && marks[j][0] <= te + 0.12; j++)
+        if (marks[j][1] !== lane){ tight = true; break; }
+      ev.push([te, 0.6 + (tight ? 0.3 : 0)]);
+    }
+    ev.sort((x, y) => x[0] - y[0]);
+  }
+  const m = ev.length;
+  /* weighted events per second over the 2 s around each event, plus the
+     load of holding: 0.6 per second for every lane held down then */
+  const pre = new Float64Array(m + 1);
+  for (let i = 0; i < m; i++) pre[i + 1] = pre[i] + ev[i][1];
+  let holdAt = null;
+  if (tails.length){
+    const STEP = 0.05, T0 = ev[0][0] - 1, cells = Math.ceil((ev[m - 1][0] + 1 - T0) / STEP) + 2;
+    const diff = new Float64Array(cells + 1);
+    for (const nt of notes) if (nt.dur > 0.15){
+      const a = Math.max(0, Math.round((nt.time - T0) / STEP)), b = Math.min(cells, Math.round((nt.time + nt.dur - T0) / STEP));
+      if (b > a){ diff[a] += 1; diff[b] -= 1; }
+    }
+    const cum = new Float64Array(cells + 1);   /* cum[k] = held-lane-seconds before cell k */
+    let h = 0;
+    for (let k = 0; k < cells; k++){ h += diff[k]; cum[k + 1] = cum[k] + h * STEP; }
+    holdAt = t => {
+      const a = Math.max(0, Math.min(cells, Math.round((t - 1 - T0) / STEP)));
+      const b = Math.max(0, Math.min(cells, Math.round((t + 1 - T0) / STEP)));
+      return (cum[b] - cum[a]) / 2;          /* average lanes held over the window */
+    };
+  }
+  const dens = new Float64Array(m);
   let lo = 0, hi = 0;
-  for (let i = 0; i < n; i++){
-    const t = notes[i].time;
-    while (notes[lo].time < t - 1) lo++;
-    while (hi < n && notes[hi].time <= t + 1) hi++;
-    dens[i] = (pre[hi] - pre[lo]) / 2;
+  for (let i = 0; i < m; i++){
+    const t = ev[i][0];
+    while (ev[lo][0] < t - 1) lo++;
+    while (hi < m && ev[hi][0] <= t + 1) hi++;
+    dens[i] = (pre[hi] - pre[lo]) / 2 + (holdAt ? 0.6 * holdAt(t) : 0);
   }
   const sorted = Array.from(dens).sort((a, b) => b - a);
-  const top = f => { const k = Math.max(1, Math.round(n * f)); let s = 0; for (let i = 0; i < k; i++) s += sorted[i]; return s / k; };
-  let avg = 0; for (const d of dens) avg += d; avg /= n;
+  const top = f => { const k = Math.max(1, Math.round(m * f)); let s = 0; for (let i = 0; i < k; i++) s += sorted[i]; return s / k; };
+  let avg = 0; for (const d of dens) avg += d; avg /= m;
   let r = 0.55 * top(0.03) + 0.35 * top(0.25) + 0.10 * avg;
   /* tempo changes / STOPs make reading harder */
   const tp = Array.isArray(ch.tempo) ? ch.tempo : [];
