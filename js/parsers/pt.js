@@ -120,51 +120,88 @@ function lzo1xDecompress(inp, outLen){
   }
   return out.subarray(0, op);
 }
-function parsePak(bytes, fileName){
-  if (bytes.length < 32 || String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3]) !== "XIP2")
+/* parsePak and parsePakHeaders share these steps; read(off, len) returns
+   the bytes at off (sync for a whole file in memory, async for a File) */
+function xipPakStart(head){
+  if (head.length < 32 || String.fromCharCode(head[0], head[1], head[2], head[3]) !== "XIP2")
     throw new Error("不是 DJMAX XIP2 .pak（檔頭不符）");
   if (!xipXorKey){ xipTables = b64Bytes(XIP_TABLES_B64); xipXorKey = b64Bytes(XIP_XOR_B64); }
-  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const secretBase = (bytes[4] | (bytes[6] << 8) | (bytes[8] << 16) | (bytes[11] << 24)) >>> 0;
-  const skipSize = bytes[9] | (bytes[7] << 8);
+  const secretBase = (head[4] | (head[6] << 8) | (head[8] << 16) | (head[11] << 24)) >>> 0;
+  return { cands: [secretBase, secretBase + 256, secretBase - 256], skipSize: head[9] | (head[7] << 8) };
+}
+function xipPakFound(cand, raw24){
+  try{
+    const dec = xipDecrypt(raw24, 0x0c);
+    const ddv = new DataView(dec.buffer);
+    const fileOffset = ddv.getUint32(2, true);
+    const numberOfFiles = ddv.getUint32(6, true);
+    if (fileOffset > 0 && fileOffset < 0x3000 && numberOfFiles > 0 && numberOfFiles <= 10000)
+      return { secretOff: cand, fileOffset, numberOfFiles };
+  }catch(e){}
+  return null;
+}
+function xipPakEntry(raw, n, numberOfFiles, off){
+  const ko = (numberOfFiles - n) & 255;
+  const head = new Uint8Array(0x11c);
+  for (let i = 0; i < 0x11c; i++) head[i] = raw[i] ^ xipXorKey[(ko + i) & 255];
+  const hdv = new DataView(head.buffer);
+  const blockSize = hdv.getUint32(0, true);
+  const uncompSize = hdv.getUint32(4, true);
+  let nameEnd = head.indexOf(0, 12);
+  if (nameEnd < 0) nameEnd = 12 + 0x104;
+  const path = decodeTextBytes(head.subarray(12, nameEnd), "auto").replace(/\\/g, "/");
+  return { path, name: baseOf(path), off, blockSize, uncompSize,
+           crc: hdv.getUint32(0x110, true), keyIndex: head[0x118], _data: null };
+}
+function xipPakByBase(files){
+  const byBase = new Map();
+  files.forEach(f => { if (!byBase.has(f.name.toLowerCase())) byBase.set(f.name.toLowerCase(), f); });
+  return byBase;
+}
+function parsePak(bytes, fileName){
+  const st = xipPakStart(bytes);
   let found = null;
-  for (const cand of [secretBase, secretBase + 256, secretBase - 256]){
+  for (const cand of st.cands){
     if (cand < 0 || cand + 24 > bytes.length) continue;
-    try{
-      const dec = xipDecrypt(bytes.subarray(cand, cand + 24), 0x0c);
-      const ddv = new DataView(dec.buffer);
-      const fileOffset = ddv.getUint32(2, true);
-      const numberOfFiles = ddv.getUint32(6, true);
-      if (fileOffset > 0 && fileOffset < 0x3000 &&
-          numberOfFiles > 0 && numberOfFiles <= 10000){
-        found = { secretOff: cand, fileOffset, numberOfFiles };
-        break;
-      }
-    }catch(e){}
+    if ((found = xipPakFound(cand, bytes.subarray(cand, cand + 24)))) break;
   }
   if (!found) throw new Error(".pak 解密失敗（可能是不同版本的 XIP 封包）");
   const files = [];
   let off = found.fileOffset;
   for (let n = 0; n < found.numberOfFiles; n++){
-    if (off === found.secretOff) off += skipSize || 24;
+    if (off === found.secretOff) off += st.skipSize || 24;
     if (off + 0x11c > bytes.length) throw new Error(".pak 檔案表損壞");
-    const ko = (found.numberOfFiles - n) & 255;
-    const head = new Uint8Array(0x11c);
-    for (let i = 0; i < 0x11c; i++) head[i] = bytes[off + i] ^ xipXorKey[(ko + i) & 255];
-    const hdv = new DataView(head.buffer);
-    const blockSize = hdv.getUint32(0, true);
-    const uncompSize = hdv.getUint32(4, true);
-    let nameEnd = head.indexOf(0, 12);
-    if (nameEnd < 0) nameEnd = 12 + 0x104;
-    const path = decodeTextBytes(head.subarray(12, nameEnd), "auto").replace(/\\/g, "/");
-    files.push({ path, name: baseOf(path), off, blockSize, uncompSize,
-                 crc: hdv.getUint32(0x110, true), keyIndex: head[0x118],
-                 _data: null });
-    off += 0x11c + blockSize;
+    const f = xipPakEntry(bytes.subarray(off, off + 0x11c), n, found.numberOfFiles, off);
+    files.push(f);
+    off += 0x11c + f.blockSize;
   }
-  const byBase = new Map();
-  files.forEach(f => { if (!byBase.has(f.name.toLowerCase())) byBase.set(f.name.toLowerCase(), f); });
-  return { fileName, bytes, files, byBase };
+  return { fileName, bytes, files, byBase: xipPakByBase(files) };
+}
+/* the same file table straight from a File, reading only the table entries
+   (they sit between the packed files, so each is read on its own) instead
+   of the whole pak: the cloud index needs names only, and reading every
+   pak whole (hundreds of MB each) was what made it slow. bytes is null, so
+   the result cannot extract sounds. */
+async function parsePakHeaders(file){
+  const read = async (off, len) => new Uint8Array(await file.slice(off, off + len).arrayBuffer());
+  const size = file.size;
+  const st = xipPakStart(await read(0, 32));
+  let found = null;
+  for (const cand of st.cands){
+    if (cand < 0 || cand + 24 > size) continue;
+    if ((found = xipPakFound(cand, await read(cand, 24)))) break;
+  }
+  if (!found) throw new Error(".pak 解密失敗（可能是不同版本的 XIP 封包）");
+  const files = [];
+  let off = found.fileOffset;
+  for (let n = 0; n < found.numberOfFiles; n++){
+    if (off === found.secretOff) off += st.skipSize || 24;
+    if (off + 0x11c > size) throw new Error(".pak 檔案表損壞");
+    const f = xipPakEntry(await read(off, 0x11c), n, found.numberOfFiles, off);
+    files.push(f);
+    off += 0x11c + f.blockSize;
+  }
+  return { fileName: file.name, bytes: null, files, byBase: xipPakByBase(files) };
 }
 function extractPakFile(pak, rec){
   if (rec._data) return rec._data;

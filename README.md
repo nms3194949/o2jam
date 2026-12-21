@@ -87,6 +87,12 @@ GitHub Pages 會讓瀏覽器快取 CSS／JS 約 10 分鐘。改了 CSS 或 JS �
 
 `icons/logo.svg`（大圖）與 `icons/favicon.svg`（16–32 px 用的簡化版）是原創設計：五條軌道、往上的音符、發光判定線。其他尺寸（`favicon.ico` 16/32/48、`apple-touch-icon` 180、PWA 192/512 與 maskable 512）都由這兩個 SVG 轉出；改圖時改 SVG 再重新轉檔，並把 `index.html` 裡圖示連結的 `?v=` 加一。
 
+## 產生雲端索引（設定 → 雲端 →「產生索引」）
+
+選 `D:\Mania` 後依序掃描：O2Jam（Music 與木星 Music 的每個 OJN，木星和 Music 內容相同的歌用雜湊比對略過）→ BMS_整理（每個 BMS 譜，加上每包的版本雜湊）→ DJMAX（每個 .pt 譜，再讀每個 .pak 的檔案表配對音效）。每張譜都算譜面指紋、推算難度、顯示歌名，最後把 `o2jam-cloud-index.json` 存回 `D:\Mania`，再執行 3_upload_index.bat 上傳。索引只存在這份清單裡，不會上傳任何歌曲檔。
+
+速度：DJMAX .pak 只讀檔案表（`parsePakHeaders`，不讀整包音效）；.pt 解析完只留索引要用的欄位，不把幾千張譜的音符留在記憶體到最後。
+
 ## 推薦（依遊玩紀錄自動推薦歌曲）
 
 `js/recommend.js`。全部自動，不用輸入任何資料：

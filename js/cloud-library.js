@@ -718,7 +718,14 @@ async function cloudScanDjmax(djRoot, onProgress, skipped5k = []){
       const p = parsePt(await file.arrayBuffer(), file.name);
       if (djIs5kChart(file.name, p.mode)){ skipped5k.push("DJMAX/" + it.rel); continue; }
       p.sounds.forEach((nm, id) => { if (!union.has(id)) union.set(id, nm); });
-      parsed.push({ it, size: file.size, ver: cloudFileVer(file), p });
+      /* keep only what the index needs: the notes of thousands of charts
+         held until the end made the scan slower and slower */
+      const c0 = p.charts[0];
+      const keep = { title: p.title, label: p.label, mode: p.mode, bpm: p.bpm, sounds: p.sounds, referencedIds: p.referencedIds,
+                     level: (c0 || {}).level || 0, notes: (c0 && c0.notes || []).length,
+                     chartId: c0 ? await cloudChartIdOf("djmax", c0) : null,
+                     rating: c0 && typeof computeChartRating === "function" ? computeChartRating(c0) : null };
+      parsed.push({ it, size: file.size, ver: cloudFileVer(file), p: keep });
       if (onProgress && parsed.length % 50 === 0) onProgress(parsed.length, "DJMAX 譜面");
     }catch(e){ /* unreadable PT: skip */ }
   }
@@ -727,7 +734,9 @@ async function cloudScanDjmax(djRoot, onProgress, skipped5k = []){
   for (const it of paks){
     try{
       const file = await it.h.getFile();
-      const pak = parsePak(new Uint8Array(await file.arrayBuffer()), file.name);
+      /* only the file table is read, not the sounds (was the slow part) */
+      const pak = typeof parsePakHeaders === "function" ? await parsePakHeaders(file)
+                : parsePak(new Uint8Array(await file.arrayBuffer()), file.name);
       pakSets.push({ rel: it.rel, name: file.name, size: file.size, ver: cloudFileVer(file), names: new Set(pak.byBase.keys()),
                      ids: djPakSongIds(pak.files),
                      anim: pak.files.some(f => /\.vcq$/i.test(f.name)) ? pak.files.filter(f => /\.vce$/i.test(f.name)).length : 0,
@@ -761,12 +770,12 @@ async function cloudScanDjmax(djRoot, onProgress, skipped5k = []){
     out.push({ pt: "DJMAX/" + it.rel, ptSize: size, ptVer: ver,
                pak: best ? "DJMAX/" + best.rel : null, pakSize: best ? best.size : 0, pakVer: best ? best.ver : null, anim: best ? best.anim : 0,
                pakAddons: best && best.addons.length ? best.addons.map(a => ({ key: "DJMAX/" + a.rel, size: a.size, ver: a.ver })) : undefined,
-               title: p.title, label: p.label, mode: p.mode, level: (p.charts[0] || {}).level || 0,
+               title: p.title, label: p.label, mode: p.mode, level: p.level,
                bpm: Math.round((p.bpm || 0) * 100) / 100,
-               notes: (p.charts[0] && p.charts[0].notes || []).length,
+               notes: p.notes,
                songId: "djmax:" + it.rel.split("/").pop().toLowerCase(),
-               chartId: p.charts[0] ? await cloudChartIdOf("djmax", p.charts[0]) : null,
-               rating: p.charts[0] && typeof computeChartRating === "function" ? computeChartRating(p.charts[0]) : null,
+               chartId: p.chartId,
+               rating: p.rating,
                ...cloudTitleMeta(p.title, null) });
   }
   return out;
