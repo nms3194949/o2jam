@@ -31,7 +31,79 @@
       and says so. */
 const RECO_V = 1;
 const RECO_CACHE_KEY = "o2jam-remake:reco-ratings";
-const recoModel = { ready: false, skill: null, conf: 0, plays: 0, cold: true, adj: new Map(), at: 0, weakTag: null };
+const recoModel = { ready: false, skill: null, conf: 0, plays: 0, cold: true, adj: new Map(), adjN: new Map(), at: 0, weakTag: null };
+/* 升降紀錄: how each played chart's 推算 and the player's skill moved over
+   time, so the change is visible (▲▼ in the list, history in the detail
+   box and the 推薦 line). A point is added only when the shown value (one
+   decimal) changes. Kept in this browser only; small and capped. */
+const RECO_HIST_KEY = "o2jam-remake:reco-history";
+let recoHist = { _v: 1, charts: {}, skill: [] };
+try{
+  const h = JSON.parse(localStorage.getItem(RECO_HIST_KEY) || "null");
+  if (h && h._v === 1 && h.charts && Array.isArray(h.skill)) recoHist = h;
+}catch(e){}
+function recoHistSave(){
+  const keys = Object.keys(recoHist.charts);
+  if (keys.length > 1500){   /* drop the charts whose last change is oldest */
+    keys.sort((a, b) => recoHist.charts[a].at(-1)[0] - recoHist.charts[b].at(-1)[0]);
+    for (const k of keys.slice(0, keys.length - 1200)) delete recoHist.charts[k];
+  }
+  try{ localStorage.setItem(RECO_HIST_KEY, JSON.stringify(recoHist)); }catch(e){}
+}
+const reco1 = v => Math.round(v * 10) / 10;
+/* record the current values after a refresh; true if anything moved */
+function recoHistRecord(now, byKey, skill){
+  let changed = false;
+  for (const [k, v] of byKey){
+    const val = reco1(v.r * Math.exp(recoModel.adj.get(k) || 0));
+    const list = recoHist.charts[k] || (recoHist.charts[k] = []);
+    if (!list.length){
+      list.push([v.first || now, reco1(v.r)]);          /* the rating from the notes, before any feedback */
+      changed = true;
+    }
+    if (Math.abs(list.at(-1)[1] - val) >= 0.05){
+      list.push([now, val]); changed = true;
+      if (list.length > 9) list.splice(1, list.length - 9);   /* keep the first (original) point */
+    }
+  }
+  if (skill > 0 && !recoModel.cold){
+    const s = recoHist.skill, val = reco1(skill);
+    if (!s.length || Math.abs(s.at(-1)[1] - val) >= 0.05){
+      s.push([now, val, recoModel.plays]); changed = true;
+      if (s.length > 30) s.splice(0, s.length - 30);
+    }
+  }
+  if (changed) recoHistSave();
+  return changed;
+}
+function recoKeyOf(entry, idx){
+  return entry.cloudPending && typeof cloudRowRealKey === "function" ? cloudRowRealKey(entry, idx) : entry.id + ":" + idx;
+}
+/* { base, value, delta, n, hist } for a chart: base = from the notes,
+   value = with this player's feedback, n = plays behind the feedback */
+function recoChange(entry, idx){
+  const base = recoRatingOf(entry, idx);
+  if (base == null) return null;
+  const k = recoKeyOf(entry, idx);
+  const value = recoAdjusted(entry, idx);
+  return { base: reco1(base), value, delta: reco1(value - reco1(base)), n: recoModel.adjN.get(k) || 0,
+           hist: recoHist.charts[k] || [] };
+}
+/* the skill now and the last different value before it */
+function recoSkillChange(){
+  const s = recoHist.skill;
+  if (!s.length) return null;
+  const cur = s.at(-1), prev = s.length > 1 ? s.at(-2) : null;
+  return { value: cur[1], prev: prev ? prev[1] : null, delta: prev ? reco1(cur[1] - prev[1]) : 0, hist: s };
+}
+/* "▲0.5" / "▼0.3" / "" as HTML; up = harder than the notes say (for this player) */
+function recoArrowHtml(delta, small){
+  if (!(Math.abs(delta) >= 0.1)) return "";
+  const up = delta > 0;
+  return '<span class="reco-delta ' + (up ? "up" : "down") + (small ? " small" : "") + '">' +
+         (up ? "▲" : "▼") + Math.abs(delta).toFixed(1) + "</span>";
+}
+const recoDate = t => { const d = new Date(t); return (d.getMonth() + 1) + "/" + d.getDate(); };
 let recoCache = {};
 try{ recoCache = JSON.parse(localStorage.getItem(RECO_CACHE_KEY) || "{}") || {}; }catch(e){ recoCache = {}; }
 if (recoCache._v !== RECO_V) recoCache = { _v: RECO_V };
@@ -116,8 +188,7 @@ function recoRatingOf(entry, idx){
 function recoAdjusted(entry, idx){
   const r = recoRatingOf(entry, idx);
   if (r == null) return null;
-  const k = entry.cloudPending && typeof cloudRowRealKey === "function" ? cloudRowRealKey(entry, idx) : entry.id + ":" + idx;
-  const a = recoModel.adj.get(k) || 0;
+  const a = recoModel.adj.get(recoKeyOf(entry, idx)) || 0;
   return Math.round(r * Math.exp(a) * 10) / 10;
 }
 
@@ -300,7 +371,7 @@ async function recoRefresh(){
       skill = recoFitSkill(use, adj);
       /* 3. feedback: charts consistently easier / harder than rated for this player */
       const byKey = new Map();
-      for (const o of use){ const v = byKey.get(o.key) || { r: o.r, res: 0, w: 0, n: 0 }; v.res += o.w * (o.a - recoExpect(o.r, skill)); v.w += o.w; v.n++; byKey.set(o.key, v); }
+      for (const o of use){ const v = byKey.get(o.key) || { r: o.r, res: 0, w: 0, n: 0, first: o.at }; v.res += o.w * (o.a - recoExpect(o.r, skill)); v.w += o.w; v.n++; v.first = Math.min(v.first, o.at); byKey.set(o.key, v); }
       for (const [k, v] of byKey){
         if (!v.w) continue;
         const shrink = v.n / (v.n + 3);
@@ -308,8 +379,13 @@ async function recoRefresh(){
         if (Math.abs(a) > 0.005) adj.set(k, a);
       }
       skill = recoFitSkill(use, adj);
+      recoModel._byKey = byKey;
     }
-    Object.assign(recoModel, { ready: true, skill, conf, plays: use.length, cold: !use.length || conf < 1.5, adj, at: now });
+    const adjN = new Map();
+    if (recoModel._byKey) for (const [k, v] of recoModel._byKey) adjN.set(k, v.n);
+    Object.assign(recoModel, { ready: true, skill, conf, plays: use.length, cold: !use.length || conf < 1.5, adj, adjN, at: now });
+    if (recoModel._byKey && use.length) recoHistRecord(now, recoModel._byKey, skill);
+    recoModel._byKey = null;
     if (recoModel.cold && !use.length) recoModel.skill = recoColdSkill();
     /* first time: let 遊玩分析 find the weak pattern for 弱點練習 */
     if (!recoModel.anaDone && typeof analysisCompute === "function"){
@@ -358,7 +434,10 @@ function recoSummaryText(){
   const s = recoModel.skill.toFixed(1);
   if (!recoModel.plays)
     return "推薦：還沒有遊玩紀錄，先從曲庫偏易的歌開始（推算難度約 " + s + "），玩幾首後會自動校準。";
+  const sc = recoSkillChange();
+  const trend = sc && sc.prev != null && Math.abs(sc.delta) >= 0.1
+    ? "（上次 " + sc.prev.toFixed(1) + "，" + (sc.delta > 0 ? "▲進步 " : "▼退步 ") + Math.abs(sc.delta).toFixed(1) + "）" : "";
   if (recoModel.cold)
-    return "推薦：依 " + recoModel.plays + " 場紀錄推估實力約 " + s + "（推算難度），紀錄還少，會越玩越準。";
-  return "推薦：依最近 " + recoModel.plays + " 場紀錄，你目前的實力約 " + s + "（推算難度），挑戰＝略高於實力、相近新歌＝沒玩過且難度相近、舒適＝略低。";
+    return "推薦：依 " + recoModel.plays + " 場紀錄推估實力約 " + s + trend + "（推算難度），紀錄還少，會越玩越準。";
+  return "推薦：依最近 " + recoModel.plays + " 場紀錄，你目前的實力約 " + s + trend + "（推算難度），挑戰＝略高於實力、相近新歌＝沒玩過且難度相近、舒適＝略低。";
 }

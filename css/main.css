@@ -400,7 +400,7 @@
     /* title gets the room; difficulty/level/file stay narrow. Dragging a
        header edge sets --col-template to explicit px widths. */
     grid-template-columns:var(--col-template,
-      minmax(180px,3fr) 40px 34px 38px 64px 84px);
+      minmax(180px,3fr) 40px 34px 56px 64px 84px);
   }
   .thead{
     background:linear-gradient(180deg,#eef4f9,#c3d2de); border-bottom:2px solid #9fb2c3;
@@ -461,7 +461,19 @@
     .song-row:hover .title-text.marquee{ animation:none; }
   }
   .song-row .c-level{ font-variant-numeric:tabular-nums; }
-  .song-row .c-rating{ font-variant-numeric:tabular-nums; font-weight:800; color:#0b6fa4; }
+  .song-row .c-rating{ font-variant-numeric:tabular-nums; font-weight:800; color:#0b6fa4; white-space:nowrap; }
+  /* 推算升降: red ▲ = harder for this player than the notes say, green ▼ = easier */
+  .song-row .c-rating.up{ color:#c2412b; }
+  .song-row .c-rating.down{ color:#1f8a4c; }
+  .reco-delta{ display:inline-block; margin-left:3px; padding:0 4px; border-radius:5px; font-size:11px; font-weight:800;
+               line-height:15px; color:#fff; vertical-align:1px; font-variant-numeric:tabular-nums; }
+  .reco-delta.up{ background:#d9482f; }
+  .reco-delta.down{ background:#27a05a; }
+  .reco-delta.small{ margin-left:1px; padding:0 2px; font-size:9px; line-height:12px; border-radius:4px; }
+  .reco-why{ font-size:11px; color:#5a6f80; }
+  .reco-hist{ font-size:11px; color:#5a6f80; }
+  .reco-hist .rh-pt.up{ color:#c2412b; font-weight:800; }
+  .reco-hist .rh-pt.down{ color:#1f8a4c; font-weight:800; }
   .reco-tag{ display:inline-block; margin-right:4px; padding:0 5px; border-radius:6px; font-size:11px; font-weight:800; line-height:16px; color:#fff; vertical-align:1px; }
   .reco-tag.reco-challenge{ background:#e2563b; }
   .reco-tag.reco-fresh{ background:#2f8fe8; }

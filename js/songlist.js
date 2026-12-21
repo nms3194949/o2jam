@@ -526,7 +526,8 @@ function buildRows(){
         file: entry.fileName || entry.ojnName || "—",
         key: entry.id + ":" + chartIdx,
         /* 推薦: difficulty computed from the notes, with this player's feedback */
-        rating: typeof recoAdjusted === "function" ? recoAdjusted(entry, chartIdx) : null
+        rating: typeof recoAdjusted === "function" ? recoAdjusted(entry, chartIdx) : null,
+        ratingBase: typeof recoRatingOf === "function" ? recoRatingOf(entry, chartIdx) : null
       });
       /* S02 record columns (new records first, old-format as a fallback) */
       const r = rows[rows.length - 1];
@@ -635,11 +636,54 @@ function applyColWidths(){
   /* 5 widths = before the 推算 (computed difficulty) column */
   if (Array.isArray(settings.colWidths) && settings.colWidths.length === 5)
     settings.colWidths = settings.colWidths.slice(0, 3).concat([38], settings.colWidths.slice(3));
+  /* 推算 shows ▲/▼ and how much now: keep that column wide enough */
+  if (Array.isArray(settings.colWidths) && settings.colWidths.length === 6 && settings.colWidths[3] < 54)
+    settings.colWidths[3] = 54;
   if (Array.isArray(settings.colWidths) && settings.colWidths.length === 6)
     document.documentElement.style.setProperty("--col-template",
       settings.colWidths.map(w => Math.round(w) + "px").join(" "));
   else
     document.documentElement.style.removeProperty("--col-template");
+}
+/* detail box: 推算 now, how far it moved from the notes' own rating and
+   why, the recent changes, and the player's skill with its last move */
+function ratingDetailHtml(entry, idx){
+  const c = recoChange(entry, idx);
+  if (!c) return "";
+  let h = "推算難度：<b>" + c.value.toFixed(1) + "</b>" + recoArrowHtml(c.delta, false);
+  if (Math.abs(c.delta) >= 0.1)
+    h += '<span class="reco-why">（譜面本身 ' + c.base.toFixed(1) + "，依你在這首的 " + c.n + " 場成績" +
+         (c.delta > 0 ? "上修：對你比較難" : "下修：對你比較容易") + "）</span>";
+  h += "<br>";
+  if (c.hist.length > 1){
+    const pts = c.hist.slice(-5);
+    h += '<span class="reco-hist">變化：' + pts.map((p, i) => {
+      const prev = i ? pts[i - 1][1] : (c.hist.length > pts.length ? c.hist[c.hist.length - pts.length - 1][1] : null);
+      const cls = prev == null ? "" : p[1] > prev ? " up" : p[1] < prev ? " down" : "";
+      return '<span class="rh-pt' + cls + '">' + recoDate(p[0]) + " " + p[1].toFixed(1) + "</span>";
+    }).join(" → ") + "</span><br>";
+  }
+  if (recoModel.skill > 0 && recoModel.plays){
+    const sc = recoSkillChange();
+    h += "你的實力：<b>" + recoModel.skill.toFixed(1) + "</b>" +
+         (sc && sc.prev != null ? recoArrowHtml(sc.delta, false) + '<span class="reco-why">（上次 ' + sc.prev.toFixed(1) + "）</span>" : "") +
+         "　這首約是你實力的 " + Math.round(c.value / recoModel.skill * 100) + "%<br>";
+  }
+  return h;
+}
+/* 推算 cell: the value, plus ▲/▼ and how far your plays moved it from the
+   rating the notes alone give (red ▲ = harder for you, green ▼ = easier) */
+function ratingCell(r){
+  if (r.rating == null) return '<span class="c-rating" title="推算難度計算中">…</span>';
+  const base = r.ratingBase != null ? Math.round(r.ratingBase * 10) / 10 : r.rating;
+  const d = Math.round((r.rating - base) * 10) / 10;
+  const moved = Math.abs(d) >= 0.1;
+  const tip = moved
+    ? "推算難度 " + r.rating.toFixed(1) + "：譜面本身算出 " + base.toFixed(1) + "，依你的成績" +
+      (d > 0 ? "上修 " + d.toFixed(1) + "（對你比較難）" : "下修 " + (-d).toFixed(1) + "（對你比較容易）") + "。點歌看變化紀錄。"
+    : "推算難度 " + r.rating.toFixed(1) + "（依譜面音符計算，會依你的成績微調）";
+  return '<span class="c-rating' + (moved ? (d > 0 ? " up" : " down") : "") + '" title="' + tip + '">' +
+    r.rating.toFixed(1) + (moved && typeof recoArrowHtml === "function" ? recoArrowHtml(d, true) : "") + "</span>";
 }
 function renderTableRows(){
   const vp = $("tableViewport"), spacer = $("tableSpacer");
@@ -698,8 +742,7 @@ function renderTableRows(){
         (!r.level && r.entry.kind === "bms" ? ' title="未標等級（#PLAYLEVEL 為 0 或缺失）"' : "") +
         ">" + (r.level || "—") + "</span>" +
       /* 推算: difficulty computed from the notes (… while it is being rated) */
-      '<span class="c-rating" title="' + (r.rating != null ? "推算難度 " + r.rating + "（依譜面音符計算，會依你的成績微調）" : "推算難度計算中") + '">' +
-        (r.rating != null ? r.rating.toFixed(1) : "…") + "</span>" +
+      ratingCell(r) +
       /* S02: best score; 「—」= no clear yet, gray = old-format record */
       (r.score != null ? '<span class="c-score">' + r.score.toLocaleString() + "</span>"
         : r.legacyScore != null ? '<span class="c-score legacy" title="舊格式紀錄（規則不明）">' + r.legacyScore.toLocaleString() + "</span>"
@@ -805,9 +848,7 @@ function renderDetail(){
     laneInfo +
     "等級：<b>" + (ch.level || (entry.kind === "bms" ? "—（未標等級）" : "—")) +
     "</b>　音符：<b>" + ch.notes.length + "</b><br>" +
-    (typeof recoAdjusted === "function" && recoAdjusted(entry, selected.chartIdx) != null
-      ? "推算難度：<b>" + recoAdjusted(entry, selected.chartIdx).toFixed(1) + "</b>" +
-        (recoModel.skill > 0 && recoModel.plays ? "（你目前約 " + recoModel.skill.toFixed(1) + "）" : "") + "<br>" : "") +
+    (typeof recoChange === "function" ? ratingDetailHtml(entry, selected.chartIdx) : "") +
     "BPM：<b>" + Math.round(entry.bpm) + "</b>　時間：<b>" + fmtTime(ch.headerDuration || ch.duration) + "</b><br>" +
     "流派：" + escapeHtml((entry.kind === "bms" && /^etc\.?$/i.test(entry.genre || ""))
       ? "—" : entry.genre || "—") + "<br>" +
