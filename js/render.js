@@ -71,10 +71,20 @@ function draw(now){
        now only governs song BGA/cover art. */
     const src = skinBgImg(style);
     if (imgReady(src)){
-      const s = Math.max(W / src.naturalWidth, H / src.naturalHeight);
-      skinRect = { x: (W - src.naturalWidth * s) / 2, y: (H - src.naturalHeight * s) / 2,
+      /* centre the scene in the area the player actually sees (right of
+         the lane board / LIFE column, above the dashboard) instead of the
+         whole canvas, so the subject is not pushed under the board; a
+         blurred extension of the same picture fills the rest edge-to-edge */
+      drawBgaExtension(src, src.naturalWidth, src.naturalHeight, W, H);
+      const r = bgaVisibleRegion(W, H);
+      const s = Math.max(r.w / src.naturalWidth, r.h / src.naturalHeight);
+      skinRect = { x: r.x + (r.w - src.naturalWidth * s) / 2,
+                   y: r.y + (r.h - src.naturalHeight * s) / 2,
                    w: src.naturalWidth * s, h: src.naturalHeight * s };
+      g.save();
+      g.beginPath(); g.rect(r.x, 0, W - r.x, H); g.clip();
       g.drawImage(src, skinRect.x, skinRect.y, skinRect.w, skinRect.h);
+      g.restore();
     }
   }
   if (false && style === 0 && skinRect && imgReady(skin.bg1ani)){ /* sparkle layer retired: HD BG1 already sparkles */
