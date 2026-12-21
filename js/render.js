@@ -75,16 +75,15 @@ function draw(now){
          the lane board / LIFE column, above the dashboard) instead of the
          whole canvas, so the subject is not pushed under the board; a
          blurred extension of the same picture fills the rest edge-to-edge */
-      drawBgaExtension(src, src.naturalWidth, src.naturalHeight, W, H);
       const r = bgaVisibleRegion(W, H);
-      const s = Math.max(r.w / src.naturalWidth, r.h / src.naturalHeight);
-      skinRect = { x: r.x + (r.w - src.naturalWidth * s) / 2,
-                   y: r.y + (r.h - src.naturalHeight * s) / 2,
+      const cx = r.x + r.w / 2, cy = r.h / 2;
+      /* zoom just enough that the sharp picture itself reaches every edge
+         while its centre stays in the visible area — no extension strip */
+      const s = Math.max(2 * cx / src.naturalWidth, 2 * (W - cx) / src.naturalWidth,
+                         2 * cy / src.naturalHeight, 2 * (H - cy) / src.naturalHeight);
+      skinRect = { x: cx - src.naturalWidth * s / 2, y: cy - src.naturalHeight * s / 2,
                    w: src.naturalWidth * s, h: src.naturalHeight * s };
-      g.save();
-      g.beginPath(); g.rect(r.x, 0, W - r.x, H); g.clip();
       g.drawImage(src, skinRect.x, skinRect.y, skinRect.w, skinRect.h);
-      g.restore();
     }
   }
   if (false && style === 0 && skinRect && imgReady(skin.bg1ani)){ /* sparkle layer retired: HD BG1 already sparkles */

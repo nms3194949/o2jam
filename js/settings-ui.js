@@ -50,7 +50,7 @@ function syncDiffSeg(){
 
 /* ---- thumbnail pickers: background + effect style (original skin art) ---- */
 const effectiveFxStyle = () => settings.fxStyle >= 0 ? settings.fxStyle : settings.bgStyle;
-const bgThumbSrc = i => BG_DATA[i];
+const bgThumbSrc = i => "img/bg/thumb/" + String(i + 1).padStart(2, "0") + ".jpg?v=1"; /* small thumbs: menu opens fast */
 /* The thumbnails get their picture only when they are really on screen.
    loading="lazy" was not enough: browsers start lazy images well before
    they scroll into view (and the settings panel sits just off screen), so
