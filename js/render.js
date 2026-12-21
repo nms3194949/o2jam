@@ -83,6 +83,14 @@ function draw(now){
       skinRect = { x: r.x + (r.w - src.naturalWidth * s) / 2,
                    y: (r.h - src.naturalHeight * s) / 2,
                    w: src.naturalWidth * s, h: src.naturalHeight * s };
+      if (skinBgTile.style === style && skinBgTile.w === Math.round(skinRect.w) &&
+          skinBgTile.h === Math.round(skinRect.h) && skinBgTile.tile){
+        const pat0 = g.createPattern(skinBgTile.tile, "repeat");
+        if (pat0 && pat0.setTransform)
+          pat0.setTransform(new DOMMatrix().translate(skinRect.x, skinRect.y));
+        g.fillStyle = pat0 || "#000"; g.fillRect(0, 0, W, H);
+        g.drawImage(src, skinRect.x, skinRect.y, skinRect.w, skinRect.h);
+      } else {
       const tile = document.createElement("canvas");
       tile.width = Math.max(2, Math.round(skinRect.w * 2));
       tile.height = Math.max(2, Math.round(skinRect.h * 2));
@@ -100,6 +108,8 @@ function draw(now){
       g.fillStyle = pat || "#000";
       g.fillRect(0, 0, W, H);
       g.drawImage(src, skinRect.x, skinRect.y, skinRect.w, skinRect.h);
+      skinBgTile = { style, w: Math.round(skinRect.w), h: Math.round(skinRect.h), tile };
+      }
     }
   }
   if (false && style === 0 && skinRect && imgReady(skin.bg1ani)){ /* sparkle layer retired: HD BG1 already sparkles */
@@ -828,6 +838,7 @@ function drawJamBar(x, y, w, h, frac, active, now){
    its own frame, so the backgrounds are shown cropped to the scene itself. */
 const SKIN_BG_CROP = { x: 24, y: 0, w: 576, h: 500 };
 const skinBgCache = [];
+let skinBgTile = {}; /* mirrored-fill tile cache */
 /* backgrounds load on first use, so opening the page fetches and decodes
    only the one in use instead of all 12 */
 function skinBgImg(style){
