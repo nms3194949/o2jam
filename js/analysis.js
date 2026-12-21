@@ -167,6 +167,35 @@ async function analysisCompute(){
       out.weakTag = weak ? weak.bit : null;
     }
   }
+  /* 對你的難度: how the player does on each pattern and lane, against the
+     mix of the charts they played (that mix is already inside their skill,
+     so only a chart with more or less of a pattern than usual moves) */
+  {
+    let heads = 0, tails = 0;
+    const cntAll = {}, laneHeads = [];
+    for (const d of details) d.tags.forEach((t, j) => {
+      if (t === 8){ tails++; return; }
+      heads++;
+      for (const [bit] of ANA_TAGS) if (bit !== 8 && (t & bit)) cntAll[bit] = (cntAll[bit] || 0) + 1;
+      const ln = d.lanes[j]; laneHeads[ln] = (laneHeads[ln] || 0) + 1;
+    });
+    const pers = { pat: [], lanes: null };
+    if (heads >= 200 && out.patterns){
+      for (const r of out.patterns.rows){
+        const typical = r.bit === 8 ? tails / heads : (cntAll[r.bit] || 0) / heads;
+        const gap = Math.max(-0.15, Math.min(0.15, out.patterns.plain - r.score));   /* + = weaker than plain notes */
+        if (Math.abs(gap) >= 0.01) pers.pat.push({ bit: r.bit, name: r.name, typical, gap });
+      }
+    }
+    if (heads >= 200 && out.lanes){
+      const rows = out.lanes.rows;
+      const tot = rows.reduce((s, r) => s + r.n, 0);
+      const mean = rows.reduce((s, r) => s + r.missRate * r.n, 0) / Math.max(1, tot);
+      const lh = rows.reduce((s, r) => s + (laneHeads[r.lane] || 0), 0);
+      pers.lanes = { mean, rows: rows.map(r => ({ lane: r.lane, typical: (laneHeads[r.lane] || 0) / Math.max(1, lh), miss: r.missRate })) };
+    }
+    out.personal = pers.pat.length || pers.lanes ? pers : null;
+  }
   /* 5. 手感 + 6. speed: residual = result − what 推算難度 predicts for this skill */
   const S = recoModel.skill;
   const res = [];
@@ -213,7 +242,14 @@ async function analysisCompute(){
   }
   anaLast = out;
   /* 3 → 推薦: the weakest pattern gets its own 弱點練習 group */
-  if (typeof recoModel !== "undefined") recoModel.weakTag = out.weakTag;
+  if (typeof recoModel !== "undefined"){
+    recoModel.weakTag = out.weakTag;
+    const key = JSON.stringify(out.personal);
+    if (key !== recoModel._persKey){
+      recoModel._persKey = key; recoModel.personal = out.personal;
+      if (typeof recoPersonalChanged === "function") recoPersonalChanged();
+    }
+  }
   return out;
 }
 

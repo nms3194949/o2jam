@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=1" />
 <link rel="manifest" href="manifest.webmanifest?v=1" />
 <meta name="theme-color" content="#050b1c" />
-<meta name="o2jam-build" content="20261221-1">
+<meta name="o2jam-build" content="20261221-2">
 <title>O2Jam 復刻遊戲</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -21,7 +21,7 @@
      did the same, but only after this stylesheet had downloaded) -->
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <noscript><link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet"></noscript>
-<link rel="stylesheet" href="css/main.css?v=03eea0400c">
+<link rel="stylesheet" href="css/main.css?v=6add6ba688">
 <!-- css/skin-sprites.css (settings-panel previews only) is added by main.js
      once the first screen is up, or when the panel is opened -->
 <meta name="o2jam-sprites" content="css/skin-sprites.css?v=6a190bb289">
@@ -242,7 +242,7 @@
                 <button type="button" data-sort="title" data-label="標題">標題</button>
                 <button type="button" data-sort="tier" data-label="難度">難度</button>
                 <button type="button" data-sort="level" data-label="等級">等級</button>
-                <button type="button" data-sort="rating" data-label="推算" title="依譜面音符自動算出的難度（不看標示等級，會依你的成績微調）">推算</button>
+                <button type="button" data-sort="rating" data-label="推算" title="對你的難度 0–100%：依譜面推算、你的實力、你在這首的成績和你的弱點算出。50% 約等於你的實力；還沒有遊玩紀錄時顯示譜面推算值">推算</button>
                 <button type="button" data-sort="score" data-label="最高分" title="目前規則下的最佳通關分數（— = 還沒通關）">最高分</button>
                 <button type="button" data-sort="file" data-label="檔案">檔案</button>
               </div>
@@ -262,7 +262,7 @@
           <select id="scoreSortSel" aria-label="依成績排序" title="依成績排序（沒玩過的排最後）">
             <option value="">成績排序…</option><option value="acc">最高準確率</option>
             <option value="plays">遊玩次數</option><option value="recent">最近玩</option>
-            <option value="rating">推算難度</option>
+            <option value="rating">對你的難度（推算）</option>
           </select>
           <select id="scoreFilterSel" aria-label="成績篩選">
             <option value="all">全部</option><option value="unplayed">沒玩過</option>
@@ -713,7 +713,7 @@
 <script src="js/video.js?v=511cb263b8"></script>
 <script src="js/djmax-bga.js?v=a0f14538ef"></script>
 <script src="js/parsers/pt.js?v=91d1d23559"></script>
-<script src="js/songlist.js?v=21818d826d"></script> <script src="js/score-center.js?v=a74ecb77a1"></script> <script src="js/preview.js?v=0541564b35"></script> <script src="js/recommend.js?v=729979cc60"></script> <script src="js/analysis.js?v=d76116e340"></script>
+<script src="js/songlist.js?v=9d58f55fe5"></script> <script src="js/score-center.js?v=a74ecb77a1"></script> <script src="js/preview.js?v=0541564b35"></script> <script src="js/recommend.js?v=3a76390ea8"></script> <script src="js/analysis.js?v=f7cd8ea703"></script>
 <script src="js/audio-cache.js?v=93f62e6dca"></script>
 <script src="js/perf.js?v=93484eaf7a"></script>
 <script src="js/library-store.js?v=50de40bc84"></script>

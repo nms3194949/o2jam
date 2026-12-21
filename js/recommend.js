@@ -56,13 +56,15 @@ function recoHistRecord(now, byKey, skill){
   let changed = false;
   for (const [k, v] of byKey){
     const val = reco1(v.r * Math.exp(recoModel.adj.get(k) || 0));
+    const pct = skill > 0 ? recoPctOf(val, skill) : null;   /* 對你的難度 then (results + skill, no pattern factor) */
     const list = recoHist.charts[k] || (recoHist.charts[k] = []);
     if (!list.length){
-      list.push([v.first || now, reco1(v.r)]);          /* the rating from the notes, before any feedback */
+      list.push([v.first || now, reco1(v.r), skill > 0 ? recoPctOf(v.r, skill) : null]);   /* from the notes, before any feedback */
       changed = true;
     }
-    if (Math.abs(list.at(-1)[1] - val) >= 0.05){
-      list.push([now, val]); changed = true;
+    const last = list.at(-1);
+    if (Math.abs(last[1] - val) >= 0.05 || (pct != null && last[2] != null && Math.abs(last[2] - pct) >= 1)){
+      list.push([now, val, pct]); changed = true;
       if (list.length > 9) list.splice(1, list.length - 9);   /* keep the first (original) point */
     }
   }
@@ -404,28 +406,142 @@ function recoColdSkill(){
   return rs[Math.floor(rs.length * 0.3)];
 }
 
+/* ---------- 5. 對你的難度 0–100 % ----------
+   pct = 100 × (1 − expected result) for this chart at the player's skill,
+   the same curve the skill is fitted with: a chart as hard as the skill is
+   50 %, harder ones go toward 100 %, easier ones toward 0 %.
+   The rating used is: notes-only 推算 × this player's feedback on the chart
+   (§3) × a personal factor from 📈 分析: for each pattern (和弦, 連打, 長押,
+   高密度, 變速) the chart has more or less of than the charts the player
+   usually plays, times how much weaker (or stronger) they are on it than on
+   plain notes; the same for the lane they miss most. That factor moves the
+   % by at most 20 points either way (and the rating by at most 20 %), and shrinks for charts the player has already played often (their
+   own results there already say it). Each part is also shown as its effect
+   in % points, so the detail box can say why. */
+const RECO_BANDS = [[30, "輕鬆", "easy"], [50, "舒適", "comfort"], [70, "挑戰", "challenge"], [90, "很難", "hard"], [101, "打不過", "over"]];
+const recoBand = p => RECO_BANDS.find(b => p < b[0]);
+const recoPctOf = (R, S) => Math.max(0, Math.min(100, Math.round(100 * (1 - recoExpect(R, S)))));
+const RECO_ROUGH_PLAYS = 12;        /* fewer plays than this: show 約 / grey */
+let recoPersVer = 0;
+const recoPctCache = new Map();
+let recoPctStamp = "";
+function recoPersonalChanged(){
+  recoPersVer++;
+  if (typeof renderLibrary === "function") renderLibrary();
+}
+/* lane share of a chart, cached on it */
+function recoLaneShare(ch){
+  if (ch._recoLanes && ch._recoLanes.n === ch.notes.length) return ch._recoLanes.s;
+  const s = [];
+  for (const nt of ch.notes) s[nt.lane] = (s[nt.lane] || 0) + 1;
+  for (let i = 0; i < s.length; i++) s[i] = (s[i] || 0) / ch.notes.length;
+  Object.defineProperty(ch, "_recoLanes", { value: { n: ch.notes.length, s }, writable: true, configurable: true, enumerable: false });
+  return s;
+}
+const recoLaneName = ln => typeof keyLabel === "function" && settings.keys && settings.keys[ln] != null
+  ? keyLabel(settings.keys[ln]) : String(ln + 1);
+/* rating multipliers from the player's weak / strong patterns and lanes */
+function recoPersonalTerms(entry, idx, n){
+  const P = recoModel.personal;
+  if (!P || entry.cloudPending || typeof analysisChartProfile !== "function") return [];
+  const ch = entry.charts && entry.charts[idx];
+  if (!ch || !ch.notes || ch.notes.length < 20) return [];
+  const f = analysisChartProfile(ch);
+  if (!f) return [];
+  const terms = [];
+  for (const p of P.pat){
+    const d = (f[p.bit] || 0) - p.typical;
+    const m = d * p.gap * 3;
+    if (Math.abs(m) < 0.005) continue;
+    terms.push({ m, text: p.name + (d > 0 ? "多" : "少") + "（你" + (p.gap > 0 ? "較弱" : "較強") + "的型態）" });
+  }
+  if (P.lanes){
+    const share = recoLaneShare(ch);
+    let m = 0, top = null;
+    for (const r of P.lanes.rows){
+      const c = ((share[r.lane] || 0) - r.typical) * (r.miss - P.lanes.mean) * 6;
+      m += c;
+      if (!top || Math.abs(c) > Math.abs(top.c)) top = { c, r, d: (share[r.lane] || 0) - r.typical };
+    }
+    if (Math.abs(m) >= 0.005 && top)
+      terms.push({ m, text: recoLaneName(top.r.lane) + " 軌音符" + (top.d > 0 ? "較多" : "較少") + "（你這軌" +
+                            (top.r.miss > P.lanes.mean ? "常 miss" : "較穩") + "）" });
+  }
+  /* shrink for charts with own results, then cap the total at ±20 % */
+  const k = 3 / (3 + (n || 0));
+  let tot = 0;
+  for (const t of terms){ t.m *= k; tot += t.m; }
+  if (Math.abs(tot) > 0.2){ const sc = 0.2 / Math.abs(tot); for (const t of terms) t.m *= sc; }
+  return terms;
+}
+/* { pct, pctBase, delta, band, reasons[{text, pts}], rough, R, base, S } or null */
+function recoForYou(entry, idx){
+  const S = recoModel.skill;
+  if (!(S > 0) || !recoModel.plays) return null;
+  const stamp = recoModel.at + ":" + recoPersVer + ":" + S;
+  if (stamp !== recoPctStamp){ recoPctCache.clear(); recoPctStamp = stamp; }
+  const k = recoKeyOf(entry, idx);
+  const ck = k + "|" + (entry.cloudPending ? "c" : "l");
+  if (recoPctCache.has(ck)) return recoPctCache.get(ck);
+  const base = recoRatingOf(entry, idx);
+  if (base == null) return null;            /* not rated yet: don't cache */
+  const n = recoModel.adjN.get(k) || 0;
+  const adjR = base * Math.exp(recoModel.adj.get(k) || 0);
+  const terms = recoPersonalTerms(entry, idx, n);
+  let m = terms.reduce((s, t) => s + t.m, 0);
+  /* the weak-spot part moves the % by at most 20 points either way */
+  if (m){
+    const pAdj = 100 * (1 - recoExpect(adjR, S)), sc = 0.12 * S + 0.4;
+    const target = Math.max(0.5, Math.min(99.5, pAdj + (m > 0 ? 20 : -20)));
+    const Rlim = S + sc * Math.log(1 / (1 - target / 100) - 1);
+    const mLim = Rlim / adjR - 1;
+    if (m > 0 ? m > mLim : m < mLim){ const k2 = mLim / m; for (const t of terms) t.m *= k2; m = mLim; }
+  }
+  const R = adjR * (1 + m);
+  const pct = recoPctOf(R, S), pctBase = recoPctOf(base, S), pctAdj = recoPctOf(adjR, S);
+  const reasons = [];
+  if (n && pctAdj !== pctBase) reasons.push({ text: "你在這首 " + n + " 場的成績", pts: pctAdj - pctBase });
+  for (const t of terms){
+    const pts = recoPctOf(adjR * (1 + t.m), S) - pctAdj;
+    if (pts) reasons.push({ text: t.text, pts });
+  }
+  const out = { pct, pctBase, delta: pct - pctBase, band: recoBand(pct), reasons,
+                rough: recoModel.plays < RECO_ROUGH_PLAYS, R, base: reco1(base), S };
+  recoPctCache.set(ck, out);
+  return out;
+}
+/* "▲8" / "▼5" (percentage points) as HTML */
+function recoPctArrowHtml(delta, small){
+  if (!(Math.abs(delta) >= 1)) return "";
+  const up = delta > 0;
+  return '<span class="reco-delta ' + (up ? "up" : "down") + (small ? " small" : "") + '">' +
+         (up ? "▲" : "▼") + Math.abs(delta) + "</span>";
+}
+
 /* ---------- 4. groups for the list ---------- */
-const RECO_GROUPS = { challenge: { name: "挑戰", order: 0, center: 1.07 },
-                      practice: { name: "弱點練習", order: 1, center: 0.88 },
-                      fresh: { name: "相近新歌", order: 2, center: 0.93 },
-                      comfort: { name: "舒適", order: 3, center: 0.85 } };
+/* pc = the 對你的難度 % each group aims at (closest first in the list) */
+const RECO_GROUPS = { challenge: { name: "挑戰", order: 0, center: 1.07, pc: 60 },
+                      practice: { name: "弱點練習", order: 1, center: 0.88, pc: 35 },
+                      fresh: { name: "相近新歌", order: 2, center: 0.93, pc: 40 },
+                      comfort: { name: "舒適", order: 3, center: 0.85, pc: 29 } };
 /* row: { entry, chartIdx, played, cleared, acc } → group key or null */
 function recoGroupOf(row){
   const S = recoModel.skill;
   if (!(S > 0)) return null;
-  const R = recoAdjusted(row.entry, row.chartIdx);
-  if (R == null) return null;
-  const x = R / S;
+  /* by 對你的難度 %, which includes the player's weak spots (§5) */
+  const fy = recoForYou(row.entry, row.chartIdx);
+  if (!fy) return null;
+  const p = fy.pct;
   const mastered = row.cleared && row.acc >= 95;
   /* 遊玩分析 found a weak pattern: charts full of it, a bit below the skill */
   const wt = recoModel.weakTag;
-  if (wt && x >= 0.7 && x <= 1.0 && !row.entry.cloudPending && typeof analysisChartProfile === "function"){
+  if (wt && p >= 15 && p <= 50 && !row.entry.cloudPending && typeof analysisChartProfile === "function"){
     const f = analysisChartProfile(row.entry.charts[row.chartIdx]);
     if (f && f[wt] >= (wt === 32 ? 0.15 : 0.2)) return "practice";
   }
-  if (!row.played && x >= 0.85 && x <= 1.0) return "fresh";
-  if (x > 1.0 && x <= 1.15 && !mastered) return "challenge";
-  if (x >= 0.75 && x < 0.92) return "comfort";
+  if (!row.played && p >= 30 && p <= 50) return "fresh";
+  if (p > 50 && p <= 70 && !mastered) return "challenge";
+  if (p >= 20 && p < 38) return "comfort";
   return null;
 }
 function recoSummaryText(){

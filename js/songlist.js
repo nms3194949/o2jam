@@ -527,7 +527,9 @@ function buildRows(){
         key: entry.id + ":" + chartIdx,
         /* 推薦: difficulty computed from the notes, with this player's feedback */
         rating: typeof recoAdjusted === "function" ? recoAdjusted(entry, chartIdx) : null,
-        ratingBase: typeof recoRatingOf === "function" ? recoRatingOf(entry, chartIdx) : null
+        ratingBase: typeof recoRatingOf === "function" ? recoRatingOf(entry, chartIdx) : null,
+        /* 對你的難度 0–100 % (null until there is a skill from plays) */
+        forYou: typeof recoForYou === "function" ? recoForYou(entry, chartIdx) : null
       });
       /* S02 record columns (new records first, old-format as a fallback) */
       const r = rows[rows.length - 1];
@@ -588,7 +590,8 @@ function filteredRows(){
     const S = recoModel.skill;
     rows.sort((a, b) => {
       const ga = RECO_GROUPS[a.reco], gb = RECO_GROUPS[b.reco];
-      return ga.order - gb.order || Math.abs(a.rating / S - ga.center) - Math.abs(b.rating / S - gb.center);
+      const pa = a.forYou ? a.forYou.pct : 50, pb = b.forYou ? b.forYou.pct : 50;
+      return ga.order - gb.order || Math.abs(pa - ga.pc) - Math.abs(pb - gb.pc);
     });
     return rows;
   }
@@ -605,7 +608,7 @@ function filteredRows(){
     else if (sortKey === "file") c = cmpText(a.file, b.file);
     /* S02: never-played rows sort after played ones in either direction */
     else if (sortKey === "score" || sortKey === "acc" || sortKey === "plays" || sortKey === "recent" || sortKey === "rating"){
-      const v = r => sortKey === "rating" ? r.rating
+      const v = r => sortKey === "rating" ? (r.forYou ? r.forYou.pct : r.rating)
                    : sortKey === "score" ? (r.score != null ? r.score : r.legacyScore != null ? r.legacyScore : null)
                    : sortKey === "acc" ? (r.played ? r.acc : null)
                    : sortKey === "plays" ? (r.played ? r.plays : null) : (r.recent || null);
@@ -650,6 +653,27 @@ function applyColWidths(){
 function ratingDetailHtml(entry, idx){
   const c = recoChange(entry, idx);
   if (!c) return "";
+  const fy = typeof recoForYou === "function" ? recoForYou(entry, idx) : null;
+  if (fy){
+    let h = "對你的難度：<b>" + (fy.rough ? "約 " : "") + fy.pct + "%</b>" +
+            '<span class="reco-band band-' + fy.band[2] + '">' + fy.band[1] + "</span>" + recoPctArrowHtml(fy.delta, false) + "<br>";
+    h += '<span class="reco-why">譜面推算 ' + fy.base.toFixed(1) + "、你的實力 " + fy.S.toFixed(1) + " → " + fy.pctBase + "%" +
+         fy.reasons.map(x => "；" + escapeHtml(x.text) + ' <b class="' + (x.pts > 0 ? "pos" : "neg") + '">' + (x.pts > 0 ? "+" : "") + x.pts + "%</b>").join("") +
+         (fy.rough ? "（紀錄 " + recoModel.plays + " 場，還在校準）" : "") +
+         (entry.cloudPending ? "（雲端歌曲下載後才看得出型態）" : "") + "</span><br>";
+    if (c.hist.length > 1 && c.hist.some(p => p[2] != null)){
+      const pts = c.hist.filter(p => p[2] != null).slice(-5);
+      h += '<span class="reco-hist">變化：' + pts.map((p, i) => {
+        const prev = i ? pts[i - 1][2] : null;
+        const cls = prev == null ? "" : p[2] > prev ? " up" : p[2] < prev ? " down" : "";
+        return '<span class="rh-pt' + cls + '">' + recoDate(p[0]) + " " + p[2] + "%</span>";
+      }).join(" → ") + "</span><br>";
+    }
+    const sc = recoSkillChange();
+    h += "你的實力：<b>" + recoModel.skill.toFixed(1) + "</b>" +
+         (sc && sc.prev != null ? recoArrowHtml(sc.delta, false) + '<span class="reco-why">（上次 ' + sc.prev.toFixed(1) + "）</span>" : "") + "<br>";
+    return h;
+  }
   let h = "推算難度：<b>" + c.value.toFixed(1) + "</b>" + recoArrowHtml(c.delta, false);
   if (Math.abs(c.delta) >= 0.1)
     h += '<span class="reco-why">（譜面本身 ' + c.base.toFixed(1) + "，依你在這首的 " + c.n + " 場成績" +
@@ -675,6 +699,17 @@ function ratingDetailHtml(entry, idx){
    rating the notes alone give (red ▲ = harder for you, green ▼ = easier) */
 function ratingCell(r){
   if (r.rating == null) return '<span class="c-rating" title="推算難度計算中">…</span>';
+  const fy = r.forYou;
+  if (fy){
+    /* 對你的難度 %: colour by band, ▲▼ = points your results and weak spots
+       moved it from what the notes alone would give */
+    const tip = "對你的難度" + (fy.rough ? "約 " : " ") + fy.pct + "%（" + fy.band[1] + "）。譜面推算 " + fy.base.toFixed(1) +
+      "，你的實力 " + fy.S.toFixed(1) + (fy.reasons.length
+        ? "；" + fy.reasons.map(x => x.text + " " + (x.pts > 0 ? "+" : "") + x.pts + "%").join("；") : "") +
+      (fy.rough ? "。紀錄還少，還在校準" : "") + "。點歌看原因與變化。";
+    return '<span class="c-rating pct band-' + fy.band[2] + (fy.rough ? " rough" : "") + '" title="' + escapeHtml(tip) + '">' +
+      fy.pct + "%" + recoPctArrowHtml(fy.delta, true) + "</span>";
+  }
   const base = r.ratingBase != null ? Math.round(r.ratingBase * 10) / 10 : r.rating;
   const d = Math.round((r.rating - base) * 10) / 10;
   const moved = Math.abs(d) >= 0.1;
