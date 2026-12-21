@@ -76,15 +76,29 @@ function draw(now){
          whole canvas, so the subject is not pushed under the board; a
          blurred extension of the same picture fills the rest edge-to-edge */
       const r = bgaVisibleRegion(W, H);
-      const cx = r.x + r.w / 2, cy = H / 2;
-      /* centre horizontally in the visible area, vertically on the whole
-         canvas; zoom only enough to reach the right/top/bottom edges and
-         tuck behind the LIFE column on the left — no extension strip */
-      const s = Math.max((2 * cx - 0.08 * W) / src.naturalWidth,
-                         2 * (W - cx) / src.naturalWidth,
-                         H / src.naturalHeight);
-      skinRect = { x: cx - src.naturalWidth * s / 2, y: cy - src.naturalHeight * s / 2,
+      /* whole scene visible (contain in the visible area), gaps filled by
+         mirrored copies of the same picture so edges meet seamlessly —
+         no cropping, no dark extension strip */
+      const s = Math.min(r.w / src.naturalWidth, r.h / src.naturalHeight);
+      skinRect = { x: r.x + (r.w - src.naturalWidth * s) / 2,
+                   y: (r.h - src.naturalHeight * s) / 2,
                    w: src.naturalWidth * s, h: src.naturalHeight * s };
+      const tile = document.createElement("canvas");
+      tile.width = Math.max(2, Math.round(skinRect.w * 2));
+      tile.height = Math.max(2, Math.round(skinRect.h * 2));
+      const tc = tile.getContext("2d"), tw = tile.width / 2, th = tile.height / 2;
+      tc.drawImage(src, 0, 0, tw, th);
+      tc.save(); tc.translate(tile.width, 0); tc.scale(-1, 1);
+      tc.drawImage(src, 0, 0, tw, th); tc.restore();
+      tc.save(); tc.translate(0, tile.height); tc.scale(1, -1);
+      tc.drawImage(src, 0, 0, tw, th); tc.restore();
+      tc.save(); tc.translate(tile.width, tile.height); tc.scale(-1, -1);
+      tc.drawImage(src, 0, 0, tw, th); tc.restore();
+      const pat = g.createPattern(tile, "repeat");
+      if (pat && pat.setTransform)
+        pat.setTransform(new DOMMatrix().translate(skinRect.x, skinRect.y));
+      g.fillStyle = pat || "#000";
+      g.fillRect(0, 0, W, H);
       g.drawImage(src, skinRect.x, skinRect.y, skinRect.w, skinRect.h);
     }
   }
