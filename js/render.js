@@ -76,11 +76,13 @@ function draw(now){
          whole canvas, so the subject is not pushed under the board; a
          blurred extension of the same picture fills the rest edge-to-edge */
       const r = bgaVisibleRegion(W, H);
-      const cx = r.x + r.w / 2, cy = r.h / 2;
-      /* zoom just enough that the sharp picture itself reaches every edge
-         while its centre stays in the visible area — no extension strip */
-      const s = Math.max(2 * cx / src.naturalWidth, 2 * (W - cx) / src.naturalWidth,
-                         2 * cy / src.naturalHeight, 2 * (H - cy) / src.naturalHeight);
+      const cx = r.x + r.w / 2, cy = H / 2;
+      /* centre horizontally in the visible area, vertically on the whole
+         canvas; zoom only enough to reach the right/top/bottom edges and
+         tuck behind the LIFE column on the left — no extension strip */
+      const s = Math.max((2 * cx - 0.08 * W) / src.naturalWidth,
+                         2 * (W - cx) / src.naturalWidth,
+                         H / src.naturalHeight);
       skinRect = { x: cx - src.naturalWidth * s / 2, y: cy - src.naturalHeight * s / 2,
                    w: src.naturalWidth * s, h: src.naturalHeight * s };
       g.drawImage(src, skinRect.x, skinRect.y, skinRect.w, skinRect.h);
