@@ -62,67 +62,10 @@ function draw(now){
   const tBg = (state === "playing" || state === "paused" || state === "finished")
     ? songTime() : -1;
   if (state === "playing") syncBga(tBg);
-  let skinRect = null;
   const drewBga = drawBgaBackground(W, H, tBg);
   if (!drewBga){
-    /* 16:9 HD backgrounds (2560×1440, scene extended, no baked UI frame):
-       always cover-fill the whole canvas so no gaps remain at the edges,
-       behind the lane board / LIFE column / dashboard. The bgaFit setting
-       now only governs song BGA/cover art. */
-    const src = skinBgImg(style);
-    if (imgReady(src)){
-      /* centre the scene in the area the player actually sees (right of
-         the lane board / LIFE column, above the dashboard) instead of the
-         whole canvas, so the subject is not pushed under the board; a
-         blurred extension of the same picture fills the rest edge-to-edge */
-      const r = bgaVisibleRegion(W, H);
-      /* whole scene visible (contain in the visible area), gaps filled by
-         mirrored copies of the same picture so edges meet seamlessly —
-         no cropping, no dark extension strip */
-      const s = Math.min(r.w / src.naturalWidth, r.h / src.naturalHeight);
-      skinRect = { x: r.x + (r.w - src.naturalWidth * s) / 2,
-                   y: (r.h - src.naturalHeight * s) / 2,
-                   w: src.naturalWidth * s, h: src.naturalHeight * s };
-      if (skinBgTile.style === style && skinBgTile.w === Math.round(skinRect.w) &&
-          skinBgTile.h === Math.round(skinRect.h) && skinBgTile.tile){
-        const pat0 = g.createPattern(skinBgTile.tile, "repeat");
-        if (pat0 && pat0.setTransform)
-          pat0.setTransform(new DOMMatrix().translate(skinRect.x, skinRect.y));
-        g.fillStyle = pat0 || "#000"; g.fillRect(0, 0, W, H);
-        g.drawImage(src, skinRect.x, skinRect.y, skinRect.w, skinRect.h);
-      } else {
-      const tile = document.createElement("canvas");
-      tile.width = Math.max(2, Math.round(skinRect.w * 2));
-      tile.height = Math.max(2, Math.round(skinRect.h * 2));
-      const tc = tile.getContext("2d"), tw = tile.width / 2, th = tile.height / 2;
-      tc.drawImage(src, 0, 0, tw, th);
-      tc.save(); tc.translate(tile.width, 0); tc.scale(-1, 1);
-      tc.drawImage(src, 0, 0, tw, th); tc.restore();
-      tc.save(); tc.translate(0, tile.height); tc.scale(1, -1);
-      tc.drawImage(src, 0, 0, tw, th); tc.restore();
-      tc.save(); tc.translate(tile.width, tile.height); tc.scale(-1, -1);
-      tc.drawImage(src, 0, 0, tw, th); tc.restore();
-      const pat = g.createPattern(tile, "repeat");
-      if (pat && pat.setTransform)
-        pat.setTransform(new DOMMatrix().translate(skinRect.x, skinRect.y));
-      g.fillStyle = pat || "#000";
-      g.fillRect(0, 0, W, H);
-      g.drawImage(src, skinRect.x, skinRect.y, skinRect.w, skinRect.h);
-      skinBgTile = { style, w: Math.round(skinRect.w), h: Math.round(skinRect.h), tile };
-      }
-    }
-  }
-  if (false && style === 0 && skinRect && imgReady(skin.bg1ani)){ /* sparkle layer retired: HD BG1 already sparkles */
-    /* Christmas sparkle layer: each 256² frame covers bg-image px
-       (82,0)–(594,512); measured by matching it against Playing_BG1 */
-    const frame = Math.floor(now / 280) % 4;
-    const k = skinRect.w / SKIN_BG_CROP.w;
-    g.save();
-    g.beginPath(); g.rect(skinRect.x, skinRect.y, skinRect.w, skinRect.h); g.clip();
-    g.drawImage(skin.bg1ani, frame * 256, 0, 256, 256,
-                skinRect.x + (82 - SKIN_BG_CROP.x) * k, skinRect.y + (0 - SKIN_BG_CROP.y) * k,
-                512 * k, 512 * k);
-    g.restore();
+    /* skin background: one whole picture, never tiled or mirrored */
+    drawSkinBg(style, W, H);
   }
 
   const t = (state === "playing" || state === "paused") ? songTime() : -1;
@@ -833,37 +776,60 @@ function drawJamBar(x, y, w, h, frac, active, now){
   g.restore();
 }
 
-/* The 600×560 Playing_BG art has the skin frame painted into it: a pipe strip
-   down the left edge and the dashboard arc along the bottom. The game draws
-   its own frame, so the backgrounds are shown cropped to the scene itself. */
-const SKIN_BG_CROP = { x: 24, y: 0, w: 576, h: 500 };
-const skinBgCache = [];
-let skinBgTile = {}; /* mirrored-fill tile cache */
+/* ---- skin backgrounds (Playing_BG1–12) ----
+   Each scene has two pictures, both holding the complete original art:
+   - wide  img/bg/NN.jpg       1920×1080, scene extended to the left/right
+   - tall  img/bg/tall/NN.jpg  1292×2880, scene extended upwards/downwards
+   One picture is drawn once, over everything right of the lane board; only
+   the added parts are ever cropped, the original art stays whole. No
+   mirroring, tiling or blurred fill.
+   BG_CORE = [x0, x1, q]: where the original art sits in the wide picture,
+   and its true width ratio (some wide pictures stretched the art sideways;
+   it may be narrowed back down to q before anything is cropped).
+   In every tall picture the art is x 140–1292, y 840–1840. */
+const BG_CORE = [[331,1575,1], [107,1420,.89], [364,1504,1], [467,1573,.94],
+  [192,1575,.88], [154,1813,.69], [296,1402,1], [0,1920,.67],
+  [381,1348,1], [88,1436,.85], [323,1429,.97], [0,1920,.6]];
+const BG_TALL = { W: 1292, H: 2880, x0: 140, x1: 1292, y0: 840, y1: 1840 };
 /* backgrounds load on first use, so opening the page fetches and decodes
-   only the one in use instead of all 12 */
-function skinBgImg(style){
-  if (!BG_DATA[style]) return null;
-  if (!skin.bgs[style]){
-    const im = loadImg(BG_DATA[style]);
+   only the one in use instead of all of them */
+function skinBgImg(style, tall){
+  const list = tall ? BG_TALL_DATA : BG_DATA, k = style + (tall ? "t" : "");
+  if (!list[style]) return null;
+  if (!skin.bgs[k]){
+    const im = loadImg(list[style]);
     if (typeof bootMark === "function" && !skinBgImg.marked){
       skinBgImg.marked = true;
       im.addEventListener("load", () => bootMark("背景圖就緒"), { once: true });
     }
-    skin.bgs[style] = im;
+    skin.bgs[k] = im;
   }
-  return skin.bgs[style];
+  return skin.bgs[k];
 }
-function skinBgSource(style){
-  const img = skinBgImg(style);
-  if (!imgReady(img)) return null;
-  if (skinBgCache[style] && skinBgCache[style].img === img) return skinBgCache[style].cvs;
-  const c = document.createElement("canvas");
-  const sx = img.naturalWidth / 600, sy = img.naturalHeight / 560; /* tolerate resized assets */
-  c.width = Math.round(SKIN_BG_CROP.w * sx); c.height = Math.round(SKIN_BG_CROP.h * sy);
-  c.getContext("2d").drawImage(img, SKIN_BG_CROP.x * sx, SKIN_BG_CROP.y * sy, c.width, c.height,
-                               0, 0, c.width, c.height);
-  skinBgCache[style] = { img, cvs: c };
-  return c;
+/* which picture fits this window, and where it goes */
+function skinBgFit(style, W, H){
+  const v = bgaVisibleRegion(W, H);                 /* what the player sees */
+  const left = Math.min(layout.lifeX, v.x), full = W - left;   /* painted area, incl. behind the LIFE shell */
+  const [c0, c1, qMin] = BG_CORE[style];
+  const s0 = H / 1080;
+  const tall = v.w < (c1 - c0) * qMin * s0 * 0.98;  /* the art no longer fits side to side */
+  const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+  if (tall){
+    const T = BG_TALL, s = Math.max(v.w / (T.x1 - T.x0), full / T.W, H / T.H);
+    return { tall, w: T.W * s, h: T.H * s,
+      x: clamp(v.x + v.w / 2 - (T.x0 + T.x1) / 2 * s, W - T.W * s, left),
+      y: clamp(v.h / 2 - (T.y0 + T.y1) / 2 * s, H - T.H * s, 0) };
+  }
+  let s = s0, q = clamp(v.w / ((c1 - c0) * s0), qMin, 1);
+  q = clamp(full / (1920 * s0), q, 1);
+  if (1920 * s * q < full) s = full / (1920 * q);   /* very wide window: scale up, trim top/bottom */
+  const w = 1920 * s * q, h = 1080 * s;
+  return { tall, w, h, x: clamp(v.x + v.w / 2 - (c0 + c1) / 2 * s * q, W - w, left), y: (H - h) * 0.35 };
+}
+function drawSkinBg(style, W, H){
+  const f = skinBgFit(style, W, H);
+  const img = skinBgImg(style, f.tall);
+  if (imgReady(img)) g.drawImage(img, f.x, f.y, f.w, f.h);
 }
 
 /* The right lane frame's top piece (main.png 203,1 9×250) carries the left

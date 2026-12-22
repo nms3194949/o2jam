@@ -6,3 +6,5 @@
    settings thumbnails load lazily when that panel is opened. The ?v= on
    these files changes only if the pictures themselves change. */
 const BG_DATA = Array.from({ length: 12 }, (_, i) => "img/bg/" + String(i + 1).padStart(2, "0") + ".jpg?v=3");
+/* tall versions for portrait / half-width windows (see skinBgFit in render.js) */
+const BG_TALL_DATA = Array.from({ length: 12 }, (_, i) => "img/bg/tall/" + String(i + 1).padStart(2, "0") + ".jpg?v=1");
