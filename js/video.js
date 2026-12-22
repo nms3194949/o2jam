@@ -717,6 +717,89 @@ function drawBgaSrc(src, sw, sh, W, H, alpha, extension){
   g.restore();
   return true;
 }
+/* ---- cover art (still picture), 完整顯示 ----
+   The whole cover is shown, and its own edge carries on outwards: mirrored
+   copies around it, soft right at the edge and quickly melting into a wide
+   blur, with bright letters / logos toned down so they leave no glow. The
+   cover's open edges are feathered into that, so there is no border and no
+   dark empty strip. Composed once per picture and window size into one
+   canvas; a frame is a single drawImage. Videos and #BMP animations keep
+   the cheap extension above (they change every frame). */
+const coverMix = { img: null, key: "", cvs: null };
+function coverMixBuild(img, W, H, px){
+  const mk = (w, h) => { const c = document.createElement("canvas"); c.width = Math.max(2, Math.round(w)); c.height = Math.max(2, Math.round(h)); return c; };
+  const sw = img.naturalWidth, sh = img.naturalHeight;
+  const v = bgaVisibleRegion(W, H), k = Math.min(v.w / sw, v.h / sh);
+  const R = { w: sw * k, h: sh * k };
+  R.x = v.x + (v.w - R.w) / 2; R.y = v.y + (v.h - R.h) / 2;
+  /* mirrored copies filling W×H, at scale s, blurred by b css px */
+  const around = (s, b, tone) => {
+    const c = mk(W * s, H * s), x = c.getContext("2d");
+    const i0 = -Math.ceil(R.x / R.w), i1 = Math.ceil((W - R.x - R.w) / R.w);
+    const j0 = -Math.ceil(R.y / R.h), j1 = Math.ceil((H - R.y - R.h) / R.h);
+    x.imageSmoothingQuality = "high";
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++){
+      const fx = i & 1 ? -1 : 1, fy = j & 1 ? -1 : 1;
+      x.setTransform(s * fx, 0, 0, s * fy, s * (R.x + i * R.w + (fx < 0 ? R.w : 0)), s * (R.y + j * R.h + (fy < 0 ? R.h : 0)));
+      x.drawImage(img, 0, 0, R.w, R.h);
+    }
+    if (tone) try{
+      const d = x.getImageData(0, 0, c.width, c.height), a = d.data;
+      const lum = q => a[q] * 0.3 + a[q + 1] * 0.59 + a[q + 2] * 0.11;
+      let m = 0; for (let q = 0; q < a.length; q += 4) m += lum(q);
+      const cap = Math.min(235, m / (a.length / 4) * 1.25 + 18);
+      for (let q = 0; q < a.length; q += 4){
+        const l = lum(q);
+        if (l > cap){ const f = (cap + (l - cap) * 0.25) / l; a[q] *= f; a[q + 1] *= f; a[q + 2] *= f; }
+      }
+      x.setTransform(1, 0, 0, 1, 0, 0); x.putImageData(d, 0, 0);
+    }catch(e){}
+    const o = mk(c.width, c.height), y = o.getContext("2d");
+    y.drawImage(c, 0, 0);                       /* under the blur: no thin transparent rim */
+    try{ y.filter = "blur(" + (b * s).toFixed(2) + "px)"; }catch(e){}
+    y.drawImage(c, 0, 0);
+    return o;
+  };
+  const out = mk(W * px, H * px), g2 = out.getContext("2d");
+  g2.imageSmoothingQuality = "high";
+  g2.drawImage(around(1 / 8, Math.min(W, H) * 0.055, true), 0, 0, out.width, out.height);
+  /* the closest ~100 px keep a little more of the picture */
+  const gapX = R.x > v.x + 1, gapY = R.y > 1;
+  const near = mk(W / 2, H / 2), n = near.getContext("2d");
+  const mask = mk(W / 8, H / 8), q = mask.getContext("2d");
+  try{ q.filter = "blur(5px)"; }catch(e){}
+  q.fillRect((R.x - 34) / 8, (R.y - 34) / 8, (R.w + 68) / 8, (R.h + 68) / 8);
+  n.drawImage(around(1 / 4, 11, true), 0, 0, near.width, near.height);
+  n.globalCompositeOperation = "destination-in";
+  n.drawImage(mask, 0, 0, near.width, near.height);
+  g2.drawImage(near, 0, 0, out.width, out.height);
+  /* the cover itself, open edges feathered */
+  const cv = mk(R.w * px, R.h * px), c = cv.getContext("2d");
+  c.imageSmoothingQuality = "high";
+  c.drawImage(img, 0, 0, cv.width, cv.height);
+  c.globalCompositeOperation = "destination-in";
+  const feather = (x1, y1, len) => {
+    const f = Math.min(0.12, 26 / len), gr = c.createLinearGradient(0, 0, x1, y1);
+    for (const [p, a] of [[0, 0], [f * 0.35, 0.3], [f * 0.7, 0.8], [f, 1], [1 - f, 1], [1 - f * 0.7, 0.8], [1 - f * 0.35, 0.3], [1, 0]])
+      gr.addColorStop(p, "rgba(0,0,0," + a + ")");
+    c.fillStyle = gr; c.fillRect(0, 0, cv.width, cv.height);
+  };
+  if (gapX) feather(cv.width, 0, R.w);
+  if (gapY) feather(0, cv.height, R.h);
+  g2.drawImage(cv, R.x * px, R.y * px, R.w * px, R.h * px);
+  return { cvs: out, rect: R };
+}
+function drawCoverMix(img, W, H){
+  const px = canvas.width / Math.max(1, layout.wCss);
+  const key = [W, H, px, layout.lifeX, layout.lifeW].map(n => (+n).toFixed(2)).join();
+  if (coverMix.img !== img || coverMix.key !== key){
+    const m = coverMixBuild(img, W, H, px);
+    coverMix.img = img; coverMix.key = key; coverMix.cvs = m.cvs; coverMix.rect = m.rect;
+  }
+  lastBgRect = coverMix.rect;
+  g.drawImage(coverMix.cvs, 0, 0, W, H);
+  return true;
+}
 /* returns true if a BGA/cover background was drawn */
 /* Background priority by settings.bgSource:
    auto     video BGA > image BGA > cover art > original background
@@ -772,8 +855,9 @@ function drawBgaBackground(W, H, t){
   if (!drew){
     const coverImg = entryCoverImg(entry);
     if (coverImg && imgReady(coverImg)){
-      drew = drawBgaSrc(coverImg, coverImg.naturalWidth,
-                        coverImg.naturalHeight, W, H);
+      drew = settings.bgaFit === "cover"
+        ? drawBgaSrc(coverImg, coverImg.naturalWidth, coverImg.naturalHeight, W, H)
+        : drawCoverMix(coverImg, W, H);
       drewCover = drew;
     }
   }
@@ -785,12 +869,11 @@ function drawBgaBackground(W, H, t){
       g.fillRect(0, 0, W, H);
     }
   } else if (drew && drewCover){
-    /* contain: dim only the cover picture itself, not the extension */
+    /* cover and its extension are one picture: dimmed alike */
     const dim = Math.max(0, Math.min(0.8, settings.coverDim ?? 0.25));
     if (dim > 0){
-      const r = bgaVisibleRegion(W, H);
       g.fillStyle = "rgba(2,10,20," + dim + ")";
-      g.fillRect(r.x, r.y, r.w, r.h);
+      g.fillRect(0, 0, W, H);
     }
   }
   return drew;
