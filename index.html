@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=1" />
 <link rel="manifest" href="manifest.webmanifest?v=1" />
 <meta name="theme-color" content="#050b1c" />
-<meta name="o2jam-build" content="20261222-6">
+<meta name="o2jam-build" content="20261222-7">
 <title>O2Jam 復刻遊戲</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -21,7 +21,7 @@
      did the same, but only after this stylesheet had downloaded) -->
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <noscript><link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet"></noscript>
-<link rel="stylesheet" href="css/main.css?v=786cba5b80">
+<link rel="stylesheet" href="css/main.css?v=fa58a8ec28">
 <!-- css/skin-sprites.css (settings-panel previews only) is added by main.js
      once the first screen is up, or when the panel is opened -->
 <meta name="o2jam-sprites" content="css/skin-sprites.css?v=6a190bb289">
@@ -115,6 +115,7 @@
         <div class="keys-guide" id="keysGuide" aria-hidden="true"></div>
         <p class="tips">音符到判定線按下，長條按住不放；手機可直接點軌道。<br><b>F1／F2</b> 調速　<b>F6</b> 開始　<b>F7</b> 結束　<b>Esc</b> 關閉此卡片</p>
         <button class="big-btn" id="startBtn">▶ 開始演奏</button>
+        <button class="ghost-btn" id="practiceBtn" type="button">🎯 段落練習</button>
         <button class="ghost-btn" id="menuRecBtn" hidden>⏺ 開始錄影（F8）</button>
         <button class="ghost-btn" id="menuSettingsBtn">選曲 / 載入譜面 / 設定</button>
       </div>
@@ -128,7 +129,32 @@
         <p class="sub">休息一下，節奏不會跑掉。</p>
         <button class="big-btn" id="resumeBtn">▶ 繼續演奏（Enter）</button>
         <button class="ghost-btn" id="restartBtn">↻ 重新開始（F6）</button>
+        <button class="ghost-btn" id="pauseAdjustBtn" type="button" hidden>🎯 換一段／改速度</button>
         <button class="ghost-btn" id="quitBtn">回到選曲（Esc）</button>
+      </div>
+    </div>
+
+    <div class="overlay" id="practiceOverlay" hidden>
+      <div class="card prac-card">
+        <div class="kicker">PRACTICE</div>
+        <h1>段落練習</h1>
+        <p class="sub" id="pracSong"></p>
+        <canvas id="pracMap" aria-label="整首的音符密度與失誤位置，拖曳選一段"></canvas>
+        <p class="prac-legend"><i style="background:#4fb4ff"></i>音符多寡　<i style="background:#ff7a59"></i>失誤　拖曳可以直接選一段</p>
+        <div class="prac-range"><span>從</span><input type="range" id="pracFrom" min="0" step="0.5" aria-label="段落起點"><b id="pracFromVal"></b></div>
+        <div class="prac-range"><span>到</span><input type="range" id="pracTo" min="0" step="0.5" aria-label="段落終點"><b id="pracToVal"></b></div>
+        <p class="prac-info" id="pracInfo" aria-live="polite"></p>
+        <div class="prac-picks">
+          <button type="button" id="pracPickMiss">失誤最多</button>
+          <button type="button" id="pracPickHard">音符最密</button>
+          <button type="button" id="pracPickAll">整首</button>
+        </div>
+        <div class="seg four" id="pracRateSeg" role="group" aria-label="速度">
+          <button type="button" data-rate="0.7">70%</button><button type="button" data-rate="0.8">80%</button><button type="button" data-rate="0.9">90%</button><button type="button" data-rate="1">100%</button>
+        </div>
+        <button class="big-btn" id="pracStartBtn" type="button">▶ 開始練習（Enter）</button>
+        <button class="ghost-btn" id="pracBackBtn" type="button">返回（Esc）</button>
+        <p class="tips">自動一直重複，不扣血，也不列入成績。</p>
       </div>
     </div>
 
@@ -174,6 +200,7 @@
         </div>
         <div class="next-picks" data-next="result" hidden></div>
         <button class="big-btn" id="againBtn">↻ 再來一次（F6）</button>
+        <button class="ghost-btn" id="resultPracticeBtn" type="button" hidden>🎯 練習失誤最多的一段</button>
         <button class="ghost-btn" id="backBtn">回到選曲</button>
       </div>
     </div>
@@ -478,6 +505,8 @@
       <div class="lab"><span>背景音樂音量（5 / Shift+5）</span><b id="bgmVolVal">100%</b></div>
       <input type="range" id="bgmVolRange" min="0" max="100" step="5" value="100" aria-label="背景音樂音量">
     </div>
+    <label class="diff-check" style="margin-top:8px;display:flex"><input type="checkbox" id="levelSongsOn" checked>各歌音量一致（自動）</label>
+    <p class="hint" id="loudInfo"></p>
     </section>
     <section class="ptab-page" data-ptab="look" hidden>
     <h2>外觀（原版 Skin）</h2>
@@ -536,7 +565,7 @@
     </section>
     <section class="ptab-page" data-ptab="stats" hidden>
     <h2>遊玩分析</h2>
-    <p class="hint">全部自動：照常玩（手動、正式成績）就好，每玩完一首都會更新。每顆音符的判定只存在這台裝置。</p>
+    <p class="hint">全部自動：照常玩（手動、正式成績）就好，每玩完一首都會更新。每顆音符的判定存在這台裝置，匯出「成績備份」時會一起帶走。</p>
     <div class="btn-row" style="justify-content:flex-start;margin:4px 0 6px"><button class="regen-btn" id="anaRefreshBtn" type="button" style="width:auto;margin:0;padding:8px 14px">↻ 重新分析</button></div>
     <div id="anaBox"></div>
     </section>
@@ -664,7 +693,7 @@
     </details>
 
     <h2>成績備份</h2>
-    <p class="hint" style="margin-top:0">正式成績存在這個瀏覽器裡。清除網站資料前先匯出 JSON；匯入會合併，同一份匯入兩次不會重複計算。CSV 是給試算表看的，不能拿來還原。</p>
+    <p class="hint" style="margin-top:0">正式成績存在這個瀏覽器裡。清除網站資料前先匯出 JSON；JSON 也包含分析頁用的逐音紀錄。匯入會合併，同一份匯入兩次不會重複計算。CSV 是給試算表看的，不能拿來還原。</p>
     <div class="btn-row" style="justify-content:flex-start;flex-wrap:wrap">
       <button class="regen-btn" id="scoreExportJsonBtn" type="button" style="width:auto;margin:0;padding:9px 16px">⬇ 匯出成績 JSON</button>
       <button class="regen-btn" id="scoreExportRunsCsvBtn" type="button" style="width:auto;margin:0;padding:9px 16px">⬇ 逐場 CSV</button>
@@ -705,21 +734,21 @@
 <script src="js/assets-bg.js?v=16ff07b216"></script>
 <script src="js/core.js?v=20b7dfed13"></script>
 <script src="js/assets-skin.js?v=e7566c4492"></script>
-<script src="js/state.js?v=56579226ea"></script> <script src="js/records.js?v=5ecda566e3"></script> <script src="js/score-store.js?v=510918c104"></script>
-<script src="js/audio.js?v=c8adc3364e"></script>
+<script src="js/state.js?v=7a04b699a5"></script> <script src="js/records.js?v=5ecda566e3"></script> <script src="js/score-store.js?v=76bfe0f260"></script>
+<script src="js/audio.js?v=65f4a570fb"></script>
 <script src="js/encoding.js?v=224b3dcc8b"></script>
 <script src="js/title-normalize.js?v=bb295e5d89"></script>
 <script src="js/parsers/ojn.js?v=4ce0e16fad"></script>
 <script src="js/parsers/bms.js?v=a9821cfccf"></script>
-<script src="js/gameplay.js?v=cb970674fe"></script>
-<script src="js/render.js?v=0290dce6e8"></script>
+<script src="js/gameplay.js?v=d206d6db66"></script>
+<script src="js/render.js?v=ae9e074233"></script>
 <script src="js/hitfx.js?v=3332c4c7da"></script>
 <script src="js/record.js?v=37c6dd30f2"></script>
 <script src="js/loaders.js?v=9353c83c3f"></script>
-<script src="js/video.js?v=81934c3b52"></script>
+<script src="js/video.js?v=8f23af8dec"></script>
 <script src="js/djmax-bga.js?v=a0f14538ef"></script>
 <script src="js/parsers/pt.js?v=75bb910307"></script>
-<script src="js/songlist.js?v=dcde8c5dba"></script> <script src="js/score-center.js?v=a74ecb77a1"></script> <script src="js/preview.js?v=0541564b35"></script> <script src="js/recommend.js?v=bf0a81064f"></script> <script src="js/analysis.js?v=f7cd8ea703"></script> <script src="js/next-picks.js?v=3d4cc62573"></script>
+<script src="js/songlist.js?v=dcde8c5dba"></script> <script src="js/score-center.js?v=a74ecb77a1"></script> <script src="js/loudness.js?v=5e44e0398f"></script> <script src="js/preview.js?v=a445be4dc2"></script> <script src="js/recommend.js?v=bf0a81064f"></script> <script src="js/analysis.js?v=bb3f43b341"></script> <script src="js/next-picks.js?v=3d4cc62573"></script>
 <script src="js/audio-cache.js?v=93f62e6dca"></script>
 <script src="js/perf.js?v=93484eaf7a"></script>
 <script src="js/library-store.js?v=50de40bc84"></script>
@@ -728,8 +757,9 @@
 <script src="js/audio-debug.js?v=c9bb39d93b"></script>
 <script src="js/format-loaders.js?v=8b4fa10a1f"></script>
 <script src="js/organize.js?v=98bdfd28a6"></script>
-<script src="js/settings-ui.js?v=0b19233138"></script>
-<script src="js/input.js?v=d48865b54a"></script>
-<script src="js/main.js?v=6dc7ec624d"></script>
+<script src="js/settings-ui.js?v=aa7b523d44"></script>
+<script src="js/practice.js?v=9222d0c6ed"></script>
+<script src="js/input.js?v=3ba09578e4"></script>
+<script src="js/main.js?v=f7b0450a63"></script>
 </body>
 </html>

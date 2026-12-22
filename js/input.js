@@ -106,6 +106,7 @@ window.addEventListener("keydown", e => {
     if (!$("helpOverlay").hidden){ $("helpOverlay").hidden = true; updateReopenBtn(); return; }
     if (closeMenus()) return;
     if ($("panel").classList.contains("open") && state !== "playing"){ closePanelMobile(); return; }
+    if (!$("practiceOverlay").hidden){ practiceClose(); return; }
     /* a visible card closes first, state untouched (pause stays paused) */
     for (const id of ["pauseOverlay","resultOverlay","menuOverlay"])
       if (!$(id).hidden){ dismissOverlay(id); return; }
@@ -125,6 +126,7 @@ window.addEventListener("keydown", e => {
   if ((e.code === "Enter" || e.code === "NumpadEnter") && state === "paused"){
     resumeGame(); return;
   }
+  if (e.code === "Enter" && !$("practiceOverlay").hidden){ practiceStart(); return; }
   if (e.code === "Enter" && (state === "idle" || state === "finished")){
     startGame(); return;
   }

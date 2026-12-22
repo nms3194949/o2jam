@@ -2,7 +2,8 @@
 /* ---------------- 遊玩分析（全部自動） ----------------
    From this version on every manual official run keeps its per-note
    judgements (chart index → lane, pattern, COOL/GOOD/BAD/MISS, timing in
-   ms) in the "o2jam-analysis" database on this device. The 📈 分析 tab
+   ms) in the "o2jam-analysis" database on this device (included in the
+   成績備份 file, not in the cloud sync). The 📈 分析 tab
    reads them together with the S01 runs and works out, by itself:
    1. 早按／晚按: the judgement offset that would centre the player's
       hits, with a one-click 套用.
@@ -16,6 +17,7 @@
       result screen suggests a break when the current streak drops.
    6. Hi-Speed: results per speed setting (S01 runs keep it), with a
       one-click 套用 when another speed works better.
+   7. 進步曲線: skill and same-difficulty accuracy over the plays.
    Results are compared with what the chart's 推算難度 predicts for the
    player's skill, so harder and easier songs can be compared. */
 const ANA_W = { C: 1, G: 0.7, B: 0.3, M: 0 };
@@ -88,7 +90,7 @@ function analysisSaveRun(ctx, res, log, chartArr, extra){
   try{
     if (!log || !log.length || !chartArr || !chartArr.length) return;
     const tags = analysisNoteTags(chartArr, chartData && chartData.tempo);
-    const lanes = [], tg = [], dts = [];
+    const lanes = [], tg = [], dts = [], mt = [];
     let ks = "";
     for (const [i, k, dt, tail] of log){
       const nt = chartArr[i];
@@ -96,12 +98,13 @@ function analysisSaveRun(ctx, res, log, chartArr, extra){
       lanes.push(nt.lane);
       tg.push(tail ? 8 : tags[i] & ~8);
       ks += k;
+      if (k === "M" || k === "B") mt.push(Math.round((nt.time + (tail ? nt.dur || 0 : 0)) * 1000));   /* where in the song: 段落練習 */
       dts.push(dt == null ? null : Math.max(-999, Math.min(999, dt)));
     }
     const run = ctx.run || {};
     scoreSaveDetail({ runId: ctx.runId, at: Date.now(), chartId: res.chartId || null, legacyKey: ctx.legacyKey,
                       keys: run.keys || null, offsetMs: run.offsetMs ?? settings.offsetMs, speed: run.speed ?? settings.speed,
-                      notes: chartArr.length, acc: extra.acc, clear: extra.clear, lanes, tags: tg, ks, dts })
+                      notes: chartArr.length, acc: extra.acc, clear: extra.clear, lanes, tags: tg, ks, dts, mt })
       .then(() => analysisAfterRun());
   }catch(e){ /* analysis is optional: never disturb the result screen */ }
 }
@@ -240,6 +243,7 @@ async function analysisCompute(){
                     suggest: bestS.speed !== settings.speed && (!cur || bestS.shrunk - cur.shrunk >= 0.04) ? bestS.speed : null };
     }
   }
+  out.progress = analysisProgress(runsAll);
   anaLast = out;
   /* 3 → 推薦: the weakest pattern gets its own 弱點練習 group */
   if (typeof recoModel !== "undefined"){
@@ -251,6 +255,43 @@ async function analysisCompute(){
     }
   }
   return out;
+}
+
+/* 7. 進步曲線, worked out again from all official runs (so it also covers
+   the ones played before this page existed):
+   - skill after each play, fitted to the plays up to then (recent ones
+     weigh more), with today's chart ratings, so a change of the rating
+     formula never shows up as progress;
+   - accuracy on charts of similar 推算難度 (bands 4 wide), one dot per play
+     and the average of the last 5. */
+const ANA_BAND = 4;
+function analysisProgress(runsAll){
+  const l = [];
+  for (const r of runsAll){
+    if (r.deleted || r.valid === false || (r.eligibility && r.eligibility !== "official")) continue;
+    const rating = recoRatingByKey(r.legacyKey, r.chartId);
+    if (!(rating > 0)) continue;
+    l.push({ at: r.finishedAt || r.startedAt, r: rating, acc: +r.acc || 0, a: recoOutcome(r.acc, r.clear, r.lifeZero),
+             key: r.chartId, title: r.displayTitle || r.title || "", label: r.chartLabel || "" });
+  }
+  l.sort((x, y) => x.at - y.at);
+  const none = new Map(), skill = [], MIN = 5;
+  if (l.length >= MIN + 3){
+    const pts = Math.min(60, l.length - MIN + 1), last = l.length - 1, seen = new Set();
+    for (let k = 0; k < pts; k++){
+      const i = Math.round(MIN - 1 + (last - MIN + 1) * (pts > 1 ? k / (pts - 1) : 1));
+      if (seen.has(i)) continue;
+      seen.add(i);
+      const use = [];
+      for (let j = Math.max(0, i - 79); j <= i; j++) use.push({ ...l[j], w: Math.pow(0.5, (i - j) / 15) });
+      skill.push({ n: i + 1, at: l[i].at, v: recoFitSkill(use, none) });
+    }
+  }
+  const bands = new Map();
+  for (const x of l){ const b = Math.floor(x.r / ANA_BAND) * ANA_BAND; if (!bands.has(b)) bands.set(b, []); bands.get(b).push(x); }
+  const rows = [...bands].filter(([, v]) => v.length >= 5).sort((a, b) => a[0] - b[0]).map(([lo, v]) => ({ lo, hi: lo + ANA_BAND,
+    pts: v.map((x, i) => { const w = v.slice(Math.max(0, i - 4), i + 1); return { n: i + 1, at: x.at, v: x.acc, avg: w.reduce((s, y) => s + y.acc, 0) / w.length, title: x.title, label: x.label }; }) }));
+  return { plays: l.length, skill, bands: rows };
 }
 
 /* after each saved run: refresh, and suggest a break when this streak drops */
@@ -289,6 +330,63 @@ async function analysisAfterRun(){
 }
 
 /* ---- the 📈 分析 tab ---- */
+/* one line over plays (x = play order). opts: { line: p => value, dots, unit, dec } */
+function anaLineChart(pts, opts){
+  const W = 520, H = 170, L = 40, R = 52, T = 14, B = 24;
+  const line = opts.line, vals = pts.map(line).concat(opts.dots ? pts.map(p => p.v) : []);
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  const pad = Math.max(opts.minSpan || 1, hi - lo) * 0.12, mid = (hi + lo) / 2, half = Math.max((opts.minSpan || 1) / 2, (hi - lo) / 2) + pad;
+  lo = mid - half; hi = mid + half;
+  if (opts.max != null && hi > opts.max){ hi = opts.max; }
+  const raw = (hi - lo) / 5, mag = Math.pow(10, Math.floor(Math.log10(raw))), step = [1, 2, 5, 10].map(k => k * mag).find(v => v >= raw);
+  const x = i => L + (pts.length > 1 ? i / (pts.length - 1) : 1) * (W - L - R), y = v => T + (hi - v) / (hi - lo) * (H - T - B);
+  const day = at => { const d = new Date(at); return (d.getMonth() + 1) + "/" + d.getDate(); };
+  let s = "";
+  for (let v = Math.ceil(lo / step - 1e-9) * step; v <= hi + 1e-9; v += step)
+    s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v).toFixed(1) + '" y2="' + y(v).toFixed(1) + '" stroke="rgba(150,180,210,.18)"/><text x="' + (L - 6) + '" y="' + (y(v) + 4).toFixed(1) + '" text-anchor="end">' + v.toFixed(step < 1 ? 1 : 0) + opts.unit + "</text>";
+  if (opts.dots) pts.forEach((p, i) => { s += '<circle cx="' + x(i).toFixed(1) + '" cy="' + y(p.v).toFixed(1) + '" r="3" fill="rgba(79,180,255,.38)"/>'; });
+  s += '<polyline fill="none" stroke="#4fb4ff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="' + pts.map((p, i) => x(i).toFixed(1) + "," + y(line(p)).toFixed(1)).join(" ") + '"/>';
+  const e = pts.length - 1, ev = line(pts[e]);
+  s += '<circle cx="' + x(e).toFixed(1) + '" cy="' + y(ev).toFixed(1) + '" r="4" fill="#4fb4ff" stroke="#0c152a" stroke-width="2"/><text class="val" x="' + (x(e) + 8).toFixed(1) + '" y="' + (y(ev) + 4).toFixed(1) + '">' + ev.toFixed(opts.dec) + opts.unit + "</text>";
+  s += '<text x="' + L + '" y="' + (H - 6) + '">' + day(pts[0].at) + '</text><text x="' + (W - R) + '" y="' + (H - 6) + '" text-anchor="end">' + day(pts[e].at) + "</text>";
+  const box = document.createElement("div"); box.className = "ana-chart";
+  box.innerHTML = '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + escapeHtml(opts.label) + '">' + s + '<line class="cur" y1="' + T + '" y2="' + (H - B) + '" stroke="rgba(233,209,138,.7)" hidden/></svg><div class="ana-tip" hidden></div>';
+  const svg = box.querySelector("svg"), cur = box.querySelector(".cur"), tip = box.querySelector(".ana-tip");
+  cur.style.display = "none";
+  svg.addEventListener("pointermove", ev => {
+    const r = svg.getBoundingClientRect(), px = (ev.clientX - r.left) / r.width * W;
+    const i = Math.max(0, Math.min(e, Math.round((px - L) / (W - L - R) * e))), p = pts[i];
+    cur.setAttribute("x1", x(i)); cur.setAttribute("x2", x(i)); cur.style.display = "";
+    tip.innerHTML = opts.tip(p); tip.hidden = false;
+    tip.style.left = Math.max(20, Math.min(80, x(i) / W * 100)) + "%"; tip.style.top = (y(line(p)) / H * 100) + "%";
+  });
+  svg.addEventListener("pointerleave", () => { cur.style.display = "none"; tip.hidden = true; });
+  return box;
+}
+let anaBandSel = null;
+function anaRenderProgress(host, pr){
+  host.innerHTML = "<h3>進步曲線</h3>";
+  const p = html => { const el = document.createElement("p"); el.innerHTML = html; host.appendChild(el); };
+  if (pr.skill.length < 3){ p('<span class="hint">需要至少 8 場正式成績才畫得出來（目前 ' + pr.plays + " 場可以用）。</span>"); return; }
+  const day = at => { const d = new Date(at); return (d.getMonth() + 1) + "/" + d.getDate(); };
+  const first = pr.skill[0], last = pr.skill.at(-1), diff = last.v - first.v;
+  p("<b>實力</b>：現在 " + last.v.toFixed(1) + "，" + (Math.abs(diff) < 0.3 ? "跟剛開始差不多" : "比剛開始" + (diff > 0 ? "高 " : "低 ") + Math.abs(diff).toFixed(1)) + "（共 " + pr.plays + " 場）。");
+  host.appendChild(anaLineChart(pr.skill, { line: q => q.v, unit: "", dec: 1, minSpan: 2, label: "實力隨場次的變化",
+    tip: q => "第 " + q.n + " 場（" + day(q.at) + "）<br>實力 <b>" + q.v.toFixed(1) + "</b>" }));
+  if (!pr.bands.length){ p('<span class="hint">同一個難度範圍玩滿 5 場後，會再畫同難度的準確率。</span>'); return; }
+  let b = pr.bands.find(z => z.lo === anaBandSel) || pr.bands.reduce((m, z) => z.pts.length > m.pts.length ? z : m);
+  p("<b>同難度準確率</b>：線是最近 5 場平均，點是每一場。");
+  const row = document.createElement("div"); row.className = "ana-bands"; row.setAttribute("role", "group"); row.setAttribute("aria-label", "推算難度範圍");
+  for (const z of pr.bands){
+    const bt = document.createElement("button"); bt.type = "button"; bt.textContent = "推算 " + z.lo + "–" + z.hi + "（" + z.pts.length + " 場）";
+    bt.classList.toggle("selected", z === b);
+    bt.addEventListener("click", () => { anaBandSel = z.lo; anaRenderProgress(host, pr); });
+    row.appendChild(bt);
+  }
+  host.appendChild(row);
+  host.appendChild(anaLineChart(b.pts, { line: q => q.avg, dots: true, unit: "%", dec: 1, minSpan: 4, max: 100.5, label: "同難度準確率隨場次的變化",
+    tip: q => "第 " + q.n + " 場（" + day(q.at) + "）" + escapeHtml(String(q.title).slice(0, 24)) + "<br>準確率 <b>" + q.v.toFixed(1) + "%</b>・5 場平均 " + q.avg.toFixed(1) + "%" }));
+}
 const anaPct = v => (v * 100).toFixed(1) + "%";
 const anaBar = (frac, cls) => '<span class="ana-bar"><span class="' + (cls || "") + '" style="width:' + Math.round(Math.max(0, Math.min(1, frac)) * 100) + '%"></span></span>';
 async function renderAnalysis(){
@@ -360,7 +458,8 @@ async function renderAnalysis(){
     h += '<p class="hint">數字是「比推算難度預期好多少」，0 是剛好符合預期。</p>';
   } else h += "<p class=\"hint\">需要用兩種以上的速度各玩 4 場以上才比得出來。</p>";
   parts.push(h);
-  box.innerHTML = parts.join("");
+  box.innerHTML = '<div id="anaProgress"></div>' + parts.join("");
+  anaRenderProgress(document.getElementById("anaProgress"), a.progress);
   const ao = document.getElementById("anaApplyOffset");
   if (ao) ao.addEventListener("click", () => {
     settings.offsetMs = a.timing.ideal;

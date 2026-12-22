@@ -640,6 +640,7 @@ function syncBga(t){
   if (bgaState.avi){ bgaState.avi.pump(target); return; }
   if (!bgaState.videoReady) return;
   const v = $("bgaVideo");
+  if (v.playbackRate !== playRate) v.playbackRate = playRate;
   if (state === "playing" && target >= 0){
     if (v.paused && !v.ended) v.play().catch(() => {});
     if (v.readyState >= 1 && !v.seeking && Math.abs(v.currentTime - target) > 0.4){

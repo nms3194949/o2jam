@@ -449,7 +449,39 @@ async function scoreExportAll(){
     .map(n => idbReq(tx.objectStore(n).getAll())));
   return { app: SCORE_BACKUP_APP, schema: SCORE_SCHEMA, exportedAt: new Date().toISOString(),
            deviceId: await scoreDeviceId(), chartIdVersion: CHART_ID_VERSION, rulesetVersion: RULESET_VERSION,
-           runs, legacy, aliases, charts };
+           runs, legacy, aliases, charts, details: await scoreLoadDetails(Infinity) };
+}
+/* one per-note detail from a backup file → clean object, or null */
+function scoreValidateDetail(d){
+  if (!d || typeof d !== "object" || typeof d.runId !== "string" || !/^[A-Za-z0-9-]{8,64}$/.test(d.runId)) return null;
+  const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+  const num = (v, def) => typeof v === "number" && isFinite(v) ? v : def;
+  if (!int(d.at, 1577836800000, Date.now() + 86400000)) return null;
+  const n = typeof d.ks === "string" ? d.ks.length : 0;
+  if (!n || n > 100000 || !/^[CGBM]+$/.test(d.ks)) return null;
+  const arr = (a, ok) => Array.isArray(a) && a.length === n && a.every(ok);
+  if (!arr(d.lanes, v => int(v, 0, 6)) || !arr(d.tags, v => int(v, 0, 255)) || !arr(d.dts, v => v === null || int(v, -999, 999))) return null;
+  const mt = Array.isArray(d.mt) && d.mt.length <= n && d.mt.every(v => int(v, -60000, 7200000)) ? d.mt.slice() : null;
+  return { runId: d.runId, at: d.at, chartId: typeof d.chartId === "string" && /^c1:[0-9a-f]{64}$/.test(d.chartId) ? d.chartId : null,
+           legacyKey: typeof d.legacyKey === "string" ? d.legacyKey.slice(0, 600) : null,
+           keys: typeof d.keys === "string" ? d.keys.slice(0, 8) : null, offsetMs: num(d.offsetMs, 0), speed: num(d.speed, 0),
+           notes: int(d.notes, 0, 1000000) ? d.notes : n, acc: num(d.acc, 0), clear: !!d.clear,
+           lanes: d.lanes.slice(), tags: d.tags.slice(), ks: d.ks, dts: d.dts.slice(), ...(mt ? { mt } : {}) };
+}
+/* add the details this device does not have; what it has is never changed */
+async function scoreImportDetails(list){
+  const res = { added: 0, invalid: 0 };
+  if (!Array.isArray(list) || !list.length) return res;
+  const db = await anaDb(), tx = db.transaction("runDetails", "readwrite"), done = idbDone(tx), st = tx.objectStore("runDetails");
+  const have = new Set(await idbReq(st.getAllKeys()));
+  for (const raw of list){
+    const d = scoreValidateDetail(raw);
+    if (!d){ res.invalid++; continue; }
+    if (have.has(d.runId)) continue;
+    have.add(d.runId); st.put(d); res.added++;
+  }
+  await done;
+  return res;
 }
 const csvCell = v => {
   const s = v == null ? "" : String(v);
@@ -576,6 +608,8 @@ async function scoreImport(data){
   await done;
   if (pairs.size) await recomputeSummaries([...pairs.values()]);
   await scoreIndexLoad();          /* aliases / legacy rows may have changed */
+  const det = await scoreImportDetails(data.details);
+  res.detailsAdded = det.added; res.detailsInvalid = det.invalid;
   if (res.added && typeof scoreSyncSoon === "function") scoreSyncSoon();
   return res;
 }
@@ -584,7 +618,7 @@ setTimeout(() => { scoreIndexLoad(); }, 1200);
 /* ---- 遊玩分析: per-note detail of one official run ----
    Kept in a database of its own ("o2jam-analysis"), so the score
    database's version never changes (an open older tab would block that);
-   this device only, never synced or exported. */
+   not part of the cloud sync; the 成績備份 file carries it (details). */
 let anaDbPromise = null;
 function anaDb(){
   if (anaDbPromise) return anaDbPromise;

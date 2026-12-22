@@ -8,7 +8,7 @@ let settings = { diff:"normal", speed:1.0, offsetMs:0, musicOffsetMs:0, volume:0
                  bgaFit:"contain", /* contain=完整顯示, cover=填滿裁切 */
                  colWidths:null, /* song table column px widths, null=default */
                  autoRecord:false, recOverlay:true, recMarker:true,
-                 bgStyle:1, noteStyle:0, show5k:false, pctMin:null, pctMax:null, scoreAllRules:false, scoreSync:false, judgeMode:"bpm", scrollMode:"bpm", endAfterLastNote:true, keyTiming:"press", audioCacheMB:512, cloudBase:"https://lib.momowinwin.com", cloudAuto:false, cloudCacheMB:2048, libAutoLoad:true, perfHud:false, perfAutoReport:false, timingDisp:"gb", errorBar:true, ringLane:"none", ringVis:"none", preview:true, keys:DEFAULT_KEYS.slice() };
+                 bgStyle:1, noteStyle:0, show5k:false, pctMin:null, pctMax:null, scoreAllRules:false, scoreSync:false, judgeMode:"bpm", scrollMode:"bpm", endAfterLastNote:true, keyTiming:"press", audioCacheMB:512, cloudBase:"https://lib.momowinwin.com", cloudAuto:false, cloudCacheMB:2048, libAutoLoad:true, perfHud:false, perfAutoReport:false, timingDisp:"gb", errorBar:true, ringLane:"none", ringVis:"none", preview:true, levelSongs:true, keys:DEFAULT_KEYS.slice() };
 /* Settings that used to exist and were removed (Visual Fidelity Lab, look
    sliders, mix headroom). They are never read from old localStorage or
    settings files and never written back (settings is an allowlist built
@@ -23,6 +23,8 @@ let state = "idle";             // idle | playing | paused | finished
 let chart = [], chartData = null, duration = 0, songTitle = "";
 let playEntry = null, playMissDmg = null; /* fixed at startGame: clicking another row mid-song must not swap keysounds/damage */
 const activeEntry = () => (state !== "idle" && playEntry) ? playEntry : selEntry();
+let practice = null;            // 段落練習 running now (js/practice.js)
+let playRate = 1;               // chart seconds per real second (< 1 only in 段落練習)
 let startAt = 0, stats = null, starting = false;
 let laneDown = new Array(7).fill(false);
 let autoBeamUntil = new Array(7).fill(0); /* autoplay key-beam flash expiry (performance.now) */

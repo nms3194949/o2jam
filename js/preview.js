@@ -91,12 +91,22 @@ async function startPreview(entry, ch, token){
   if (token !== preview.token || (state !== "idle" && state !== "finished") || starting) return;
   if (!previewPanelOpen()) return;
 
+  /* 各歌音量一致: the remembered gain, or a quick measurement of just this part */
+  loudApply(null);
+  let level = loudGainOf(entry, ch);
+  if (settings.levelSongs !== false && !loudMap.has(loudKeyOf(entry, ch))){
+    try{
+      const m = await loudMeasurePlan(plan.map(ev => ({ time: ev.time, vol: ev.vol, pan: ev.pan, buffer: ev.buffer || previewSample(entry, ev.sampleId) })), startPt, endPt);
+      level = Math.pow(10, loudGainDb(m) / 20);
+    }catch(e){}
+    if (token !== preview.token || (state !== "idle" && state !== "finished") || starting || !previewPanelOpen()) return;
+  }
   const gn = actx.createGain();
   gn.connect(bgmGain || master);
   const t0 = actx.currentTime + 0.08;
   gn.gain.setValueAtTime(0, t0);
-  gn.gain.linearRampToValueAtTime(0.85, t0 + PREVIEW_FADE);
-  gn.gain.setValueAtTime(0.85, t0 + PREVIEW_LEN - PREVIEW_FADE);
+  gn.gain.linearRampToValueAtTime(0.85 * level, t0 + PREVIEW_FADE);
+  gn.gain.setValueAtTime(0.85 * level, t0 + PREVIEW_LEN - PREVIEW_FADE);
   gn.gain.linearRampToValueAtTime(0, t0 + PREVIEW_LEN);
   preview.gain = gn;
   let started = 0;

@@ -74,7 +74,7 @@ function draw(now){
      old O2Mania recording of the same song: 1596 px field at 2710 px/s =
      589 ms visible; the remake showed 486 ms with 1.65/speed, so the
      constant is 1.65 × 589 / 486 ≈ 2.0. Judgement and audio are untouched. */
-  const approach = LOOKAHEAD_S / settings.speed;
+  const approach = LOOKAHEAD_S / settings.speed * playRate;   /* 段落練習: notes keep their speed on screen, only their spacing grows */
   const pxPerSec = judgeY / approach;
   const ts = t > -1 ? scrollOf(t) : t;           /* scroll position now (變速) */
 
@@ -596,6 +596,7 @@ function draw(now){
     g.shadowBlur = 0;
   }
   if (beatTest && (state === "playing" || state === "paused")) drawBeatTestHud(now);
+  if (practice && (state === "playing" || state === "paused")) drawPracticeHud();
   else if (autoHint && (state === "playing" || state === "paused")) drawAutoHint(now);
   drawRecOverlay(now);
 }

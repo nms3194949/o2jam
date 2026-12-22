@@ -1,6 +1,6 @@
 "use strict";
 /* ---------------- audio ---------------- */
-let actx = null, master = null, keyGain = null, bgmGain = null, noiseBuf = null, masterLimiter = null, headroom = null;
+let actx = null, master = null, keyGain = null, bgmGain = null, noiseBuf = null, masterLimiter = null, headroom = null, songGain = null;
 /* fixed −12 dB mix headroom before the limiter (the player-facing option was removed) */
 const MIX_HEADROOM_DB = -12;
 const headroomGain = () => Math.pow(10, MIX_HEADROOM_DB / 20);
@@ -33,9 +33,11 @@ function ensureAudio(){
      (WilliamTell HX peaks at +11.6 dBFS when rendered raw), so the sum
      must be lowered BEFORE the output stage or it clips / gets limited,
      which is what changed the tone. A fixed headroom keeps every song's
-     internal balance exactly as authored; it is not per-song normalisation. */
+     internal balance exactly as authored. In front of it, songGain levels
+     whole songs against each other (one number per chart, js/loudness.js). */
   headroom = actx.createGain(); headroom.gain.value = headroomGain();
-  master.connect(headroom); headroom.connect(comp); comp.connect(actx.destination);
+  songGain = actx.createGain();
+  master.connect(songGain); songGain.connect(headroom); headroom.connect(comp); comp.connect(actx.destination);
   /* same mix the speakers get (BGM + keysound), tapped for recording;
      a parallel branch, so speaker output is untouched */
   try{ recDest = actx.createMediaStreamDestination(); comp.connect(recDest); }

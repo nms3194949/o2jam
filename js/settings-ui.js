@@ -313,6 +313,7 @@ function syncThumbGrids(){
 }
 function applySettingsToUI(){
   if ($("previewOn")) $("previewOn").checked = settings.preview !== false;
+  if ($("levelSongsOn")){ $("levelSongsOn").checked = settings.levelSongs !== false; loudInfo(); }
   if ($("autoPlayOn")) $("autoPlayOn").checked = !!settings.autoPlay;
   const segSel = (id, attr, val) => document.querySelectorAll("#" + id + " button").forEach(el =>
     el.classList.toggle("selected", el.dataset[attr] === val));

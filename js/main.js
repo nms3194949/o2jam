@@ -408,6 +408,12 @@ $("ringVisSeg").addEventListener("click", e => {
 $("autoPlayOn").addEventListener("change", e => {
   if (!!settings.autoPlay !== e.target.checked) toggleAutoPlay();
 });
+$("levelSongsOn").addEventListener("change", async e => {
+  settings.levelSongs = e.target.checked; e.target.blur();
+  const run = state === "playing" || state === "paused";
+  loudApply(run ? playEntry : null, chartData);
+  if (!run && selEntry()) schedulePreview(selEntry(), selChart());
+});
 $("previewOn").addEventListener("change", e => {
   settings.preview = e.target.checked;
   if (!settings.preview) stopPreview(true);
@@ -551,6 +557,7 @@ function applySettingsObject(s){
     if (["none","mirror","random"].includes(s.ringLane)) settings.ringLane = s.ringLane;
     if (["none","hidden","sudden","dark"].includes(s.ringVis)) settings.ringVis = s.ringVis;
     if (typeof s.preview === "boolean") settings.preview = s.preview;
+    if (typeof s.levelSongs === "boolean") settings.levelSongs = s.levelSongs;
     if (Array.isArray(s.keys) && s.keys.length === 7 &&
         s.keys.every(k => typeof k === "string" && k.length) &&
         new Set(s.keys).size === 7) settings.keys = s.keys.slice();
@@ -853,12 +860,6 @@ $("djCmpBtn2").addEventListener("click", e => { e.currentTarget.blur(); djmaxCom
 $("mania5kBtn").addEventListener("click", e => { e.currentTarget.blur(); mania5kScan(); });
 
 /* ---------------- S02 成績備份 / 還原 ---------------- */
-function downloadText(text, name, type){
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([text], { type }));
-  a.download = name; a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-}
 const scoreFileStamp = () => { const d = new Date(); return d.getFullYear() + String(d.getMonth() + 1).padStart(2, "0") + String(d.getDate()).padStart(2, "0"); };
 async function scoreBackupInfo(prefix){
   try{
@@ -871,10 +872,10 @@ async function scoreExportClick(kind, btn){
   btn.blur();
   try{
     const data = await scoreExportAll();
-    if (kind === "json") downloadText(JSON.stringify(data, null, 1), "o2jam-scores-" + scoreFileStamp() + ".json", "application/json");
-    else if (kind === "runs") downloadText(scoreRunsCsv(data), "o2jam-scores-runs-" + scoreFileStamp() + ".csv", "text/csv");
-    else downloadText(scoreSummaryCsv(data), "o2jam-scores-summary-" + scoreFileStamp() + ".csv", "text/csv");
-    scoreBackupInfo("已匯出。");
+    if (kind === "json") downloadText("o2jam-scores-" + scoreFileStamp() + ".json", JSON.stringify(data), "application/json");
+    else if (kind === "runs") downloadText("o2jam-scores-runs-" + scoreFileStamp() + ".csv", scoreRunsCsv(data), "text/csv");
+    else downloadText("o2jam-scores-summary-" + scoreFileStamp() + ".csv", scoreSummaryCsv(data), "text/csv");
+    scoreBackupInfo(kind === "json" ? "已匯出，含 " + data.details.length + " 場的逐音紀錄。" : "已匯出。");
   }catch(e){ $("scoreBackupInfo").textContent = "匯出失敗：" + (e && e.message || e); }
 }
 $("scoreExportJsonBtn").addEventListener("click", e => scoreExportClick("json", e.currentTarget));
@@ -890,7 +891,10 @@ $("scoreImportInput").addEventListener("change", async e => {
       (r.deleted ? "、套用刪除 " + r.deleted + " 場" : "") +
       (r.conflict ? "、同 ID 內容不同而保留原資料 " + r.conflict + " 場" : "") +
       (r.invalid ? "、無法匯入 " + r.invalid + " 筆（" + r.reasons.join("；") + "）" : "") +
-      (r.legacyAdded ? "、舊格式紀錄 " + r.legacyAdded + " 筆" : "") + "。");
+      (r.legacyAdded ? "、舊格式紀錄 " + r.legacyAdded + " 筆" : "") +
+      (r.detailsAdded ? "、逐音紀錄 " + r.detailsAdded + " 場" : "") +
+      (r.detailsInvalid ? "、逐音紀錄格式不對略過 " + r.detailsInvalid + " 場" : "") + "。");
+    if (r.detailsAdded && typeof recoRefresh === "function") recoModel.anaDone = false;
     renderLibrary();
   }catch(err){ $("scoreBackupInfo").textContent = "匯入失敗：" + (err && err.message || err); }
 });

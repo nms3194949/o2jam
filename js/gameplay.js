@@ -242,6 +242,7 @@ function noteOutOfWindow(lane, t, nextInLane){
   const late = t - laneMissedAt[lane];
   if (late >= 0 && late <= OUT_RANGE && (dt == null || late < -dt)) dt = late;     /* positive: late */
   if (dt == null) return;
+  dt /= playRate;
   if (!stats.outErrs) stats.outErrs = [];
   stats.outErrs.push(dt);
   outFx = { dt, at: performance.now() };
@@ -343,6 +344,9 @@ function renderKeysGuide(){
   });
 }
 async function startGame(){
+  /* F6 / R / 重新開始 during 段落練習 restarts the same section */
+  if (practice && !practicePending && (state === "playing" || state === "paused") && selEntry() === practice.entry && selChart() === practice.ch)
+    practicePending = { entry: practice.entry, ch: practice.ch, a: practice.a, b: practice.b, rate: practice.rate };
   if (starting) return;
   stopPreview(true);
   if (selEntry() && selEntry().cloudPending){
@@ -385,22 +389,39 @@ async function startGame(){
       } finally{ btn.textContent = old; }
     }
   } finally{ starting = false; }
+  /* 段落練習: this run's section and its (slowed) music, ready before the clock is set */
+  let prac = practicePending; practicePending = null;
+  if (prac && (prac.entry !== entry || prac.ch !== ch)) prac = null;
+  if (!prac && typeof pracDrop === "function") pracDrop();
+  starting = true;
+  try{
+    await loudEnsure(entry, ch);          /* measured once per chart, then remembered */
+    if (prac){
+      const btn = $("startBtn"), old = btn.textContent;
+      showToast("準備練習段落中…");
+      try{ prac.music = await pracMusic(prac); } finally{ btn.textContent = old; }
+    }
+  }catch(e){ showToast("段落練習準備失敗：" + (e && e.message || e)); return; }
+  finally{ starting = false; }
   measureAudioLatency();
   $("latencyInfo").textContent = "目前偵測輸出延遲約 " +
     Math.round(audioLatency * 1000) + " ms，已自動補償。";
   stopAllSources();
   stopPreview(true);
+  loudApply(entry, ch);
+  practice = null; playRate = prac ? prac.rate : 1;
   playSession++; clearKeyVoices();
   /* run settings are fixed for the whole run */
   runKeyTiming = settings.keyTiming === "chart" ? "chart" : "press";
   chartData = ch;
   playEntry = entry; playMissDmg = DIFFS[settings.diff].missDmg;
   if (typeof touchEntry === "function") touchEntry(entry);
-  chart = ch.notes.map(n => ({ ...n, state:"pending" }));
+  chart = (prac ? ch.notes.filter(n => n.time >= prac.a && n.time < prac.b) : ch.notes).map(n => ({ ...n, state:"pending" }));
   applyLaneRing(chart, chartKeyMode(entry, ch) === "5K");
   chart.sort((a, b) => a.time - b.time || a.lane - b.lane);
   duration = ch.duration; songTitle = songDisplayTitle(entry);
   JW = judgeWindowsFor(entry, ch);
+  if (prac) for (const k of ["COOL", "GOOD", "BAD"]) JW[k] *= playRate;   /* same real milliseconds */
   buildScrollMap(ch);
   for (const n of chart){ n.sp = scrollOf(n.time); n.sq = n.dur ? scrollOf(n.time + n.dur) : n.sp; }
   if (beatTest) endBeatTest();
@@ -421,8 +442,8 @@ async function startGame(){
   stats.usedAuto = !!settings.autoPlay;     /* sticky: setAutoPlay() only ever sets it true */
   stats.beatTest = !!beatTest;              /* 節拍測試 never counts, independent of autoplay */
   autoHint = null;
-  if (stats.usedAuto && !beatTest) armAutoHint();
-  if (typeof perfRunStarted === "function") setTimeout(perfRunStarted, 0);
+  if (stats.usedAuto && !beatTest && !prac) armAutoHint();
+  if (typeof perfRunStarted === "function" && !prac) setTimeout(perfRunStarted, 0);
   stats.run = { keyTiming: runKeyTiming, judgeMode: settings.judgeMode || "bpm",
                 ringLane: settings.ringLane || "none", ringVis: settings.ringVis || "none",
                 death: !!settings.death, speed: settings.speed,
@@ -430,21 +451,29 @@ async function startGame(){
                 keys: chartKeyMode(entry, ch), rulesVersion: 2 };
   /* S01: fix the run's identity + ruleset now (the chart fingerprint is
      hashed in the background while the song plays) */
-  scoreRun = (!beatTest && typeof scoreRunBegin === "function")
+  scoreRun = (!beatTest && !prac && typeof scoreRunBegin === "function")
     ? scoreRunBegin(entry, ch, entry.charts.indexOf(ch), stats.run, playMissDmg) : null;
-  noteLog = (!beatTest && !settings.autoPlay) ? [] : null;
+  noteLog = (!beatTest && !prac && !settings.autoPlay) ? [] : null;
   if ($("resultAdvice")) $("resultAdvice").hidden = true;
   laneDown.fill(false); particles = []; flares = [];
   judgeFx = { kind:"", at:0 };
-  startAt = actx.currentTime + 1.5;
+  if (prac){
+    practice = Object.assign(prac, { base: chart, run: stats.run, round: 1, last: null, best: null, voice: null });
+    practiceRound(true);
+  } else startAt = actx.currentTime + 1.5;
   state = "playing";
   prepareBga(entry, ch);
   closeMenus();
   setOverlayHidden("menuOverlay", true);
   setOverlayHidden("pauseOverlay", true);
   setOverlayHidden("resultOverlay", true);
+  $("practiceOverlay").hidden = true;
+  $("pauseAdjustBtn").hidden = !practice;
+  $("restartBtn").textContent = practice ? "↻ 這一段重新開始（F6）" : "↻ 重新開始（F6）";
   closePanelMobile();
-  if (hasKeysounds(entry)){
+  if (practice){
+    /* its music is one buffer, started by practiceRound() */
+  } else if (hasKeysounds(entry)){
     const hasAudio = entry.samples && [...entry.samples.values()].some(s => s.buffer);
     schedEvents = hasAudio
       ? ch.autoplay.map(e => ({ time:e.time, kind:"sample", sampleId:e.sampleId, vol:e.vol, pan:e.pan }))
@@ -464,7 +493,7 @@ async function startGame(){
     schedTimer = setInterval(schedulerTick, 25);
     schedulerTick();
   }
-  if (settings.autoRecord){
+  if (settings.autoRecord && !practice){
     if (recState) stopRecording(); /* restart: close out the previous take */
     startRecording(); /* marker lands in the 1.5 s countdown */
   }
@@ -534,6 +563,7 @@ function resumeGame(){
 function quitToMenu(toList){
   toList = toList === true;
   scoreRun = null;               /* S01: a run left early is never recorded */
+  practice = null; playRate = 1;
   playSession++;
   endFade = false;
   if (typeof applyVolumes === "function") applyVolumes();
@@ -564,6 +594,10 @@ function finishGame(failed){
   const wasBeatTest = !!beatTest;
   if (beatTest) endBeatTest();
   stats.failed = !!failed;
+  /* 段落練習 suggests the part missed most */
+  if (noteLog && playEntry && chartData)
+    pracLast = { key: pracKeyOf(playEntry, chartData), times: noteLog.filter(x => (x[1] === "M" || x[1] === "B") && chart[x[0]]).map(x => chart[x[0]].time + (x[3] ? chart[x[0]].dur || 0 : 0)) };
+  $("resultPracticeBtn").hidden = !(!wasBeatTest && pracLast && pracLast.times.length && playEntry && chartData && pracLast.key === pracKeyOf(playEntry, chartData) && pracCan(playEntry, chartData));
   pauseBga();
   stopAllSources();
   endFade = false;
@@ -614,7 +648,7 @@ function finishGame(failed){
           cool: stats.cool, good: stats.good, bad: stats.bad, miss: stats.miss, pillsUsed: stats.pillsUsed,
           lifeZero: !!stats.lifeZero, clear: !failed, fc, notes: chart.length })
           .then(res => {
-            /* 遊玩分析: keep this run's per-note judgements (this device only) */
+            /* 遊玩分析: keep this run's per-note judgements */
             if (res && res.ok && runLog && typeof analysisSaveRun === "function")
               analysisSaveRun(ctx, res, runLog, runChart, { acc, clear: !failed, lifeZero: !!stats.lifeZero });
             if (state === "finished" && scoreRun === ctx) showOfficialRecord(res, fc);
@@ -659,8 +693,10 @@ function finishGame(failed){
    musicOffsetMs > 0 = music earlier: notes reach the line later
    relative to the heard beat. offsetMs (judgement) stays separate. */
 const rawSongTime = () => actx
-  ? actx.currentTime - audioLatency - startAt - settings.musicOffsetMs / 1000
+  ? (actx.currentTime - audioLatency - startAt - settings.musicOffsetMs / 1000) * playRate
   : -99;
+/* AudioContext time at which chart time t is sounded */
+const ctxAt = t => startAt + t / playRate;
 /* Smooth play clock. AudioContext.currentTime advances in audio-callback
    steps (often 5–20 ms on Windows), so reading it every frame made notes
    move in uneven jumps even at high FPS. While playing, the clock runs on
@@ -676,7 +712,7 @@ function songTime(){
   if (playClock.t == null || playClock.session !== playSession){
     playClock.t = raw; playClock.at = p; playClock.session = playSession; return raw;
   }
-  const dt = Math.max(0, (p - playClock.at) / 1000);
+  const dt = Math.max(0, (p - playClock.at) / 1000) * playRate;
   let v = playClock.t + dt;
   const err = raw - v;
   if (Math.abs(err) > 0.045) v = raw;                /* big jump: follow the audio clock, either way */
@@ -687,7 +723,7 @@ function songTime(){
   playClock.t = v; playClock.at = p;
   return v;
 }
-const judgeTime = () => songTime() + settings.offsetMs / 1000;
+const judgeTime = () => songTime() + settings.offsetMs / 1000 * playRate;
 
 /* ---------------- judgement ----------------
    O2Jam measures its windows in beats, not milliseconds, so slow songs
@@ -745,6 +781,7 @@ function applyJudge(kind, lane, dt){
     }
   } else stats.coolRun = 0;
   judgeFx = { kind, at: performance.now(), dt: dt == null ? null : dt };
+  if (practice) stats.life = 100;               /* 段落練習: no LIFE */
   if (stats.life <= 0){
     stats.lifeZero = true;
     if (settings.death && state === "playing") finishGame(true);
@@ -759,7 +796,7 @@ function eventJudgeTime(ts){
   if (ts == null || !isFinite(ts)) return t;
   const lag = (performance.now() - ts) / 1000;
   if (typeof perfNoteInputLag === "function") perfNoteInputLag(lag);
-  return t - Math.max(0, Math.min(0.1, lag));
+  return t - Math.max(0, Math.min(0.1, lag)) * playRate;
 }
 /* ---- T01: note index ----
    The judgement and draw loops used to walk the whole chart every frame
@@ -892,13 +929,13 @@ function pressLane(lane, ts){
       /* pressed before the scheduler reached this note (large offsets):
          still sound it on the chart time, never at the press */
       best.keyScheduled = true;
-      best.keyHandle = playSample(best.sampleId, Math.max(startAt + best.time, actx.currentTime),
+      best.keyHandle = playSample(best.sampleId, Math.max(ctxAt(best.time), actx.currentTime),
                                   best.vol, best.pan, true, "chart-early") || null;
     } else playLaneSound(lane, best, false);
   }
   best.state = best.dur > 0 ? "holding" : "done";
   noteLeftPending(best);
-  const dtSigned = t - best.time;                /* + = pressed late */
+  const dtSigned = (t - best.time) / playRate;                /* + = pressed late */
   stats.errs.push({ dt: dtSigned, k: kind });
   if (noteLog) noteLog.push([best._i, kind[0], Math.round(dtSigned * 1000), 0]);
   applyJudge(kind, lane, dtSigned);
@@ -911,7 +948,7 @@ function releaseLane(lane, ts){
   /* T01: held notes only (chart order), not the whole chart */
   for (const n of noteHoldList().slice()){ perfScan.input++;
     if (n.lane === lane && n.state === "holding"){
-      const done = t >= n.time + n.dur - 0.13;
+      const done = t >= n.time + n.dur - 0.13 * playRate;
       n.state = done ? "done" : "broken"; /* grey body keeps falling */
       if (noteLog) noteLog.push([n._i, done ? "C" : "M", null, 1]);
       applyJudge(done ? "COOL" : "MISS", lane);
@@ -921,7 +958,8 @@ function releaseLane(lane, ts){
 function updateNotes(){
   if (state !== "playing") return;
   const t = judgeTime();
-  const rawT = actx ? actx.currentTime - startAt : t; /* schedule-clock position */
+  if (practice && songTime() > practice.end){ practiceRound(false); return; }   /* next round */
+  const rawT = actx ? (actx.currentTime - startAt) * playRate : t; /* schedule-clock position */
   /* T01: same checks as the old whole-chart loop, in the same chart
      order, but only over (1) long notes still held from before the first
      pending note and (2) the notes from the first pending note up to the
@@ -949,7 +987,7 @@ function updateNotes(){
         rawT >= n.time - 0.25 &&
         (hasKeysounds(activeEntry())) && n.sampleId != null){
       n.keyScheduled = true;
-      n.keyHandle = playSample(n.sampleId, Math.max(startAt + n.time, actx.currentTime),
+      n.keyHandle = playSample(n.sampleId, Math.max(ctxAt(n.time), actx.currentTime),
                                n.vol, n.pan, true, settings.autoPlay ? "autoplay" : "chart") || null;
     }
     if (settings.autoPlay && n.state === "pending" && t >= n.time){
