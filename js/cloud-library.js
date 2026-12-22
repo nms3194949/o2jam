@@ -309,9 +309,11 @@ async function cloudConnect(){
     const idx = await res.json();
     if (!idx || !Array.isArray(idx.songs)) throw new Error("索引格式不正確");
     cloudDrop5k(idx);
+    const dups = cloudDropDuplicates(idx);
     cloud.index = idx;
     const added = cloudAddPlaceholders(idx);
-    cloud.status = "已連線：雲端 O2Jam " + idx.songs.length + " 首、DJMAX " + (idx.djmax || []).length + " 譜、BMS " + (idx.bms || []).length + " 譜，新增 " + added + " 首到歌單（本機已有的不重複列出）";
+    cloud.status = "已連線：雲端 O2Jam " + idx.songs.length + " 首、DJMAX " + (idx.djmax || []).length + " 譜、BMS " + (idx.bms || []).length + " 譜，新增 " + added + " 首到歌單（本機已有的不重複列出）" +
+      (dups ? "；木星版與原始曲庫譜面相同的 " + dups + " 首已下架" : "");
     renderLibrary(); refreshMenu();
     bootMark("雲端曲庫連線完成");
   }catch(e){
@@ -326,6 +328,51 @@ function cloudDrop5k(idx){
   if (Array.isArray(idx.bms)) idx.bms = idx.bms.filter(b => !bmsIs5kChart(b.keyMode));
   if (Array.isArray(idx.djmax)) idx.djmax = idx.djmax.filter(d => !djIs5kChart(d.pt, d.mode));
   return idx;
+}
+/* 木星 songs that are the same song as one in the player's own Music
+   folder (usually only the title was translated, e.g. [国服]…) are not
+   offered; the Music one stays. "Same" means every difficulty's chart
+   fingerprint (all notes, times, keysounds, tempo) is already in Music,
+   so a version with even one different chart stays listed. Copies inside
+   木星 itself are reduced to one, preferring a title without a [tag].
+   Works on any index, uploaded files are not touched. Records follow the
+   chart fingerprint by themselves; favourites are moved to the kept song.
+   Returns how many songs were dropped. */
+function cloudDropDuplicates(idx){
+  const idsOf = s => (s.chartIds || []).filter(Boolean);
+  const own = new Map();                         /* chartId → { s, i } in Music */
+  for (const s of idx.songs) if (s.folder === "Music")
+    (s.chartIds || []).forEach((id, i) => { if (id && !own.has(id)) own.set(id, { s, i }); });
+  const drop = new Map();                        /* dropped song → chartId → { s, i } */
+  const groups = new Map();
+  for (const s of idx.songs){
+    if (s.folder !== "jupiter") continue;
+    const ids = idsOf(s);
+    if (!ids.length) continue;
+    if (ids.every(id => own.has(id))){ drop.set(s, id => own.get(id)); continue; }
+    const k = s.chartIds.join();
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(s);
+  }
+  for (const g of groups.values()){
+    if (g.length < 2) continue;
+    const keep = g.find(s => !/^\s*\[/.test(s.title || "")) || g[0];
+    for (const s of g) if (s !== keep) drop.set(s, id => ({ s: keep, i: keep.chartIds.indexOf(id) }));
+  }
+  if (!drop.size) return 0;
+  for (const [s, find] of drop)
+    (s.chartIds || []).forEach((id, i) => {
+      for (const key of ["cloud:" + s.folder + "/" + s.base + ":" + i,
+                         "ojn:" + (cloudLocalPrefix(s.folder) + s.base).toLowerCase() + ":" + i]){
+        if (!favorites.has(key)) continue;
+        const to = id && find(id);
+        if (!to) continue;
+        favorites.delete(key);
+        favorites.add("cloud:" + to.s.folder + "/" + to.s.base + ":" + to.i);
+      }
+    });
+  idx.songs = idx.songs.filter(s => !drop.has(s));
+  return drop.size;
 }
 function cloudAddPlaceholders(idx){
   library = library.filter(e => !e.cloudPending);
