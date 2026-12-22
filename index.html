@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=1" />
 <link rel="manifest" href="manifest.webmanifest?v=1" />
 <meta name="theme-color" content="#050b1c" />
-<meta name="o2jam-build" content="20261222-4">
+<meta name="o2jam-build" content="20261222-5">
 <title>O2Jam 復刻遊戲</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -21,7 +21,7 @@
      did the same, but only after this stylesheet had downloaded) -->
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <noscript><link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet"></noscript>
-<link rel="stylesheet" href="css/main.css?v=806b340b03">
+<link rel="stylesheet" href="css/main.css?v=786cba5b80">
 <!-- css/skin-sprites.css (settings-panel previews only) is added by main.js
      once the first screen is up, or when the panel is opened -->
 <meta name="o2jam-sprites" content="css/skin-sprites.css?v=6a190bb289">
@@ -172,6 +172,7 @@
           <span style="color:#ffb04d">BAD <i id="cBad">0</i></span>
           <span style="color:#c9d4dd">MISS <i id="cMiss">0</i></span>
         </div>
+        <div class="next-picks" data-next="result" hidden></div>
         <button class="big-btn" id="againBtn">↻ 再來一次（F6）</button>
         <button class="ghost-btn" id="backBtn">回到選曲</button>
       </div>
@@ -227,6 +228,7 @@
       <button type="button" data-scope="all" class="selected"><span class="dot"></span>所有檔案</button>
       <button type="button" data-scope="fav"><span class="dot"></span>收藏夾</button>
     </div>
+    <div class="next-picks strip" data-next="list" hidden></div>
     <div class="format-tabs" role="tablist" aria-label="格式分頁">
       <button type="button" data-tab="all" class="selected" role="tab">全部</button>
       <button type="button" data-tab="o2jam" role="tab">O2JAM</button>
@@ -270,6 +272,7 @@
             <option value="rec">★ 推薦（全部）</option><option value="rec-challenge">★ 推薦：挑戰</option>
             <option value="rec-practice">★ 推薦：弱點練習</option>
             <option value="rec-fresh">★ 推薦：相近新歌</option><option value="rec-comfort">★ 推薦：舒適</option>
+            <option value="rec-future">★ 推薦：未來目標</option>
           </select>
           <label class="diff-check" title="勾選：顯示每張譜在任何規則下的最佳成績；不勾：只看目前的判定/戒指/死亡判定設定"><input type="checkbox" id="scoreAllRulesOn">所有規則</label>
           <span class="pct-filter" id="pctFilter" title="只顯示「對你的難度」在這個範圍內的譜（含兩端），空白＝不限。有範圍時，還沒有百分比的譜（還在計算、或沒下載且索引沒有推算的雲端歌）會先隱藏">
@@ -708,7 +711,7 @@
 <script src="js/title-normalize.js?v=bb295e5d89"></script>
 <script src="js/parsers/ojn.js?v=4ce0e16fad"></script>
 <script src="js/parsers/bms.js?v=a9821cfccf"></script>
-<script src="js/gameplay.js?v=53ef074583"></script>
+<script src="js/gameplay.js?v=cb970674fe"></script>
 <script src="js/render.js?v=0290dce6e8"></script>
 <script src="js/hitfx.js?v=3332c4c7da"></script>
 <script src="js/record.js?v=37c6dd30f2"></script>
@@ -716,7 +719,7 @@
 <script src="js/video.js?v=511cb263b8"></script>
 <script src="js/djmax-bga.js?v=a0f14538ef"></script>
 <script src="js/parsers/pt.js?v=75bb910307"></script>
-<script src="js/songlist.js?v=dcde8c5dba"></script> <script src="js/score-center.js?v=a74ecb77a1"></script> <script src="js/preview.js?v=0541564b35"></script> <script src="js/recommend.js?v=1619ca5007"></script> <script src="js/analysis.js?v=f7cd8ea703"></script>
+<script src="js/songlist.js?v=dcde8c5dba"></script> <script src="js/score-center.js?v=a74ecb77a1"></script> <script src="js/preview.js?v=0541564b35"></script> <script src="js/recommend.js?v=bf0a81064f"></script> <script src="js/analysis.js?v=f7cd8ea703"></script> <script src="js/next-picks.js?v=3d4cc62573"></script>
 <script src="js/audio-cache.js?v=93f62e6dca"></script>
 <script src="js/perf.js?v=93484eaf7a"></script>
 <script src="js/library-store.js?v=50de40bc84"></script>

@@ -26,10 +26,12 @@
       its rating predicts is moved down (or up), at most 25 %, so the
       ratings fit this player more as they play.
    4. 推薦 filter: 挑戰 (a little above the skill and not yet mastered),
-      相近新歌 (never played, near the skill), 舒適 (a little below).
+      相近新歌 (never played, near the skill), 舒適 (a little below),
+      未來目標 (71–85 %: playable after some progress).
       With no plays yet it starts from the easier third of the library
       and says so. */
 const RECO_V = 2;   /* 2: long-note releases and holding counted where they happen */
+const RECO_HIST_V = "2b";   /* version of what the history shows (rating formula + recoOutcome scale) */
 const RECO_CACHE_KEY = "o2jam-remake:reco-ratings";
 const recoModel = { ready: false, skill: null, conf: 0, plays: 0, cold: true, adj: new Map(), adjN: new Map(), at: 0, weakTag: null };
 /* 升降紀錄: how each played chart's 推算 and the player's skill moved over
@@ -37,12 +39,12 @@ const recoModel = { ready: false, skill: null, conf: 0, plays: 0, cold: true, ad
    box and the 推薦 line). A point is added only when the shown value (one
    decimal) changes. Kept in this browser only; small and capped. */
 const RECO_HIST_KEY = "o2jam-remake:reco-history";
-let recoHist = { _v: 1, rv: RECO_V, charts: {}, skill: [] };
+let recoHist = { _v: 1, rv: RECO_HIST_V, charts: {}, skill: [] };
 try{
   const h = JSON.parse(localStorage.getItem(RECO_HIST_KEY) || "null");
-  /* a new rating formula (RECO_V) starts a clean history, so its one-time
+  /* a new formula (RECO_HIST_V) starts a clean history, so its one-time
      jump is not shown as the player getting better or worse */
-  if (h && h._v === 1 && h.rv === RECO_V && h.charts && Array.isArray(h.skill)) recoHist = h;
+  if (h && h._v === 1 && h.rv === RECO_HIST_V && h.charts && Array.isArray(h.skill)) recoHist = h;
 }catch(e){}
 function recoHistSave(){
   const keys = Object.keys(recoHist.charts);
@@ -321,11 +323,16 @@ function recoCloudRatingByChartId(cid){
 
 /* ---------- 2. skill + 3. feedback ---------- */
 const recoExpect = (R, S) => 1 / (1 + Math.exp((R - S) / (0.12 * S + 0.4)));
-/* success of one play: 1 = clear at ~95 % or better, 0 = failed */
+/* success of one play: 1 = clear at 96 % or better, 0 = 84 % or less /
+   failed; a run whose life hit zero (death rule off) counts a quarter.
+   Calibrated on the player's real runs: with the older, milder scale
+   (72–95 %) charts he survived only with the death rule off still showed
+   as 輕鬆 / 挑戰, so the recommendations were too hard. */
+const RECO_ACC_LO = 84, RECO_ACC_HI = 96;
 function recoOutcome(acc, clear, lifeZero){
   if (!clear) return 0;
-  const a = Math.max(0, Math.min(1, ((+acc || 0) - 72) / 23));
-  return lifeZero ? a * 0.4 : a;
+  const a = Math.max(0, Math.min(1, ((+acc || 0) - RECO_ACC_LO) / (RECO_ACC_HI - RECO_ACC_LO)));
+  return lifeZero ? a * 0.25 : a;
 }
 function recoFitSkill(obs, adj){
   const R = o => o.r * Math.exp(adj.get(o.key) || 0);
@@ -370,6 +377,9 @@ async function recoRefresh(){
     const obs = [];
     const runTimes = new Map();   /* legacyKey → finishedAt of official runs (dedupe with the old records) */
     const runs = await recoLoadRuns();
+    /* which formats the player actually plays (接下來可以試 follows it) */
+    recoModel.kinds = {};
+    for (const r of runs) if (!r.deleted && r.kind) recoModel.kinds[r.kind] = (recoModel.kinds[r.kind] || 0) + 1;
     for (const r of runs){
       if (r.deleted || r.valid === false || (r.eligibility && r.eligibility !== "official")) continue;
       const at = r.finishedAt || r.startedAt || now;
@@ -422,7 +432,7 @@ async function recoRefresh(){
     }
     const adjN = new Map();
     if (recoModel._byKey) for (const [k, v] of recoModel._byKey) adjN.set(k, v.n);
-    Object.assign(recoModel, { ready: true, skill, conf, plays: use.length, cold: !use.length || conf < 1.5, adj, adjN, at: now });
+    Object.assign(recoModel, { ready: true, skill, conf, plays: use.length, cold: !use.length || conf < 1.5, adj, adjN, at: now, lastAt: use.length ? use[0].at : 0 });
     if (recoModel._byKey && use.length) recoHistRecord(now, recoModel._byKey, skill);
     recoModel._byKey = null;
     if (recoModel.cold && !use.length) recoModel.skill = recoColdSkill();
@@ -432,6 +442,7 @@ async function recoRefresh(){
       analysisCompute().then(() => { if (typeof renderLibrary === "function") renderLibrary(); }).catch(() => {});
     }
     if (typeof renderLibrary === "function") renderLibrary();
+    if (typeof nextPicksUpdate === "function") nextPicksUpdate();
   } finally { recoRefreshBusy = false; }
 }
 /* no plays yet: start from the easier third of the library */
@@ -560,7 +571,8 @@ function recoPctArrowHtml(delta, small){
 const RECO_GROUPS = { challenge: { name: "挑戰", order: 0, center: 1.07, pc: 60 },
                       practice: { name: "弱點練習", order: 1, center: 0.88, pc: 35 },
                       fresh: { name: "相近新歌", order: 2, center: 0.93, pc: 40 },
-                      comfort: { name: "舒適", order: 3, center: 0.85, pc: 29 } };
+                      comfort: { name: "舒適", order: 3, center: 0.85, pc: 29 },
+                      future: { name: "未來目標", order: 4, center: 1.2, pc: 76 } };
 /* row: { entry, chartIdx, played, cleared, acc } → group key or null */
 function recoGroupOf(row){
   const S = recoModel.skill;
@@ -579,6 +591,7 @@ function recoGroupOf(row){
   if (!row.played && p >= 30 && p <= 50) return "fresh";
   if (p > 50 && p <= 70 && !mastered) return "challenge";
   if (p >= 20 && p < 38) return "comfort";
+  if (p > 70 && p <= 85 && !mastered) return "future";
   return null;
 }
 function recoSummaryText(){
@@ -592,5 +605,5 @@ function recoSummaryText(){
     ? "（上次 " + sc.prev.toFixed(1) + "，" + (sc.delta > 0 ? "▲進步 " : "▼退步 ") + Math.abs(sc.delta).toFixed(1) + "）" : "";
   if (recoModel.cold)
     return "推薦：依 " + recoModel.plays + " 場紀錄推估實力約 " + s + trend + "（推算難度），紀錄還少，會越玩越準。";
-  return "推薦：依最近 " + recoModel.plays + " 場紀錄，你目前的實力約 " + s + trend + "（推算難度），挑戰＝略高於實力、相近新歌＝沒玩過且難度相近、舒適＝略低。";
+  return "推薦：依最近 " + recoModel.plays + " 場紀錄，你目前的實力約 " + s + trend + "（推算難度），挑戰＝略高於實力、相近新歌＝沒玩過且難度相近、舒適＝略低、未來目標＝再進步一些就能打。";
 }

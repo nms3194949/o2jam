@@ -910,3 +910,36 @@ body.fs-play #quickHud{ top:52px; }
 .ana-apply{ width:auto !important; margin:0 0 0 8px !important; padding:5px 12px !important; display:inline-block; }
 .result-advice{ margin:6px 0 0; color:#ffcf6b; font-weight:700; }
 .reco-tag.reco-practice{ background:#a05be0; }
+
+/* 接下來可以試 (js/next-picks.js): result screen + top of the song list */
+.next-picks{ margin:12px 0 4px; text-align:left; }
+.next-picks[hidden]{ display:none; }
+.np-head{ display:flex; align-items:center; gap:8px; margin-bottom:6px; font-size:12.5px; font-weight:800; color:#bdeaff; }
+.np-head span{ flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.np-head button{ flex:none; min-height:0; border:1px solid rgba(190,230,250,.45); border-radius:99px; background:rgba(5,30,52,.55); color:#dff4ff; font:800 11.5px 'Noto Sans TC',sans-serif; padding:4px 10px; cursor:pointer; }
+.np-head button:hover{ background:rgba(11,111,164,.9); }
+.np-rows{ display:grid; gap:6px; }
+.np-pick{
+  display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:2px 10px; width:100%;
+  padding:7px 11px; border-radius:12px; border:1px solid rgba(255,255,255,.2); border-left:4px solid var(--np);
+  background:rgba(3,26,46,.5); color:#fff; text-align:left; font-family:inherit; cursor:pointer;
+}
+.np-pick:hover, .np-pick:focus-visible{ background:rgba(11,111,164,.6); outline:none; border-color:rgba(255,255,255,.55); border-left-color:var(--np); }
+.np-pick .np-tag{ grid-row:1 / 3; font-size:12px; font-weight:900; color:#fff; background:var(--np); border-radius:8px; padding:4px 7px; white-space:nowrap; }
+.np-pick b{ font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.np-pick i{ font-style:normal; font-size:13px; font-weight:900; font-variant-numeric:tabular-nums; }
+.np-pick small{ grid-column:2 / 4; font-size:11.5px; color:#b9dcf0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.np-steady{ --np:#1f7fd0; } .np-challenge{ --np:#d86a00; } .np-future{ --np:#a03cc8; }
+.next-picks.strip{ margin:0 0 10px; }
+@media (min-width:900px){ .next-picks.strip .np-rows{ grid-template-columns:repeat(3,minmax(0,1fr)); } }
+@media (max-height:900px) and (min-width:600px){
+  #resultOverlay .result-grade{ font-size:46px; line-height:1; }
+  #resultOverlay .result-score{ font-size:26px; margin:2px 0 0; }
+  #resultOverlay .result-grid{ grid-template-columns:repeat(4,1fr); gap:6px; margin:10px 0 2px; }
+  #resultOverlay .result-grid .cell{ padding:6px 8px; }
+  #resultOverlay .result-grid .cell b{ font-size:15px; }
+  #resultOverlay .result-grid .cell span{ font-size:10.5px; letter-spacing:0; }
+  #resultOverlay .next-picks{ margin:8px 0 2px; }
+  #resultOverlay .np-pick{ padding:4px 10px; }
+  #resultOverlay .np-rows{ gap:4px; }
+}

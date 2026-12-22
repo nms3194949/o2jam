@@ -639,6 +639,11 @@ function finishGame(failed){
   $("cCool").textContent = stats.cool; $("cGood").textContent = stats.good;
   $("cBad").textContent = stats.bad;   $("cMiss").textContent = stats.miss;
   setOverlayHidden("resultOverlay", false);
+  /* 接下來可以試: after a run that counts it appears once the skill has
+     been worked out again with this run in it (recoRefresh) */
+  const npBox = document.querySelector('.next-picks[data-next="result"]');
+  if (npBox) npBox.hidden = true;
+  if (typeof nextPicksUpdate === "function" && (settings.autoPlay || stats.usedAuto)) nextPicksUpdate();
   if (settings.autoRecord && recState){
     /* let the last notes ring out — but only stop THIS take: a restart
        within 0.9 s starts a new recording that must keep running */
