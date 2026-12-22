@@ -340,8 +340,17 @@ function draw(now){
       g.font = "900 " + Math.max(10, kbH * 0.10) + "px 'Noto Sans TC', sans-serif";
       g.textAlign = "left"; g.textBaseline = "middle";
       g.fillText("總分", laneX + 16 * layout.scale, judgeY + 97 / 120 * kbH);
-      drawScoreDigits(stats ? stats.score : 0, laneX + laneAreaW / 2,
-                      judgeY + 97 / 120 * kbH, kbH * 0.20);
+      /* digits stay between the label and the accuracy %: sized for at
+         least 6 digits so they do not change size while the score grows */
+      const lblR = laneX + 16 * layout.scale + g.measureText("總分").width + 6;
+      g.font = "800 " + Math.max(10, kbH * 0.09) + "px 'Noto Sans TC', sans-serif";
+      const accL = laneX + laneAreaW - 8 - g.measureText("100.00%").width - 6;
+      const score = stats ? stats.score : 0;
+      const nDig = Math.max(6, String(Math.floor(score)).length);
+      const dh = Math.min(kbH * 0.20, (accL - lblR) / nDig * 21 / 27);
+      const half = nDig * dh * 27 / 21 / 2;
+      drawScoreDigits(score, Math.max(lblR + half, Math.min(accL - half, laneX + laneAreaW / 2)),
+                      judgeY + 97 / 120 * kbH, dh);
     }
     /* key labels on the piano keys */
     g.textAlign = "center";
@@ -372,7 +381,7 @@ function draw(now){
   }
 
   /* bottom dashboard (original silver-blue instrument panel):
-     speed / time / TITLE / MAX COMBO / judgement counts.
+     time / TITLE / MAX COMBO / judgement counts.
      Phones: the lane takes most of the width, so the dashboard becomes a
      full-width bottom strip instead of squeezing right of the LIFE column.
      The EXIT button is DOM (right:10px, 104px wide / 78px on phones);
@@ -406,12 +415,15 @@ function draw(now){
     if (g.roundRect) g.roundRect(px, py, pw, ph, 12); else g.rect(px, py, pw, ph);
     g.fill(); g.stroke();
     g.textBaseline = "middle";
-    /* Column layout: [speed/time][TITLE][counts]. The counts block is
+    /* Column layout: [time][TITLE][counts]. The counts block is
        measured first with a 4-digit sample in a monospace (tabular) font,
        so COOL/GOOD/BAD/MISS/MAX COMBO keep their width as numbers grow
        to 3–4 digits; the title takes whatever is left and truncates.
        If the panel is too narrow for all three, the count font shrinks
-       (never the reserved digit width) and the title drops out first. */
+       (never the reserved digit width) and the title drops out first.
+       Half-width desktop windows (compact): the time column is folded into
+       the progress row and the counts use a smaller font, so the song
+       title gets that room. */
     const mono = "ui-monospace, Menlo, Consolas, 'Noto Sans TC', monospace";
     const sans = "'Noto Sans TC', sans-serif";
     const fitFs = (text, maxW, base, family) => {
@@ -423,14 +435,15 @@ function draw(now){
       return fs;
     };
     const pad = Math.max(8, Math.min(16, pw * 0.02));
-    const speedW = pw < 420 ? 42 : 62;
+    const compact = !narrow && pw < 640;
+    const timeW = compact ? 0 : pw < 420 ? 42 : 62;
     const colGap = Math.max(10, pw * 0.02);
     const countSample = Math.max(8888, stats ? Math.max(stats.cool, stats.good, stats.bad, stats.miss) : 0);
     const maxSample = Math.max(8888, stats ? stats.maxCombo : 0);
-    let countFs = Math.min(ph * 0.23, 22);
+    let countFs = Math.min(ph * (compact ? 0.18 : 0.23), 22);
     g.font = "900 " + countFs + "px " + mono;
     let countsW = (g.measureText("GOOD " + countSample).width + 6) * 2 + colGap;
-    const availCounts = pw - pad * 2 - speedW - colGap * 2 - (narrow ? 0 : 120);
+    const availCounts = pw - pad * 2 - timeW - colGap * 2 - (narrow ? 0 : 120);
     if (countsW > availCounts){
       countFs = Math.max(10, countFs * availCounts / countsW);
       countsW = availCounts;
@@ -441,7 +454,7 @@ function draw(now){
     }
     const colW = (countsW - colGap) / 2;
     const countsX = px + pw - pad - countsW;
-    const titleX = px + pad + speedW + colGap;
+    const titleX = px + pad + (compact ? 0 : timeW + colGap);
     const titleW = countsX - colGap - titleX;
     /* time played (left column) */
     const fmtTime = sec => {
@@ -451,20 +464,25 @@ function draw(now){
     const elapsed = (state === "playing" || state === "paused") ? Math.max(0, t) : 0;
     /* speed is no longer shown here (the speed dropdown at the top right
        is the one place for it); the left column is the time played */
-    g.textAlign = "center";
-    g.fillStyle = "#ffffff";
-    fitFs(fmtTime(elapsed), speedW, Math.max(12, ph * 0.34), mono);
-    g.fillText(fmtTime(elapsed), px + pad + speedW / 2, py + ph * 0.52);
+    if (!compact){
+      g.textAlign = "center";
+      g.fillStyle = "#ffffff";
+      fitFs(fmtTime(elapsed), timeW, Math.max(12, ph * 0.34), mono);
+      g.fillText(fmtTime(elapsed), px + pad + timeW / 2, py + ph * 0.52);
+    }
     /* TITLE + song title (centre, only when it fits without crowding counts) */
     if (titleW >= 56){
       g.textAlign = "left";
       g.fillStyle = "#bdeaff";
       g.font = "900 " + Math.max(9, ph * 0.17) + "px " + sans;
-      g.fillText("TITLE", titleX, py + ph * 0.20);
+      /* compact: the time played takes the place of the TITLE label */
+      const rowLbl = compact ? fmtTime(elapsed) : "TITLE";
+      if (compact){ g.fillStyle = "#ffffff"; g.font = "900 " + Math.max(9, ph * 0.18) + "px " + mono; }
+      g.fillText(rowLbl, titleX, py + ph * 0.20);
       /* song progress beside the title (like the original's countdown box):
          thin bar + time left. Replaces the old strip along the top edge. */
       if ((state === "playing" || state === "paused") && duration > 0){
-        const lblW = g.measureText("TITLE").width + 8;
+        const lblW = g.measureText(compact ? "00:00" : "TITLE").width + 8;
         /* U03: say it is the time LEFT (the left column is time played) */
         const leftTxt = "剩 " + fmtTime(Math.max(0, duration - Math.max(0, t)));
         g.font = "900 " + Math.max(9, ph * 0.18) + "px " + mono;
@@ -485,19 +503,15 @@ function draw(now){
         }
       }
       g.fillStyle = "#ffffff";
-      g.font = "900 " + Math.max(12, ph * 0.30) + "px " + sans;
       /* U03: during a run (and on its result) show the song being played,
-         not whatever is highlighted in the list; long titles end in … */
+         not whatever is highlighted in the list */
       const inRunHud = state === "playing" || state === "paused" || state === "finished";
       const hudEntry = inRunHud && playEntry ? playEntry : selEntry();
       const hudChart = inRunHud && playEntry ? chartData : selChart();
-      let shownTitle = hudEntry ? songDisplayTitle(hudEntry) : "";
-      if (g.measureText(shownTitle).width > titleW){
-        while (shownTitle.length > 1 && g.measureText(shownTitle + "…").width > titleW)
-          shownTitle = shownTitle.slice(0, -1);
-        shownTitle += "…";
-      }
-      g.fillText(shownTitle, titleX, py + ph * 0.52);
+      const ft = hudTitleFit(hudEntry ? songDisplayTitle(hudEntry) : "", titleW, ph, sans);
+      g.font = "900 " + ft.fs + "px " + sans;
+      ft.lines.forEach((ln, i) => g.fillText(ln, titleX,
+        py + ph * 0.52 + (i - (ft.lines.length - 1) / 2) * ft.fs * 1.12));
       g.fillStyle = "#bdeaff";
       g.font = "800 " + Math.max(9, ph * 0.19) + "px " + sans;
       /* U02: AUTO PLAY (current state) and 不計分 (this run already used
@@ -531,7 +545,16 @@ function draw(now){
       if (ringL === "mirror") subParts.push("Mirror"); else if (ringL === "random") subParts.push("Random");
       if (ringV && ringV !== "none") subParts.push({ hidden:"Hidden", sudden:"Sudden", dark:"Dark" }[ringV] || ringV);
       if (runCfg ? runCfg.death : settings.death) subParts.push("死亡判定開");
-      subPiece(subParts.join(" · "), "#bdeaff");
+      /* too long for the line: smaller letters first, then whole items
+         drop off the end (never half a word) */
+      const subRoom = Math.max(0, subMax - subX);
+      let subTxt = subParts.join(" · "), subW = g.measureText(subTxt).width;
+      if (subW > subRoom){
+        const fs0 = Math.max(9, ph * 0.19), fs1 = Math.max(9, fs0 * 0.78, fs0 * Math.min(1, subRoom / subW) * 0.99);
+        g.font = "800 " + fs1 + "px " + sans;
+        while (subParts.length > 1 && g.measureText(subTxt).width > subRoom){ subParts.pop(); subTxt = subParts.join(" · "); }
+      }
+      if (!(autoTag && g.measureText(subTxt).width > subRoom)) subPiece(subTxt, "#bdeaff");
     }
     /* MAX COMBO + counts (right): label left, number right-aligned in its
        reserved column, so digits grow leftwards into reserved space and
@@ -577,6 +600,38 @@ function draw(now){
   drawRecOverlay(now);
 }
 let lastProgressPct = -1;
+/* dashboard song title: full size on one line → smaller on one line →
+   two lines → two lines ending in …; measured once per title and size */
+let hudTitleCache = { key: "" };
+function hudTitleFit(title, maxW, ph, family){
+  const key = title + "|" + maxW.toFixed(1) + "|" + ph.toFixed(1);
+  if (hudTitleCache.key === key) return hudTitleCache;
+  const set = fs => { g.font = "900 " + fs + "px " + family; };
+  const wide = t => g.measureText(t).width;
+  const big = Math.max(12, ph * 0.30), small = Math.max(11, ph * 0.21), two = Math.max(10, ph * 0.185);
+  let fs = big, lines = [title];
+  set(big);
+  const w = wide(title);
+  if (w > maxW){
+    fs = big * maxW / w * 0.99;
+    if (fs < small){
+      fs = two; set(two);
+      /* first line: as much as fits, broken at a space when there is one
+         in its second half */
+      const cut = (t, room) => { let n = t.length; while (n > 1 && wide(t.slice(0, n)) > room) n--; return n; };
+      let n = cut(title, maxW);
+      const sp = title.lastIndexOf(" ", n);
+      if (n < title.length && sp > n / 2) n = sp;
+      const a = title.slice(0, n).trim();
+      let b = title.slice(n).trim();
+      if (wide(b) > maxW) b = b.slice(0, cut(b, maxW - wide("…"))).trim() + "…";
+      lines = b ? [a, b] : [a];
+    }
+  }
+  hudTitleCache = { key, fs, lines, fonts: document.fonts ? document.fonts.status : "" };
+  if (hudTitleCache.fonts === "loading") hudTitleCache.key = "";   /* web font still coming: measure again */
+  return hudTitleCache;
+}
 let toastTimer = null;
 function showToast(msg){
   const el = $("toastHud");

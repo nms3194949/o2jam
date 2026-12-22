@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=1" />
 <link rel="manifest" href="manifest.webmanifest?v=1" />
 <meta name="theme-color" content="#050b1c" />
-<meta name="o2jam-build" content="20261222-1">
+<meta name="o2jam-build" content="20261222-2">
 <title>O2Jam 復刻遊戲</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -495,12 +495,12 @@
         <div class="lab"><span>封面背景暗度（避免干擾判讀）</span><b id="coverDimVal">25%</b></div>
         <input type="range" id="coverDimRange" min="0" max="80" step="5" value="25" aria-label="封面背景暗度百分比">
       </div>
-      <label style="margin-top:12px">背景顯示方式（影片／圖片 BGA／封面／原版背景共用）</label>
+      <label style="margin-top:12px">背景顯示方式（影片／圖片 BGA／封面）</label>
       <div class="seg two" id="bgaFitSeg" role="group" aria-label="BGA 顯示方式">
         <button data-bgafit="contain" class="selected">完整顯示（預設）</button>
         <button data-bgafit="cover">填滿裁切</button>
       </div>
-      <p class="hint">完整顯示：影片／封面完整縮放進盤面右側可見區（LIFE 欄右邊到畫面右緣、儀表板上方），不裁切、不被遮，空缺處以模糊延伸填滿；填滿裁切：填滿整個畫面，超出部分裁掉（左邊與底部會被盤面和儀表板遮住）。</p>
+      <p class="hint">完整顯示：影片／封面完整縮放進盤面右側可見區（LIFE 欄右邊到畫面右緣、儀表板上方），不裁切、不被遮，空缺處以模糊延伸填滿；填滿裁切：填滿整個畫面，超出部分裁掉（左邊與底部會被盤面和儀表板遮住）。原版 12 種背景會自動依視窗形狀選橫式或直式圖，不受這個設定影響。</p>
     </div>
     <div class="field" style="margin-top:14px">
       <label id="fxStyleLabel">特效風格（命中爆炸圖案＋按鍵光柱＋判定字 / Combo，12 種原版，點圖選擇）</label>
@@ -699,7 +699,7 @@
 </div>
 
 <script>bootMark("網頁內容解析完");</script>
-<script src="js/assets-bg.js?v=26c42d150d"></script>
+<script src="js/assets-bg.js?v=16ff07b216"></script>
 <script src="js/core.js?v=20b7dfed13"></script>
 <script src="js/assets-skin.js?v=e7566c4492"></script>
 <script src="js/state.js?v=56579226ea"></script> <script src="js/records.js?v=5ecda566e3"></script> <script src="js/score-store.js?v=510918c104"></script>
@@ -709,7 +709,7 @@
 <script src="js/parsers/ojn.js?v=4ce0e16fad"></script>
 <script src="js/parsers/bms.js?v=a9821cfccf"></script>
 <script src="js/gameplay.js?v=53ef074583"></script>
-<script src="js/render.js?v=71331d3c61"></script>
+<script src="js/render.js?v=0290dce6e8"></script>
 <script src="js/hitfx.js?v=3332c4c7da"></script>
 <script src="js/record.js?v=37c6dd30f2"></script>
 <script src="js/loaders.js?v=9353c83c3f"></script>

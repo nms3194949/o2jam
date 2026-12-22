@@ -12,7 +12,7 @@
 index.html          入口（HTML 結構 + 載入 css/js）
 css/main.css        介面樣式
 css/skin-sprites.css 原版 skin sprite（data URI 集中一檔）
-js/assets-bg.js     12 種背景圖的檔名清單（圖在 img/bg/01–12.jpg，用到才載入）
+js/assets-bg.js     12 種背景圖的檔名清單（橫式 img/bg/、直式 img/bg/tall/、設定縮圖 img/bg/thumb/，用到才載入）
 sw.js               Service Worker：重整時從本機快取讀遊戲檔
 tools/stamp-versions.py  改完 CSS/JS 後更新 index.html 的檔案指紋與版本號
 js/assets-skin.js   skin 圖檔載入（data URI）
@@ -25,6 +25,7 @@ js/parsers/bms.js   BMS/BME 解析
 js/parsers/pt.js    DJMAX PT/PAK 解析
 js/gameplay.js      遊戲流程與判定
 js/render.js        Canvas 繪製
+js/hitfx.js         打擊區效果：按鍵光柱、命中爆炸、長音火花
 js/record.js        錄影
 js/loaders.js       檔案/ZIP/配對
 js/format-loaders.js 格式載入 registry
@@ -34,6 +35,8 @@ js/preview.js       選曲試聽
 js/records.js       個人最佳紀錄（整場最佳＋歷史最佳＋最近 20 場）
 js/audio-cache.js   已解碼音訊快取上限（LRU）
 js/perf.js          開發者效能 HUD 與報告匯出
+js/audio-debug.js   開發者音訊除錯紀錄
+js/djmax-bga-scan.js  開發者工具：DJMAX 動畫統計與比對
 js/library-store.js 記住的資料夾（永久曲庫，IndexedDB）
 js/cloud-library.js 雲端曲庫（私人 R2：索引、選歌才下載、瀏覽器快取）
 js/djmax-bga.js DJMAX Online 背景動畫（.vcq 播放順序＋.vce 動畫片段，WebGL 繪製）
@@ -41,15 +44,17 @@ js/organize.js      曲庫整理 .o2pack
 js/settings-ui.js   設定介面
 js/input.js         鍵盤/觸控輸入
 js/main.js          選單、面板、校準、啟動
-dist-single.html    拆分前的單檔備份版
 js/score-store.js   S01 正式成績（IndexedDB o2jam-scores：每場一筆、譜面指紋 chartId＋規則 rulesetId 摘要、舊 records:v1 備份與對照）
+js/recommend.js     推算難度、實力與推薦
+js/analysis.js      遊玩分析（📈 分析分頁）
+js/score-center.js  S02 選中譜面的個人紀錄（歌曲資訊下方）
+js/score-sync.js    S03 成績雲端同步（預設關閉）
 js/title-normalize.js  歌名顯示正名（簡體→臺灣正體，只改顯示，不改原始標題/ID/檔名）
 js/vendor/opencc-js/   OpenCC-JS 1.4.2 cn2t（MIT＋Apache-2.0，授權檔在同資料夾）
 ```
 
 JS 依 index.html 中的順序以一般 script 載入、共享全域作用域（拆分時不改邏輯）。
-素材以 data URI 放在獨立檔案，是因為推送工具只支援 UTF-8 文字檔、無法推二進位圖片；
-這樣素材仍可被瀏覽器快取，改程式也不用重傳素材。
+skin 小圖以 data URI 放在 js/assets-skin.js 與 css/skin-sprites.css；背景圖是 img/bg/ 裡的一般 JPEG。改程式不必重新下載素材。
 
 個人遊玩用。O2Jam、DJMAX 名稱與原版 skin 素材屬原權利人所有。
 
