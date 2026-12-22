@@ -934,6 +934,7 @@ const APP_VERSION = (() => {
   const m = tag && tag.src.match(/[?&]v=([^&#]+)/);
   return m ? m[1] : "";
 })();
+if ($("mbVersion")) $("mbVersion").textContent = APP_VERSION ? "版本 " + APP_VERSION : "";
 let updateRemote = "", updateDismissed = "", updateChecking = false, updateLastCheck = 0;
 const UPDATE_EVERY_MS = 5 * 60 * 1000;
 (function cleanUpdateParam(){
