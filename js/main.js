@@ -55,7 +55,8 @@ function menuItems(name){
     ];
     case "help": return [
       { label:"快捷鍵一覽", act:() => { $("helpOverlay").hidden = false; updateReopenBtn(); } },
-      { label:"玩法說明", act:openPanelMobile }
+      { label:"玩法說明", act:openPanelMobile },
+      { label:"目前版本 " + APP_VERSION, act:() => showToast("目前版本 " + APP_VERSION) }
     ];
   }
   return [];
