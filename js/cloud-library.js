@@ -313,7 +313,7 @@ async function cloudConnect(){
     cloud.index = idx;
     const added = cloudAddPlaceholders(idx);
     cloud.status = "已連線：雲端 O2Jam " + idx.songs.length + " 首、DJMAX " + (idx.djmax || []).length + " 譜、BMS " + (idx.bms || []).length + " 譜，新增 " + added + " 首到歌單（本機已有的不重複列出）" +
-      (dups ? "；木星版與原始曲庫譜面相同的 " + dups + " 首已下架" : "");
+      (dups ? "；木星版與原始曲庫重複的 " + dups + " 首已下架" : "");
     renderLibrary(); refreshMenu();
     bootMark("雲端曲庫連線完成");
   }catch(e){
@@ -333,16 +333,29 @@ function cloudDrop5k(idx){
    folder (usually only the title was translated, e.g. [国服]…) are not
    offered; the Music one stays. "Same" means every difficulty's chart
    fingerprint (all notes, times, keysounds, tempo) is already in Music,
-   so a version with even one different chart stays listed. Copies inside
+   or practically the same chart is there (cloudNearSame: same tempo, note
+   counts within 1.5 %, 推算 within 0.4 for every difficulty). A version
+   with a really different chart (harder SHD / LN …) stays listed. Copies inside
    木星 itself are reduced to one, preferring a title without a [tag].
    Works on any index, uploaded files are not touched. Records follow the
    chart fingerprint by themselves; favourites are moved to the kept song.
    Returns how many songs were dropped. */
+function cloudNearSame(j, m){
+  if (!j.ratings || !m.ratings || !j.notes || !m.notes || !m.chartIds || Math.abs(j.bpm - m.bpm) > 0.1) return false;
+  const exact = i => !!j.chartIds[i] && j.chartIds[i] === m.chartIds[i];
+  const near = i => exact(i) || (j.ratings[i] != null && m.ratings[i] != null &&
+    Math.abs(j.notes[i] - m.notes[i]) <= Math.max(2, m.notes[i] * 0.015) &&
+    Math.abs(j.ratings[i] - m.ratings[i]) <= 0.4);
+  if (!near(1) || !near(2)) return false;
+  /* only the easy chart differs and it is an easier one: nothing new */
+  return near(0) || (exact(1) && exact(2) && j.ratings[0] != null && m.ratings[0] != null && j.ratings[0] <= m.ratings[0]);
+}
 function cloudDropDuplicates(idx){
   const idsOf = s => (s.chartIds || []).filter(Boolean);
   const own = new Map();                         /* chartId → { s, i } in Music */
   for (const s of idx.songs) if (s.folder === "Music")
     (s.chartIds || []).forEach((id, i) => { if (id && !own.has(id)) own.set(id, { s, i }); });
+  const music = idx.songs.filter(s => s.folder === "Music");
   const drop = new Map();                        /* dropped song → chartId → { s, i } */
   const groups = new Map();
   for (const s of idx.songs){
@@ -350,6 +363,8 @@ function cloudDropDuplicates(idx){
     const ids = idsOf(s);
     if (!ids.length) continue;
     if (ids.every(id => own.has(id))){ drop.set(s, id => own.get(id)); continue; }
+    const near = music.find(m => cloudNearSame(s, m));
+    if (near){ drop.set(s, id => ({ s: near, i: s.chartIds.indexOf(id) })); continue; }
     const k = s.chartIds.join();
     if (!groups.has(k)) groups.set(k, []);
     groups.get(k).push(s);
